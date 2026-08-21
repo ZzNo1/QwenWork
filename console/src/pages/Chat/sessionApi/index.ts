@@ -17,6 +17,8 @@ import {
 } from "../turnUsage";
 import { useTurnUsageStore } from "../turnUsageStore";
 import { QWENPAW_CLIENT_MESSAGE_ID_KEY } from "../../../utils/clientMessageId";
+import { extractBlockDurationsFromCards } from "../blockDurations";
+import { useBlockDurationStore } from "../blockDurationStore";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -65,6 +67,24 @@ function hydrateTurnUsageFromMessages(
     return;
   }
   useTurnUsageStore.getState().setSnapshot(snap);
+}
+
+/**
+ * Hydrate precise per-block durations from persisted assistant metadata
+ * so history activity groups show the exact same elapsed times as the
+ * live stream did.
+ */
+function hydrateBlockDurationsFromMessages(
+  messages: IAgentScopeRuntimeWebUIMessage[],
+): void {
+  // Drop any durations left over from a previously viewed session so a
+  // stale key (e.g. "call-1", "reasoning:<msg_id>") cannot leak into the
+  // newly loaded session's activity groups.
+  useBlockDurationStore.getState().reset();
+  const entries = extractBlockDurationsFromCards(messages);
+  if (Object.keys(entries).length > 0) {
+    useBlockDurationStore.getState().setBlockDurations(entries);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -765,6 +785,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
     if (!this.isActiveOwner(owner)) return;
     this.updateWindowVariables(session);
     hydrateTurnUsageFromMessages(session.messages ?? []);
+    hydrateBlockDurationsFromMessages(session.messages ?? []);
   }
 
   /**

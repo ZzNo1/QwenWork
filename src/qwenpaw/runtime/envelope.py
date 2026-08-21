@@ -351,14 +351,17 @@ class Envelope:
             )
             r_final.msg_id = state["msg_id"]
             yield self._tag_seq(r_final)
-            state["envelope"].content.append(
-                TextContent(
-                    type=ContentType.TEXT,
-                    text=state["text"],
-                    delta=False,
-                    index=0,
-                ),
+            # The copy appended to the envelope must also carry msg_id so
+            # history/reconnect consumers can associate the reasoning block
+            # with its duration (looked up by msg_id on the frontend).
+            r_final_for_append = TextContent(
+                type=ContentType.TEXT,
+                text=state["text"],
+                delta=False,
+                index=0,
             )
+            r_final_for_append.msg_id = state["msg_id"]
+            state["envelope"].content.append(r_final_for_append)
             state["envelope"].status = RunStatus.Completed
             self._response.output.append(state["envelope"])
             yield self._tag_seq(state["envelope"])

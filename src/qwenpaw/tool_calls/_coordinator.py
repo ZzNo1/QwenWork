@@ -178,7 +178,9 @@ class ToolCoordinator:
 
         if terminal == "completed":
             await self._await_background_task(entry)
-            yield await self._finalize_completed(entry)
+            response = await self._finalize_completed(entry)
+            self._record_block_duration(entry)
+            yield response
             return
 
         yield await self._begin_offload(entry, background_result_processor)
@@ -887,6 +889,23 @@ class ToolCoordinator:
             current = asyncio.current_task()
             if current is not None and current.cancelling():
                 raise
+
+    @staticmethod
+    def _record_block_duration(entry: ToolCallEntry) -> None:
+        """Stage the tool's precise duration for the activity-group UI.
+
+        Only the non-offloaded completed terminal path calls this, so
+        ``started_at -> now`` is the exact wall-clock execution time.
+        """
+        ctx = entry.ctx
+        try:
+            loop = asyncio.get_running_loop()
+            duration_ms = int(round(max(loop.time() - ctx.started_at, 0) * 1000))
+            from ..token_usage.block_durations import record_tool_duration
+
+            record_tool_duration(ctx.session_id, ctx.tool_call_id, duration_ms)
+        except Exception:  # pylint: disable=broad-except
+            logger.debug("record tool block duration skipped", exc_info=True)
 
     async def _finalize_completed(self, entry: ToolCallEntry) -> ToolResponse:
         if entry.final_response is None:

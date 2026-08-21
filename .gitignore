@@ -154,3 +154,9 @@ docs-site/
 # Local review notes
 docs/reviews/
 tmp/
+
+# 验证临时产物
+.workbuddy
+
+# Local docs
+docs/

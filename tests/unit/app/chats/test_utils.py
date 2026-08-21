@@ -23,6 +23,7 @@ from qwenpaw.constant import (
     SCROLL_MEMORY_MESSAGE_TAG,
     SYNTHETIC_USER_MESSAGE_TAGS,
 )
+from qwenpaw.schemas import MessageType
 
 
 # ---------------------------------------------------------------------------
@@ -407,6 +408,56 @@ def test_agentscope_msg_to_message_timestamp_uses_process_local_tz():
     converted = datetime.fromisoformat(message.metadata["timestamp"])
     assert converted.hour == 12
     assert converted.tzinfo is not None
+
+
+# ---------------------------------------------------------------------------
+# History conversion: metadata / original_id passthrough (block durations)
+# ---------------------------------------------------------------------------
+
+
+def test_history_conversion_preserves_block_duration_metadata():
+    """Reasoning/tool blocks keep msg metadata (incl. original_id and the
+    persisted ``qwenpaw_block_durations``) so history elapsed times can be
+    matched precisely on the frontend."""
+    block_durations = {"call-1": 800, "reasoning:agent-msg-1": 321}
+    msg = Msg(
+        name="assistant",
+        role="assistant",
+        content=[
+            {"type": "thinking", "thinking": "let me think"},
+            {
+                "type": "tool_call",
+                "id": "call-1",
+                "name": "search",
+                "input": '{"q": "x"}',
+            },
+            {
+                "type": "tool_result",
+                "id": "call-1",
+                "name": "search",
+                "output": "ok",
+            },
+            {"type": "text", "text": "final answer"},
+        ],
+        metadata={"qwenpaw_block_durations": block_durations},
+    )
+    messages = agentscope_msg_to_message(msg)
+
+    types = [m.type for m in messages]
+    assert MessageType.REASONING in types
+    assert MessageType.PLUGIN_CALL in types
+    assert MessageType.PLUGIN_CALL_OUTPUT in types
+
+    for converted in messages:
+        meta = converted.metadata
+        assert meta["original_id"] == msg.id
+        assert meta["metadata"]["qwenpaw_block_durations"] == block_durations
+
+    # Tool call id survives for frontend duration lookup.
+    plugin_call = next(
+        m for m in messages if m.type == MessageType.PLUGIN_CALL
+    )
+    assert plugin_call.content[0].data["call_id"] == "call-1"
 
 
 # ---------------------------------------------------------------------------

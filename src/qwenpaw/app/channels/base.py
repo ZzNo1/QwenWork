@@ -56,6 +56,144 @@ _TOOL_OUTPUT_MESSAGE_TYPES = {
     MessageType.MCP_TOOL_CALL_OUTPUT,
 }
 
+_TOOL_OUTPUT_TYPE_VALUES = {t.value for t in _TOOL_OUTPUT_MESSAGE_TYPES}
+
+# Message types whose first ``in_progress`` delta marks the start of the
+# activity group's contiguous clock. The whole tool family is included
+# defensively, though in practice a tool call always precedes its output.
+_ACTIVITY_TYPE_VALUES = {
+    MessageType.REASONING.value,
+    MessageType.PLUGIN_CALL.value,
+    MessageType.PLUGIN_CALL_OUTPUT.value,
+    MessageType.FUNCTION_CALL.value,
+    MessageType.FUNCTION_CALL_OUTPUT.value,
+    MessageType.MCP_TOOL_CALL.value,
+    MessageType.MCP_TOOL_CALL_OUTPUT.value,
+}
+
+
+class BlockDurationTracker:
+    """Tracks precise reasoning/tool block durations for one turn.
+
+    Durations use CONTIGUOUS wall-clock accounting: the tracker keeps a
+    moving boundary (first activity delta, then the end of the previously
+    recorded block). Each recorded block consumes the time elapsed since
+    that boundary, so summing a group's block durations yields the real
+    wall-clock time the group was visible — the gaps between blocks are
+    included, but the pre-stream first-token latency (the loading wait
+    before the first think/tool delta) is NOT.
+
+    The clock starts lazily: the boundary is armed on the first
+    ``in_progress`` activity delta so the frontend's live mount-time clock
+    and the persisted ``block_duration`` agree. Feed every envelope event.
+    Reasoning blocks record on ``Completed``; tool blocks record when the
+    matching tool output message completes (overriding the execution-only
+    value staged by ``ToolCoordinator``). Completed formal-answer
+    ``message`` envelopes advance the boundary without recording so the
+    following group does not absorb the answer generation time. Each
+    recorded block also emits one ``block_duration`` SSE event for the
+    live frontend.
+    """
+
+    # Completed envelope types that advance the timing boundary without
+    # recording a duration (content rendered outside activity groups).
+    _BOUNDARY_ADVANCE_TYPES = {MessageType.MESSAGE.value}
+
+    def __init__(self, session_id: str) -> None:
+        self._session_id = session_id or ""
+        # The clock starts lazily at the first activity delta (see feed),
+        # so the group's elapsed time excludes the pre-stream first-token
+        # latency the user spends waiting in the loading state.
+        self._boundary: Optional[float] = None
+
+    def _consume_until_now(self) -> int:
+        """Duration since the last boundary; moves the boundary to now.
+
+        If the clock hasn't been armed yet (no activity delta observed),
+        this is a no-op that arms the boundary at ``now`` and returns 0.
+        """
+        now = time.monotonic()
+        if self._boundary is None:
+            self._boundary = now
+            return 0
+        ms = int(round(max(now - self._boundary, 0.0) * 1000))
+        self._boundary = now
+        return ms
+
+    def feed(self, event: Any) -> List[str]:
+        sses: List[str] = []
+        if not self._session_id:
+            return sses
+        if getattr(event, "object", None) != "message":
+            return sses
+        msg_id = getattr(event, "id", None)
+        if not msg_id:
+            return sses
+        ev_type = getattr(event, "type", None)
+        if hasattr(ev_type, "value"):
+            ev_type = ev_type.value
+        status = getattr(event, "status", None)
+        if hasattr(status, "value"):
+            status = status.value
+
+        # Arm the clock at the first activity delta so the group's elapsed
+        # time excludes the pre-stream first-token latency (the loading
+        # wait). Once armed, the boundary advances contiguously as before.
+        if (
+            self._boundary is None
+            and status == RunStatus.InProgress.value
+            and ev_type in _ACTIVITY_TYPE_VALUES
+        ):
+            self._boundary = time.monotonic()
+
+        if status != RunStatus.Completed.value:
+            return sses
+
+        if ev_type == MessageType.REASONING.value:
+            ms = self._consume_until_now()
+            from ...token_usage.block_durations import (
+                record_reasoning_duration,
+            )
+
+            record_reasoning_duration(self._session_id, msg_id, ms)
+            sses.append(self._sse(msg_id, ms))
+        elif ev_type in _TOOL_OUTPUT_TYPE_VALUES:
+            call_id = self._extract_call_id(event)
+            if call_id:
+                ms = self._consume_until_now()
+                from ...token_usage.block_durations import (
+                    record_tool_duration,
+                )
+
+                # Overrides the execution-only value staged by the
+                # coordinator so the persisted number covers the whole
+                # contiguous slice (decision latency + execution).
+                record_tool_duration(self._session_id, call_id, ms)
+                sses.append(self._sse(call_id, ms))
+        elif ev_type in self._BOUNDARY_ADVANCE_TYPES:
+            self._boundary = time.monotonic()
+        return sses
+
+    def _sse(self, key: str, duration_ms: int) -> str:
+        payload = {
+            "type": "block_duration",
+            "session_id": self._session_id,
+            "key": key,
+            "duration_ms": int(duration_ms),
+        }
+        return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    @staticmethod
+    def _extract_call_id(event: Any) -> Optional[str]:
+        for item in getattr(event, "content", None) or []:
+            data = getattr(item, "data", None)
+            if isinstance(data, dict):
+                call_id = data.get("call_id") or data.get("id")
+                if call_id:
+                    return str(call_id)
+        return None
+
+
 if TYPE_CHECKING:
     from qwenpaw.schemas import (
         AgentRequest,
@@ -912,6 +1050,7 @@ class BaseChannel(ABC):
         to_handle = self.get_to_handle_from_request(request)
         session_id = getattr(request, "session_id", "") or ""
         self._clear_session_turn_usage(session_id)
+        block_tracker = BlockDurationTracker(session_id)
 
         await self._before_consume_process(request)
 
@@ -923,6 +1062,13 @@ class BaseChannel(ABC):
         try:
             process_iterator = self._process(request)
             async for event in process_iterator:
+                data = self._serialize_event_for_sse(event)
+
+                yield f"data: {data}\n\n"
+
+                for sse in block_tracker.feed(event):
+                    yield sse
+
                 obj = getattr(event, "object", None)
                 status = getattr(event, "status", None)
                 if obj == "message" and status == RunStatus.Completed:
@@ -1546,10 +1692,12 @@ class BaseChannel(ABC):
         last_response = None
         session_id = getattr(request, "session_id", "") or ""
         self._clear_session_turn_usage(session_id)
+        block_tracker = BlockDurationTracker(session_id)
         try:
             async for event in self._process(request):
                 obj = getattr(event, "object", None)
                 status = getattr(event, "status", None)
+                block_tracker.feed(event)
                 if obj == "content":
                     if await self.on_event_content(
                         request,
@@ -1821,6 +1969,8 @@ class BaseChannel(ABC):
 
         mod = importlib.import_module("qwenpaw.token_usage.model_wrapper")
         mod.TokenRecordingModelWrapper.pop_usage_for_session(session_id)
+        block_mod = importlib.import_module("qwenpaw.token_usage.block_durations")
+        block_mod.clear_block_durations(session_id)
 
     async def _commit_turn_usage(
         self,
@@ -1829,7 +1979,12 @@ class BaseChannel(ABC):
         *,
         emit_sse: bool = True,
     ) -> List[str]:
-        """Resolve, persist, and optionally emit a ``turn_usage`` SSE."""
+        """Resolve, persist, and optionally emit a ``turn_usage`` SSE.
+
+        Also commits staged per-block durations (``block_durations``)
+        onto the turn-closing assistant message so history loads show
+        precise elapsed times.
+        """
         if not session_id:
             return []
         try:
@@ -1859,6 +2014,18 @@ class BaseChannel(ABC):
                 session=session,
                 user_id=user_id,
                 channel=channel,
+            )
+            # Commit block durations before the early-return guard below so
+            # behavior matches the previous order: history elapsed times are
+            # persisted independently of whether token usage was resolved.
+            # Reuse the agent_state resolved above instead of having
+            # persist_block_durations load it from the session store again.
+            await self._commit_block_durations(
+                session=session,
+                session_id=session_id,
+                user_id=user_id,
+                channel=channel,
+                agent_state=agent_state,
             )
             if turn is None and ctx is None:
                 return []
@@ -1895,6 +2062,42 @@ class BaseChannel(ABC):
         except Exception:
             logger.warning("turn usage commit skipped", exc_info=True)
             return []
+
+    async def _commit_block_durations(
+        self,
+        *,
+        session: Any,
+        session_id: str,
+        user_id: str,
+        channel: str,
+        agent_state: Any | None = None,
+    ) -> None:
+        """Pop staged block durations and persist them for history loads."""
+        if not session_id or session is None:
+            return
+        try:
+            import importlib
+
+            block_mod = importlib.import_module(
+                "qwenpaw.token_usage.block_durations",
+            )
+            turn_usage = importlib.import_module(
+                "qwenpaw.token_usage.turn_usage",
+            )
+            tools, reasoning = block_mod.pop_block_durations(session_id)
+            if not tools and not reasoning:
+                return
+            await turn_usage.persist_block_durations(
+                session=session,
+                session_id=session_id,
+                user_id=user_id,
+                channel=channel,
+                tools=tools,
+                reasoning=reasoning,
+                agent_state=agent_state,
+            )
+        except Exception:
+            logger.warning("block durations commit skipped", exc_info=True)
 
     def _on_turn_usage_ready(
         self,

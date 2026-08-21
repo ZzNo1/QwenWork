@@ -55,6 +55,7 @@ import {
 } from "./turnUsage";
 import { wrapReplayFastForward } from "./replayFastForward";
 import { useTurnUsageStore } from "./turnUsageStore";
+import { useBlockDurationStore } from "./blockDurationStore";
 import ChatHeaderTitle from "./components/ChatHeaderTitle";
 import ChatSessionInitializer from "./components/ChatSessionInitializer";
 import { ApprovalCard } from "../../components/ApprovalCard/ApprovalCard";
@@ -112,6 +113,7 @@ import { useCodingTabsStore } from "../../stores/codingTabsStore";
 import { RichFileReferenceInputProvider } from "./RichFileReferenceInput";
 import type { ParsedFileReference } from "./fileReferenceFormatting";
 import { scrollReverseMessageList } from "./messageScroll";
+const SSE_NOOP_HEARTBEAT = { object: "message", type: "heartbeat" } as const;
 
 interface ApprovalMessageData {
   requestId: string;
@@ -3326,6 +3328,17 @@ export default function ChatPage() {
 
           if (payload.type === "turn_usage") {
             return null;
+          }
+
+          if (payload.type === "block_duration") {
+            const key = payload.key;
+            const durationMs = payload.duration_ms;
+            if (typeof key === "string" && typeof durationMs === "number") {
+              useBlockDurationStore.getState().setBlockDuration(key, durationMs);
+            }
+            // Side-effect-only event: return the heartbeat no-op (see
+            // SSE_NOOP_HEARTBEAT) so the SSE loop keeps streaming.
+            return SSE_NOOP_HEARTBEAT;
           }
 
           // Replay boundary marker from the reconnect stream. The

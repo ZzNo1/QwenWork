@@ -15,6 +15,8 @@
  * a message-renderer seam. If their paths change, update the imports below.
  */
 import React, { useMemo } from "react";
+import { groupActivitySegments } from "./activityGrouping";
+import { ActivityGroup } from "./components/ActivityGroup";
 import VendorRequestCardOriginal from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Request/Card";
 import AgentScopeRuntimeResponseBuilder from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Builder";
 import ResponseActions from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Actions";
@@ -136,6 +138,31 @@ function HostMessage({ data }: { data: IAgentScopeRuntimeMessage }) {
   );
 }
 
+function renderSingle(item: IAgentScopeRuntimeMessage): React.ReactNode {
+  switch (item.type) {
+    case AgentScopeRuntimeMessageType.MESSAGE:
+      return <HostMessage key={item.id} data={item} />;
+    case AgentScopeRuntimeMessageType.PLUGIN_CALL:
+    case AgentScopeRuntimeMessageType.PLUGIN_CALL_OUTPUT:
+    case AgentScopeRuntimeMessageType.TOOL_CALL:
+    case AgentScopeRuntimeMessageType.TOOL_CALL_OUTPUT:
+    case AgentScopeRuntimeMessageType.MCP_CALL:
+    case AgentScopeRuntimeMessageType.MCP_CALL_OUTPUT:
+      return <ResponseTool key={item.id} data={item} />;
+    case AgentScopeRuntimeMessageType.MCP_APPROVAL_REQUEST:
+      return <ResponseTool key={item.id} data={item} isApproval />;
+    case AgentScopeRuntimeMessageType.REASONING:
+      return <ResponseReasoning key={item.id} data={item} />;
+    case AgentScopeRuntimeMessageType.ERROR:
+      return <ResponseError key={item.id} data={item} />;
+    case AgentScopeRuntimeMessageType.HEARTBEAT:
+      return null;
+    default:
+      console.warn(`[WIP] Unknown message type: ${item.type}`);
+      return null;
+  }
+}
+
 function DefaultHostResponseCard({
   data,
   isLast,
@@ -153,6 +180,14 @@ function DefaultHostResponseCard({
     () => AgentScopeRuntimeResponseBuilder.mergeToolMessages(data.output),
     [data.output],
   );
+  const segments = useMemo(
+    () => groupActivitySegments(messages ?? []),
+    [messages],
+  );
+  const generating = AgentScopeRuntimeResponseBuilder.maybeGenerating(data);
+  const settled =
+    data.status === AgentScopeRuntimeRunStatus.Failed ||
+    data.status === AgentScopeRuntimeRunStatus.Canceled;
 
   if (
     !messages.length &&
@@ -170,30 +205,21 @@ function DefaultHostResponseCard({
         </Flex>
       ) : null}
       {contentPrepend}
-      {messages.map((item) => {
-        switch (item.type) {
-          case AgentScopeRuntimeMessageType.MESSAGE:
-            return <HostMessage key={item.id} data={item} />;
-          case AgentScopeRuntimeMessageType.PLUGIN_CALL:
-          case AgentScopeRuntimeMessageType.PLUGIN_CALL_OUTPUT:
-          case AgentScopeRuntimeMessageType.TOOL_CALL:
-          case AgentScopeRuntimeMessageType.TOOL_CALL_OUTPUT:
-          case AgentScopeRuntimeMessageType.MCP_CALL:
-          case AgentScopeRuntimeMessageType.MCP_CALL_OUTPUT:
-            return <ResponseTool key={item.id} data={item} />;
-          case AgentScopeRuntimeMessageType.MCP_APPROVAL_REQUEST:
-            return <ResponseTool key={item.id} data={item} isApproval />;
-          case AgentScopeRuntimeMessageType.REASONING:
-            return <ResponseReasoning key={item.id} data={item} />;
-          case AgentScopeRuntimeMessageType.ERROR:
-            return <ResponseError key={item.id} data={item} />;
-          case AgentScopeRuntimeMessageType.HEARTBEAT:
-            return null;
-          default:
-            console.warn(`[WIP] Unknown message type: ${item.type}`);
-            return null;
-        }
-      })}
+      {segments.map((segment, index) =>
+        segment.kind === "activity" ? (
+          <ActivityGroup
+            key={`activity-${data.id ?? "r"}-${index}`}
+            items={segment.items}
+            generating={generating}
+            settled={settled}
+            hasFollowingContent={index < segments.length - 1}
+          />
+        ) : (
+          <React.Fragment key={segment.item.id ?? `single-${index}`}>
+            {renderSingle(segment.item)}
+          </React.Fragment>
+        ),
+      )}
       {data.error ? <ResponseError data={data.error} /> : null}
       {contentAppend}
       <ResponseActions data={data} isLast={isLast} />
@@ -275,10 +301,10 @@ export function HostResponseCard(props: {
   const prependList = sortByOrder(extLists[ChatList.responsePrepend]);
   const appendList = sortByOrder(extLists[ChatList.responseAppend]);
 
-  // prepend/append are routed through vendor's contentPrepend/contentAppend
-  // slot so they land BETWEEN messages and Actions — actions always last.
-  // Vendor change: see Response/Card.js DefaultResponseRender, which now
-  // reads props.contentPrepend / props.contentAppend.
+  // prepend/append are routed through the contentPrepend/contentAppend
+  // slots so they land BETWEEN messages and Actions — actions always last.
+  // DefaultHostResponseCard integrates ActivityGroup-style folding on top of
+  // the host-specific renderers (HostMessage, ResponseTool, etc.).
   const contentPrepend =
     prependList.length === 0 ? null : (
       <>

@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from .model_wrapper import TokenRecordingModelWrapper
+from .block_durations import BLOCK_DURATIONS_META_KEY, REASONING_KEY_PREFIX
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,48 @@ def find_turn_closing_assistant_in_context(messages: Any) -> Any | None:
     return None
 
 
+def collect_turn_reasoning_msg_ids(
+    messages: Any,
+) -> list[tuple[str, int]]:
+    """(agent msg id, occurrence index) for each thinking block this turn.
+
+    One entry per thinking *block*, in order. A single assistant Msg may
+    hold several thinking blocks (multi-step ReAct turns merge into one
+    Msg); the occurrence index disambiguates them so every block keeps its
+    own precise duration key (``reasoning:<msg_id>``, then ``#1``, ``#2``).
+    """
+    if not messages:
+        return []
+    msgs = list(messages)
+    last_user_idx = -1
+    for idx, msg in enumerate(msgs):
+        if getattr(msg, "role", None) == "user":
+            last_user_idx = idx
+    entries: list[tuple[str, int]] = []
+    seen: dict[str, int] = {}
+    for msg in msgs[last_user_idx + 1 :]:
+        if getattr(msg, "role", None) != "assistant":
+            continue
+        content = getattr(msg, "content", None)
+        if isinstance(content, str) or not content:
+            continue
+        msg_id = str(getattr(msg, "id", "") or "")
+        for block in content:
+            # Blocks are plain dicts in raw JSON but typed block models
+            # (e.g. ThinkingBlock) after AgentState.model_validate.
+            if isinstance(block, dict):
+                btype = block.get("type")
+            else:
+                btype = getattr(block, "type", None)
+            if hasattr(btype, "value"):
+                btype = btype.value
+            if btype == "thinking" and msg_id:
+                occurrence = seen.get(msg_id, 0)
+                seen[msg_id] = occurrence + 1
+                entries.append((msg_id, occurrence))
+    return entries
+
+
 def _write_turn_usage_meta(
     msg: Any,
     turn: dict[str, Any] | None,
@@ -249,5 +292,72 @@ async def persist_turn_usage(
     except Exception:
         logger.warning(
             "update_session_state for turn usage skipped",
+            exc_info=True,
+        )
+
+
+async def persist_block_durations(
+    *,
+    session: Any,
+    session_id: str,
+    user_id: str,
+    channel: str,
+    tools: dict[str, int],
+    reasoning: list[tuple[str, int]],
+    agent_state: Any | None = None,
+) -> None:
+    """Persist per-block durations onto the closing assistant message.
+
+    Tool durations are keyed by ``tool_call_id`` (stable in history via
+    ``content.data.call_id``). Reasoning durations are remapped from the
+    live envelope key onto ``reasoning:<agentscope_msg_id>`` positionally,
+    matching ``metadata.original_id`` of history REASONING messages.
+    """
+    if not tools and not reasoning:
+        return
+    if session is None:
+        return
+    if agent_state is None:
+        agent_state = await _load_agent_state(
+            session=session,
+            session_id=session_id,
+            user_id=user_id,
+            channel=channel,
+        )
+    if agent_state is None:
+        return
+    try:
+        context = getattr(agent_state, "context", None)
+        meta_map: dict[str, int] = {str(k): int(v) for k, v in tools.items()}
+        if reasoning:
+            entries = collect_turn_reasoning_msg_ids(context)
+            for idx, (_key, ms) in enumerate(reasoning):
+                if idx < len(entries):
+                    msg_id, occurrence = entries[idx]
+                    suffix = f"#{occurrence}" if occurrence > 0 else ""
+                    meta_map[
+                        f"{REASONING_KEY_PREFIX}{msg_id}{suffix}"
+                    ] = int(ms)
+        if not meta_map:
+            return
+        msg = find_turn_closing_assistant_in_context(context)
+        if msg is None:
+            return
+        meta = getattr(msg, "metadata", None)
+        if not isinstance(meta, dict):
+            meta = {}
+            msg.metadata = meta
+        meta[BLOCK_DURATIONS_META_KEY] = meta_map
+        await session.update_session_state(
+            session_id=session_id,
+            key="agent.state",
+            value=agent_state.model_dump(mode="json"),
+            user_id=user_id,
+            channel=channel,
+            create_if_not_exist=False,
+        )
+    except Exception:
+        logger.warning(
+            "update_session_state for block durations skipped",
             exc_info=True,
         )
