@@ -1,0 +1,138 @@
+name: Sync upstream QwenPaw
+
+on:
+  # 每天北京时间 08:17 执行
+  schedule:
+    - cron: "30 0 * * *"
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: [self-hosted, macOS, ARM64]
+
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "171090167+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream and private branches
+        run: |
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/agentscope-ai/QwenPaw.git
+
+          git fetch upstream main --tags
+          git fetch origin main
+
+      - name: Sync main with upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git switch main
+          git reset --hard origin/main
+
+          STATE_FILE=".qwenpaw-upstream-sha"
+
+          UPSTREAM_HEAD="$(git rev-parse upstream/main)"
+
+          echo "Current upstream HEAD: $UPSTREAM_HEAD"
+
+          # 第一次运行时还没有状态文件：
+          # 使用当前 QwenWork 与 QwenPaw 的共同祖先作为同步起点。
+          if [[ -f "$STATE_FILE" ]]; then
+            UPSTREAM_BASE="$(tr -d '[:space:]' < "$STATE_FILE")"
+
+            echo "Previous upstream HEAD: $UPSTREAM_BASE"
+          else
+            UPSTREAM_BASE="$(git merge-base HEAD upstream/main)"
+
+            echo "No upstream state file found."
+            echo "Bootstrap from merge-base: $UPSTREAM_BASE"
+          fi
+
+          # 防止上游 force-push 后错误应用 patch
+          if ! git merge-base --is-ancestor "$UPSTREAM_BASE" upstream/main; then
+            echo "::error::Saved upstream SHA is no longer an ancestor of upstream/main."
+            echo "::error::Manual intervention is required."
+            exit 1
+          fi
+
+          if [[ "$UPSTREAM_BASE" == "$UPSTREAM_HEAD" ]]; then
+            echo "QwenPaw has no new commits."
+          else
+            PATCH_FILE="${RUNNER_TEMP:-/tmp}/qwenpaw-upstream.patch"
+
+            echo "Generating upstream patch..."
+            echo "FROM: $UPSTREAM_BASE"
+            echo "TO:   $UPSTREAM_HEAD"
+
+            # 核心：
+            # 同步所有 upstream 代码变化，
+            # 但明确排除整个 .github/workflows 目录。
+            git diff \
+              --binary \
+              --full-index \
+              "$UPSTREAM_BASE" \
+              "$UPSTREAM_HEAD" \
+              -- \
+              . \
+              ':(exclude).github/workflows/**' \
+              > "$PATCH_FILE"
+
+            if [[ -s "$PATCH_FILE" ]]; then
+              echo "Applying upstream code changes..."
+
+              if ! git apply --3way --index "$PATCH_FILE"; then
+                echo "::error::Upstream code conflicts with QwenWork changes."
+                echo "::error::No changes will be pushed."
+
+                git status --short
+
+                exit 1
+              fi
+            else
+              echo "No non-workflow upstream changes."
+            fi
+          fi
+
+          # 记录这次已经同步到哪个 QwenPaw commit
+          printf '%s\n' "$UPSTREAM_HEAD" > "$STATE_FILE"
+          git add "$STATE_FILE"
+
+          # 二次保险：
+          # 无论脚本未来怎么修改，都禁止这个任务修改 workflow。
+          if ! git diff --cached --quiet -- .github/workflows; then
+            echo "::error::Sync attempted to modify .github/workflows."
+            echo "::error::Refusing to push."
+
+            git diff --cached --name-status -- .github/workflows
+
+            exit 1
+          fi
+
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            SHORT_SHA="$(git rev-parse --short=12 "$UPSTREAM_HEAD")"
+
+            git commit \
+              -m "chore(sync): sync QwenPaw ${SHORT_SHA} excluding workflows"
+
+            # self-hosted Mac 有本地 pre-push hook，因此跳过本机 hook。
+            git push --no-verify origin main
+          fi
