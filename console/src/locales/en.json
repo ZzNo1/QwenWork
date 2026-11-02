@@ -47,6 +47,7 @@
     "contentPlaceholder": "Enter content...",
     "help": "Help",
     "close": "Close",
+    "restore": "Restore",
     "back": "Back",
     "actions": "Actions",
     "total": "Total {{count}}",
@@ -294,6 +295,7 @@
     "moveDockLeft": "Move left",
     "moveDockRight": "Move right",
     "missionControl": "Mission Control",
+    "minimize": "Minimize",
     "noInstalledApps": "No apps installed",
     "noNotifications": "No notifications",
     "noOpenWindows": "No open windows in this space",
@@ -338,7 +340,8 @@
     "uninstalledApp": "Uninstalled",
     "update": "Update",
     "wallpaper": "Wallpaper",
-    "windows": "windows"
+    "windows": "windows",
+    "zoom": "Maximize"
   },
   "sidebar": {
     "avatarLoadFailed": "Could not load avatars. Please retry.",
@@ -5726,6 +5729,40 @@
       "10": "Sydney",
       "11": "Nouméa",
       "12": "Suva"
+    }
+  },
+  "cpd": {
+    "topbar": {
+      "window": "Window controls",
+      "search": "Search sessions",
+      "searchPlaceholder": "Search task titles or working directories",
+      "searchAll": "All tasks",
+      "searchEmpty": "No matching tasks",
+      "searchCount": "{{count}} items",
+      "searchKeySelect": "select",
+      "searchKeyOpen": "open"
+    },
+    "sidebar": {
+      "resizeLabel": "Resize sidebar width",
+      "navLandmark": "Primary navigation",
+      "pinnedSection": "Pinned",
+      "sessionsSection": "Sessions",
+      "projectsSection": "Working directories",
+      "searchResults": "Search results",
+      "listView": "List view",
+      "projectView": "Directory view",
+      "switchView": "Switch session view",
+      "viewMenuTitle": "View",
+      "defaultWorkspace": "Default working directory",
+      "newChatHere": "New chat here",
+      "infoUpdatedAt": "Updated {{time}}",
+      "notifications": "Notifications",
+      "openSettings": "Open settings",
+      "awaitingApproval": "Awaiting approval",
+      "awaitingConfirm": "Awaiting confirmation",
+      "sessionError": "Last turn failed",
+      "pointsBalance": "Points balance",
+      "refresh": "Refresh"
     }
   }
 }

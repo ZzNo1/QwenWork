@@ -1,18 +1,50 @@
-.panel,
+/**
+ * [WorkBuddy|2026-10-30] 原因：快捷设置菜单按用户裁决改为「两张卡片」排版
+ *   （第一块积分余额、第二块全部菜单入口），同时把本文件残留的暖色硬编码
+ *   （rgba(26,23,22,·) / #faf9f6 / 深色 rgba(255,255,255,·)）对齐 CPD 中性令牌。
+ * 概述：新增 .panel 卡片栈与 .panelCard 卡壳（surface + 1px 描边 + r8 + 轻投影）；
+ *   .flyoutPanel / .choicePanel 维持单卡片形态；文字/描边/危险色改走 --app-* 令牌，
+ *   删除 dark-mode 分支（令牌自动跟随主题）。
+ *   [WorkBuddy|2026-10-31] 用户裁决：面板宽 240 → 232、容器内边距 8 → 6、
+ *   卡片内边距 6 → 4、卡片与浮层圆角统一 8px。
+ * 影响面：仅侧栏快捷设置面板与其二级浮层；设置中心与其他页面零影响。
+ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 232px;
+  padding: 6px;
+}
+
+/* 卡片壳：积分余额卡与菜单卡共用（白底 / 1px 描边 / r8 / 轻投影） */
+.panelCard {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
 .flyoutPanel,
 .choicePanel {
-  width: 208px;
+  width: 224px;
   padding: 5px;
   overflow: hidden;
-  border-radius: 13px;
-  background: #faf9f6;
-  box-shadow: 0 10px 28px rgba(24, 20, 18, 0.11);
+  border-radius: 8px;
+  background: var(--app-surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
 }
 
 .menuItem,
 .choiceItem {
   width: 100%;
-  min-height: max(36px, calc(36px * var(--app-font-scale)));
+  /* [WorkBuddy|2026-10-27] 原因：侧栏下拉菜单项高度需与会话行/菜单项统一 概述：min-height 36px → 32px（含字号缩放分支），水平内边距与圆角不变 */
+  min-height: max(32px, calc(32px * var(--app-font-scale)));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -20,7 +52,7 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: rgba(26, 23, 22, 0.82);
+  color: var(--app-text);
   font: inherit;
   font-size: var(--app-font-secondary);
   line-height: 1.25;
@@ -32,7 +64,7 @@
 
   > svg {
     flex: 0 0 auto;
-    color: rgba(26, 23, 22, 0.62);
+    color: var(--app-text-secondary);
   }
 
   &:hover,
@@ -40,7 +72,7 @@
   &:global(.ant-popover-open) {
     outline: none;
     background: var(--app-accent-faint);
-    color: rgba(26, 23, 22, 0.94);
+    color: var(--app-text);
 
     > svg {
       color: var(--app-accent);
@@ -55,11 +87,11 @@
 }
 
 .chevron {
-  color: rgba(26, 23, 22, 0.34) !important;
+  color: var(--app-text-tertiary) !important;
 }
 
 .menuMeta {
-  color: rgba(26, 23, 22, 0.34);
+  color: var(--app-text-tertiary);
   font-size: var(--app-font-caption);
   font-weight: 600;
   white-space: nowrap;
@@ -68,7 +100,7 @@
 .divider {
   height: 1px;
   margin: 5px 8px;
-  background: rgba(26, 23, 22, 0.08);
+  background: var(--app-border-subtle);
 }
 
 .choicePanel {
@@ -76,7 +108,7 @@
 }
 
 .choiceItemSelected {
-  color: rgba(26, 23, 22, 0.94);
+  color: var(--app-text);
 }
 
 .check {
@@ -84,7 +116,7 @@
 }
 
 .dangerItem {
-  color: #d94a42;
+  color: var(--app-error-text);
 
   > svg {
     color: currentColor;
@@ -92,8 +124,8 @@
 
   &:hover,
   &:focus-visible {
-    background: rgba(217, 74, 66, 0.08);
-    color: #c83d36;
+    background: var(--app-error-bg);
+    color: var(--app-error-text);
 
     > svg {
       color: currentColor;
@@ -107,7 +139,7 @@
     padding: 0 !important;
     overflow: hidden;
     border: 0;
-    border-radius: 13px;
+    border-radius: 8px;
     background: transparent !important;
     box-shadow: none;
   }
@@ -121,52 +153,5 @@
   :global(.ant-popover-arrow),
   :global(.qwenpaw-popover-arrow) {
     display: none;
-  }
-}
-
-:global(.dark-mode) {
-  .panel,
-  .flyoutPanel,
-  .choicePanel {
-    background: var(--app-surface);
-  }
-
-  .menuItem,
-  .choiceItem {
-    color: rgba(255, 255, 255, 0.82);
-
-    > svg {
-      color: rgba(255, 255, 255, 0.58);
-    }
-
-    &:hover,
-    &:focus-visible,
-    &:global(.ant-popover-open) {
-      background: var(--app-accent-soft);
-      color: rgba(255, 255, 255, 0.96);
-    }
-  }
-
-  .divider {
-    background: rgba(255, 255, 255, 0.1);
-  }
-
-  .chevron,
-  .menuMeta {
-    color: rgba(255, 255, 255, 0.34) !important;
-  }
-
-  .dangerItem {
-    color: #ff7770;
-
-    > svg {
-      color: currentColor;
-    }
-
-    &:hover,
-    &:focus-visible {
-      background: rgba(255, 104, 96, 0.12);
-      color: #ff8d87;
-    }
   }
 }

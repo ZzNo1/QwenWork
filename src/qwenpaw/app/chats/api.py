@@ -23,6 +23,7 @@ from .models import (
     ChatGroupOrderUpdate,
     ChatGroupUpdate,
     ChatSpec,
+    ChatSummary,
     ChatUpdate,
     ChatHistory,
 )
@@ -287,7 +288,7 @@ async def _project_dirs_response(chat: ChatSpec, workspace) -> dict:
     return await asyncio.to_thread(_build)
 
 
-@router.get("", response_model=list[ChatSpec])
+@router.get("", response_model=list[ChatSummary])
 async def list_chats(
     user_id: Optional[str] = Query(None, description="Filter by user ID"),
     channel: Optional[str] = Query(None, description="Filter by channel"),
@@ -314,7 +315,15 @@ async def list_chats(
     When ``archived`` is omitted, returns all chats (both active and archived).
     Pass ``archived=false`` for active only,
     ``archived=true`` for archived only.
+
+    Each entry carries its effective project directory (session override >
+    agent default > workspace fallback) so the sidebar can group by project
+    without N+1 detail calls. Resolution is pure path computation (no disk
+    IO) and runs in a worker thread; the agent config is loaded once per
+    request (``load_agent_config`` is cached per workspace).
     """
+    from ...config.config import load_agent_config
+
     chats = await mgr.list_chats(
         user_id=user_id,
         channel=channel,
@@ -323,11 +332,62 @@ async def list_chats(
     if not include_app_owned:
         chats = [chat for chat in chats if not _is_app_owned_chat(chat)]
     tracker = workspace.task_tracker
-    result = []
+    statuses: list[str] = []
     for spec in chats:
-        status = await tracker.get_status(spec.id)
-        result.append(spec.model_copy(update={"status": status}))
-    return result
+        statuses.append(await tracker.get_status(spec.id))
+
+    def _build() -> list[ChatSummary]:
+        try:
+            agent_config = load_agent_config(workspace.agent_id)
+            agent_dir = agent_config.project_dir
+            agent_dirs = agent_project_dirs_from_config(agent_config)
+        except Exception:
+            agent_dir, agent_dirs = None, []
+
+        summaries: list[ChatSummary] = []
+        for spec, status in zip(chats, statuses):
+            project_dir: Optional[str] = None
+            project_dir_source: Optional[str] = None
+            project_dir_label: Optional[str] = None
+            try:
+                resolved = resolve_effective_project_dirs(
+                    workspace.workspace_dir,
+                    agent_project_dir=agent_dir,
+                    agent_project_dirs=agent_dirs,
+                    session_project_dirs=session_project_dirs_raw_from_meta(
+                        spec.meta,
+                    ),
+                )
+                primary = resolved.dirs[0] if resolved.dirs else None
+                project_dir = str(resolved.primary_path)
+                project_dir_source = resolved.source
+                project_dir_label = primary.label if primary is not None else None
+            except Exception:
+                # A single unresolvable entry must not break the list;
+                # leaving the fields empty falls back to the default group.
+                pass
+            summaries.append(
+                ChatSummary(
+                    # ChatSpec 自带 status 字段（默认 "idle"）：先排除再显式注入
+                    # tracker 的实时状态，避免 `multiple values for keyword
+                    # argument 'status'`（P4 验证回归）
+                    **spec.model_dump(exclude={"status"}),
+                    status=status,
+                    project_dir=project_dir,
+                    project_dir_source=project_dir_source,
+                    project_dir_label=project_dir_label,
+                    # [WorkBuddy|2026-10-29] 原因：会话行需展示上一轮失败/中断；
+                    # 概述：透传 mark_chat_finished 写入 meta 的终态（列表零额外 IO）
+                    last_turn_outcome=(
+                        str(spec.meta["last_turn_outcome"])
+                        if spec.meta.get("last_turn_outcome")
+                        else None
+                    ),
+                ),
+            )
+        return summaries
+
+    return await asyncio.to_thread(_build)
 
 
 @router.post("", response_model=ChatSpec)

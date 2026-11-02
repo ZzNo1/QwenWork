@@ -408,8 +408,15 @@ class ChatManager:  # pylint: disable=too-many-public-methods
         self,
         chat_id: str,
         finished_at: datetime,
+        outcome: str = "completed",
     ) -> Optional[ChatSpec]:
-        """Persist the newest task completion marker for one chat."""
+        """Persist the newest task completion marker for one chat.
+
+        [WorkBuddy|2026-10-29] 原因：侧栏会话行需要区分「完成 / 失败 / 中断」，
+        列表接口此前无可用依据；概述：新增 outcome 形参（completed | failed |
+        canceled，缺省 completed 兼容既有调用），随 last_finished_at 一并写入
+        chat.meta["last_turn_outcome"]，由 ChatSummary 透传给侧栏消费。
+        """
         async with self._lock:
             existing = await self._repo.get_chat(chat_id)
             if existing is None:
@@ -419,10 +426,13 @@ class ChatManager:  # pylint: disable=too-many-public-methods
                 and existing.last_finished_at >= finished_at
             ):
                 return existing
+            meta = dict(existing.meta)
+            meta["last_turn_outcome"] = outcome
             updated = existing.model_copy(
                 update={
                     "last_finished_at": finished_at,
                     "updated_at": max(existing.updated_at, finished_at),
+                    "meta": meta,
                 },
             )
             await self._repo.upsert_chat(updated)

@@ -29,6 +29,14 @@ export interface ChatSpec {
   group_id?: string | null;
   parent_session_id?: string | null;
   root_session_id?: string | null;
+  /** 有效主项目目录（会话 override > agent 默认 > workspace 回落），列表接口计算 */
+  project_dir?: string | null;
+  /** project_dir 来源：session | agent | workspace_fallback | request | mode | fork */
+  project_dir_source?: string | null;
+  /** 会话 override 条目的 label（若有），供列表直接显示组名 */
+  project_dir_label?: string | null;
+  /** 最近一轮终态：completed | failed | canceled（后端 meta 透传，只读） */
+  last_turn_outcome?: string | null;
 }
 
 export interface Message {

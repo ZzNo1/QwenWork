@@ -47,6 +47,7 @@
     "contentPlaceholder": "输入内容...",
     "help": "帮助",
     "close": "关闭",
+    "restore": "还原",
     "back": "返回",
     "actions": "操作",
     "total": "共 {{count}} 条",
@@ -294,6 +295,7 @@
     "moveDockLeft": "向左移动",
     "moveDockRight": "向右移动",
     "missionControl": "调度中心",
+    "minimize": "最小化",
     "noInstalledApps": "暂无已安装应用",
     "noNotifications": "暂无通知",
     "noOpenWindows": "该空间没有打开的窗口",
@@ -338,7 +340,8 @@
     "uninstalledApp": "已卸载",
     "update": "更新",
     "wallpaper": "壁纸",
-    "windows": "个窗口"
+    "windows": "个窗口",
+    "zoom": "最大化"
   },
   "sidebar": {
     "avatarLoadFailed": "头像加载失败，请重试",
@@ -5746,6 +5749,40 @@
       "10": "悉尼",
       "11": "努美阿",
       "12": "苏瓦"
+    }
+  },
+  "cpd": {
+    "topbar": {
+      "window": "窗口控制",
+      "search": "搜索会话",
+      "searchPlaceholder": "搜索任务标题或工作目录",
+      "searchAll": "所有任务",
+      "searchEmpty": "未找到匹配的任务",
+      "searchCount": "{{count}} 个",
+      "searchKeySelect": "选择",
+      "searchKeyOpen": "打开"
+    },
+    "sidebar": {
+      "resizeLabel": "调整侧栏宽度",
+      "navLandmark": "主导航",
+      "pinnedSection": "置顶任务",
+      "sessionsSection": "会话",
+      "projectsSection": "工作目录",
+      "searchResults": "搜索结果",
+      "listView": "列表视图",
+      "projectView": "目录视图",
+      "switchView": "切换会话视图",
+      "viewMenuTitle": "视图",
+      "defaultWorkspace": "默认工作目录",
+      "newChatHere": "在此新建会话",
+      "infoUpdatedAt": "更新于 {{time}}",
+      "notifications": "通知",
+      "openSettings": "打开设置",
+      "awaitingApproval": "等待审批",
+      "awaitingConfirm": "等待确认",
+      "sessionError": "上一轮执行失败",
+      "pointsBalance": "积分余额",
+      "refresh": "刷新"
     }
   }
 }

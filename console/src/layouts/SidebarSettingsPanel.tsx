@@ -61,10 +61,39 @@ import {
 } from "./constants";
 import styles from "./sidebarSettingsPanel.module.less";
 import LocalAvatarPicker from "./LocalAvatarPicker";
+import PointsBalanceCard from "@/cpd/components/PointsBalanceCard";
 
 type ContentWidth = "standard" | "wide";
 
 const QWENPAW_WEBSITE_URL = "https://qwenpaw.agentscope.io/";
+
+type QuickSettingsEntry =
+  | "avatarPicker"
+  | "featureDemos"
+  | "github"
+  | "about"
+  | "desktopMode";
+
+/**
+ * [WorkBuddy|2026-10-30] 快捷设置菜单入口显隐开关（用户裁决）。
+ * 原因：用户要求**暂时隐藏**「头像管理 / 功能演示 / GitHub / 关于 QwenPaw」
+ *       以及「外观 → 桌面模式」，保留实现以便后续随时恢复。
+ * 概述：仅在本组件消费端做条件渲染（按钮 JSX 与事件绑定原样保留，改 true 即恢复）；
+ *       导航、设置中心、桌面模式跳转本身与其余入口零改动；
+ *       类型用 Record<..., boolean> 而非字面量，避免常量条件告警。
+ * 影响面：hide 后「关于 QwenPaw」一行的版本号（v{{version}}）随之不展示；
+ *        分隔线随「关于」一起条件渲染，不会出现悬空分隔线。
+ */
+// 常量与组件同文件导出（测试据此条件执行被隐藏入口的用例）；
+// 不影响运行，仅 HMR 颗粒度稍粗，故对 fast-refresh 规则定向豁免。
+// eslint-disable-next-line react-refresh/only-export-components
+export const QUICK_SETTINGS_VISIBLE: Record<QuickSettingsEntry, boolean> = {
+  avatarPicker: false,
+  featureDemos: false,
+  github: false,
+  about: false,
+  desktopMode: false,
+};
 
 const LANGUAGES = LANGUAGE_LIST.map(({ key, label }) => ({
   value: key,
@@ -372,14 +401,18 @@ export default function SidebarSettingsPanel({
         label={t("sidebar.settings.theme", "Theme")}
         content={themeChoices}
       />
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => finishAction(onOpenDesktopMode)}
-      >
-        <Monitor size={16} />
-        <span>{t("sidebar.settings.desktopMode", "Desktop mode")}</span>
-      </button>
+      {/* [WorkBuddy|2026-10-30] 桌面模式入口暂时隐藏（见 QUICK_SETTINGS_VISIBLE），
+          实现与 onOpenDesktopMode 绑定原样保留 */}
+      {QUICK_SETTINGS_VISIBLE.desktopMode && (
+        <button
+          type="button"
+          className={styles.menuItem}
+          onClick={() => finishAction(onOpenDesktopMode)}
+        >
+          <Monitor size={16} />
+          <span>{t("sidebar.settings.desktopMode", "Desktop mode")}</span>
+        </button>
+      )}
     </div>
   );
 
@@ -418,101 +451,123 @@ export default function SidebarSettingsPanel({
 
   return (
     <div className={styles.panel}>
-      <LocalAvatarPicker />
-      <FlyoutItem
-        icon={<Palette size={16} />}
-        label={t("sidebar.quickMenu.appearance", "Appearance")}
-        content={appearanceContent}
-      />
-      <FlyoutItem
-        icon={<MessageSquareText size={16} />}
-        label={t("settingsCenter.chatDisplay", "Message display")}
-        content={messageDisplayContent}
-      />
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => finishAction(onOpenSettings)}
-      >
-        <Settings size={16} />
-        <span>{t("sidebar.quickMenu.settings", "Settings")}</span>
-      </button>
+      {/* 卡片一（用户裁决 2026-10-30）：积分余额 + 刷新（每次展开菜单重新拉取） */}
+      <div className={styles.panelCard}>
+        <PointsBalanceCard />
+      </div>
 
-      <div className={styles.divider} />
+      {/* 卡片二：全部菜单入口（原内容不变，只换卡壳） */}
+      <div className={styles.panelCard}>
+        {/* [WorkBuddy|2026-10-30] 头像管理入口暂时隐藏（见 QUICK_SETTINGS_VISIBLE），
+            LocalAvatarPicker 组件与头像存储逻辑零改动 */}
+        {QUICK_SETTINGS_VISIBLE.avatarPicker && <LocalAvatarPicker />}
+        <FlyoutItem
+          icon={<Palette size={16} />}
+          label={t("sidebar.quickMenu.appearance", "Appearance")}
+          content={appearanceContent}
+        />
+        <FlyoutItem
+          icon={<MessageSquareText size={16} />}
+          label={t("settingsCenter.chatDisplay", "Message display")}
+          content={messageDisplayContent}
+        />
+        <button
+          type="button"
+          className={styles.menuItem}
+          onClick={() => finishAction(onOpenSettings)}
+        >
+          <Settings size={16} />
+          <span>{t("sidebar.quickMenu.settings", "Settings")}</span>
+        </button>
 
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => openLink(getDocsUrl(i18n.language))}
-      >
-        <BookOpen size={16} />
-        <span>{t("header.tutorial", "Tutorial")}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => openLink(getReleaseNotesUrl(i18n.language))}
-      >
-        <FileText size={16} />
-        <span>{t("header.changelog", "Changelog")}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => openLink(getFaqUrl(i18n.language))}
-      >
-        <CircleHelp size={16} />
-        <span>{t("header.faq", "FAQ")}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => openLink(getFeatureDemosUrl(i18n.language))}
-      >
-        <CirclePlay size={16} />
-        <span>{t("header.featureDemos")}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => openLink(GITHUB_URL)}
-      >
-        <Github size={16} />
-        <span>{t("header.github")}</span>
-      </button>
-      <div className={styles.divider} />
+        <div className={styles.divider} />
 
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => openLink(QWENPAW_WEBSITE_URL)}
-      >
-        <Info size={16} />
-        <span>{t("sidebar.quickMenu.about", "About QwenPaw")}</span>
-        {version && <span className={styles.menuMeta}>v{version}</span>}
-      </button>
-
-      {authEnabled && (
-        <>
-          <div className={styles.divider} />
+        <button
+          type="button"
+          className={styles.menuItem}
+          onClick={() => openLink(getDocsUrl(i18n.language))}
+        >
+          <BookOpen size={16} />
+          <span>{t("header.tutorial", "Tutorial")}</span>
+        </button>
+        <button
+          type="button"
+          className={styles.menuItem}
+          onClick={() => openLink(getReleaseNotesUrl(i18n.language))}
+        >
+          <FileText size={16} />
+          <span>{t("header.changelog", "Changelog")}</span>
+        </button>
+        <button
+          type="button"
+          className={styles.menuItem}
+          onClick={() => openLink(getFaqUrl(i18n.language))}
+        >
+          <CircleHelp size={16} />
+          <span>{t("header.faq", "FAQ")}</span>
+        </button>
+        {/* [WorkBuddy|2026-10-30] 功能演示 / GitHub 入口暂时隐藏
+          （见 QUICK_SETTINGS_VISIBLE），openLink 跳转实现原样保留 */}
+        {QUICK_SETTINGS_VISIBLE.featureDemos && (
           <button
             type="button"
             className={styles.menuItem}
-            onClick={() => onOpenAccount && finishAction(onOpenAccount)}
+            onClick={() => openLink(getFeatureDemosUrl(i18n.language))}
           >
-            <UserRound size={16} />
-            <span>{t("account.title", "Account")}</span>
+            <CirclePlay size={16} />
+            <span>{t("header.featureDemos")}</span>
           </button>
+        )}
+        {QUICK_SETTINGS_VISIBLE.github && (
           <button
             type="button"
-            className={`${styles.menuItem} ${styles.dangerItem}`}
-            onClick={() => onLogout && finishAction(onLogout)}
+            className={styles.menuItem}
+            onClick={() => openLink(GITHUB_URL)}
           >
-            <LogOut size={16} />
-            <span>{t("login.logout", "Logout")}</span>
+            <Github size={16} />
+            <span>{t("header.github")}</span>
           </button>
-        </>
-      )}
+        )}
+
+        {/* [WorkBuddy|2026-10-30] 关于 QwenPaw 暂时隐藏：分隔线随之条件渲染，
+          避免隐藏后留下悬空分隔线；版本号展示随该行一起隐藏 */}
+        {QUICK_SETTINGS_VISIBLE.about && (
+          <>
+            <div className={styles.divider} />
+            <button
+              type="button"
+              className={styles.menuItem}
+              onClick={() => openLink(QWENPAW_WEBSITE_URL)}
+            >
+              <Info size={16} />
+              <span>{t("sidebar.quickMenu.about", "About QwenPaw")}</span>
+              {version && <span className={styles.menuMeta}>v{version}</span>}
+            </button>
+          </>
+        )}
+
+        {authEnabled && (
+          <>
+            <div className={styles.divider} />
+            <button
+              type="button"
+              className={styles.menuItem}
+              onClick={() => onOpenAccount && finishAction(onOpenAccount)}
+            >
+              <UserRound size={16} />
+              <span>{t("account.title", "Account")}</span>
+            </button>
+            <button
+              type="button"
+              className={`${styles.menuItem} ${styles.dangerItem}`}
+              onClick={() => onLogout && finishAction(onLogout)}
+            >
+              <LogOut size={16} />
+              <span>{t("login.logout", "Logout")}</span>
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

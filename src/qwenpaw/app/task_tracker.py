@@ -265,7 +265,7 @@ class TaskTracker:
         payload: Any,
         stream_fn: Callable[[Any], AsyncIterator[str]],
         owner: object | None = None,
-        on_finished: Callable[[str, datetime], Awaitable[Any]] | None = None,
+        on_finished: Callable[[str, datetime, str], Awaitable[Any]] | None = None,
     ) -> tuple[asyncio.Queue, bool]:
         """Attach to an existing run or start a new one.
 
@@ -292,6 +292,11 @@ class TaskTracker:
 
             async def _producer() -> None:
                 start_time = datetime.now(timezone.utc)
+                # [WorkBuddy|2026-10-29] 原因：侧栏会话行需要展示上一轮
+                # 「失败 / 中断」终态，列表层此前无依据；概述：记录本轮
+                # outcome（completed | failed | canceled）并随 on_finished
+                # 回调持久化到 chat.meta，缺省 completed 保持既有语义。
+                outcome = "completed"
 
                 try:
                     tracker = tracker_ref()
@@ -310,8 +315,10 @@ class TaskTracker:
                             for q in run.queues:
                                 q.put_nowait(sse)
                 except asyncio.CancelledError:
+                    outcome = "canceled"
                     logger.debug("run cancelled run_key=%s", run_key)
                 except Exception:
+                    outcome = "failed"
                     logger.exception("run error run_key=%s", run_key)
                     err_sse = (
                         "data: "
@@ -327,7 +334,7 @@ class TaskTracker:
                     finish_time = datetime.now(timezone.utc)
                     if on_finished is not None:
                         try:
-                            await on_finished(run_key, finish_time)
+                            await on_finished(run_key, finish_time, outcome)
                         except Exception:  # pylint: disable=broad-except
                             logger.exception(
                                 "run completion callback failed run_key=%s",

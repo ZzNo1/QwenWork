@@ -177,6 +177,44 @@ class ChatSpec(BaseModel):
         return self.archived_at is not None
 
 
+class ChatSummary(ChatSpec):
+    """Chat list entry enriched with the effective project directory.
+
+    The three appended fields are computed per request by ``GET /chats`` and
+    are optional, so stored specs and older clients remain compatible
+    (plan: docs/design/sidebar-refactor/README.md §4.4.2).
+    """
+
+    project_dir: Optional[str] = Field(
+        default=None,
+        description=(
+            "Effective primary project directory "
+            "(session override > agent default > workspace fallback)"
+        ),
+    )
+    project_dir_source: Optional[str] = Field(
+        default=None,
+        description=(
+            "Origin of project_dir: session | agent | workspace_fallback "
+            "| request | mode | fork"
+        ),
+    )
+    project_dir_label: Optional[str] = Field(
+        default=None,
+        description="Label of the session override entry, when present",
+    )
+    # [WorkBuddy|2026-10-29] 原因：侧栏会话行需区分「完成 / 失败 / 中断」终态，
+    # 列表接口此前只有 idle|running；概述：新增只读字段透传 chat.meta 中由
+    # mark_chat_finished 写入的最近一轮 outcome，不影响存储模型 ChatSpec。
+    last_turn_outcome: Optional[str] = Field(
+        default=None,
+        description=(
+            "Outcome of the most recent finished turn: completed | failed "
+            "| canceled (persisted in chat meta, never written by clients)"
+        ),
+    )
+
+
 class ChatUpdate(BaseModel):
     """Mutable chat fields accepted from external clients.
 

@@ -328,7 +328,15 @@ const convertMessages = (
     let terminal: { status?: string; error?: unknown } | undefined;
     if (messages[i].role === ROLE_USER) {
       const user = messages[i++];
-      const meta = user.metadata as Record<string, any> | undefined;
+      // [WorkBuddy|2026-10-26] 原因：P5 收口清理存量 lint error（no-explicit-any 门禁） 概述：metadata 的 any 断言收窄为 turn_state 形状类型，读取语义不变
+      const meta = user.metadata as
+        | {
+            metadata?: {
+              qwenpaw_turn_state?: { status?: string; error?: unknown };
+            };
+            qwenpaw_turn_state?: { status?: string; error?: unknown };
+          }
+        | undefined;
       terminal = (meta?.metadata ?? meta)?.qwenpaw_turn_state;
       result.push(buildUserCard(user));
     }
@@ -367,6 +375,12 @@ const chatSpecToSession = (chat: ChatSpec): ExtendedSession =>
     rootSessionId: chat.root_session_id ?? null,
     archived: chat.archived ?? false,
     archivedAt: chat.archived_at ?? null,
+    projectDir: chat.project_dir ?? null,
+    projectDirSource: chat.project_dir_source ?? null,
+    projectDirLabel: chat.project_dir_label ?? null,
+    // [WorkBuddy|2026-10-29] 原因：会话行异常态数据源；概述：透传列表接口
+    // 新增的最近一轮终态（completed/failed/canceled），仅消费不写入
+    lastTurnOutcome: chat.last_turn_outcome ?? null,
   }) as ExtendedSession;
 
 /** Returns true when id is a local session id (timestamp-random, not a backend UUID). */
@@ -1736,6 +1750,8 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
     // — the library may pass its own internal session reference, and
     // mutating session.messages would corrupt its React state.
     const { messages: _msgs, ...metadata } = session;
+    // [WorkBuddy|2026-10-26] 原因：P5 收口清理存量 lint error（no-unused-vars；项目 ESLint 未配 varsIgnorePattern） 概述：占位消费被刻意剥离的 messages，防其覆盖列表条目
+    void _msgs;
     const index = this.sessionList.findIndex((s) => s.id === metadata.id);
 
     if (index > -1) {

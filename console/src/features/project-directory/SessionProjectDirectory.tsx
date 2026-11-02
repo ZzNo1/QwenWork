@@ -261,6 +261,26 @@ export default function SessionProjectDirectory({
     void refresh();
   }, [refresh]);
 
+  // [WorkBuddy|2026-10-26] 原因：侧栏「项目内新建」把待绑定目录写进
+  // sessionStorage 后，本组件 refresh 只依赖 scope 字段值（agentId /
+  // sessionId / chatId 都不变），感知不到 pending 变更，顶栏工作目录不跟随。
+  // 概述：监听 pending 目录广播事件并重读（事件由
+  // cpd/components/ChatSidebar/ChatSessionList.tsx 的 handleNewInProject 派发）。
+  useEffect(() => {
+    const handlePendingChanged = () => {
+      void refresh();
+    };
+    window.addEventListener(
+      "qwenpaw:pending-project-dir-changed",
+      handlePendingChanged,
+    );
+    return () =>
+      window.removeEventListener(
+        "qwenpaw:pending-project-dir-changed",
+        handlePendingChanged,
+      );
+  }, [refresh]);
+
   useEffect(() => {
     updateSyncAsAgentDefault(false);
   }, [

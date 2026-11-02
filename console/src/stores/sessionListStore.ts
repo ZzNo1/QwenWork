@@ -22,6 +22,8 @@ export interface ExtendedSession extends IAgentScopeRuntimeWebUISession {
   createdAt?: string | null;
   updatedAt?: string | null;
   lastFinishedAt?: string | null;
+  /** 最近一轮终态：completed | failed | canceled（会话行异常态数据源） */
+  lastTurnOutcome?: string | null;
   meta?: Record<string, unknown>;
   status?: string;
   generating?: boolean;
@@ -32,6 +34,12 @@ export interface ExtendedSession extends IAgentScopeRuntimeWebUISession {
   groupId?: string | null;
   parentSessionId?: string | null;
   rootSessionId?: string | null;
+  /** 有效主项目目录（列表接口下发；dir 视图按此分组） */
+  projectDir?: string | null;
+  /** session | agent | workspace_fallback | request | mode | fork */
+  projectDirSource?: string | null;
+  /** 会话 override 条目的 label（若有） */
+  projectDirLabel?: string | null;
 }
 
 interface SessionListStore {
