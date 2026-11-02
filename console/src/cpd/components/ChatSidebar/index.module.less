@@ -1,0 +1,1579 @@
+/**
+ * ChatSidebar 样式与桥接令牌（PLAN-V2 P1 壳体 + P2 行基元/折叠动画）。
+ *
+ * 桥接策略（D3 + S1）：
+ * - 尺寸/间距/圆角：取值 = SIDEBAR-SPEC §1 速查表字面值，集中定义 --sb-* 令牌；
+ *   数值与 cpd/constants/sidebarTokens.ts 保持同步（后者仅作 JS 兜底）。
+ * - 颜色：中性色一律 var(--app-*)，暗色由全局 tokens.css 的 html.dark-mode
+ *   自动接管，本模块不写按主题分支的组件样式（品牌紫文字的暗色提亮
+ *   仅在下方令牌定义层映射，非组件样式分支）。
+ * - 品牌色：按设计规范使用品牌紫（CPD Design --bg-brand #4B3FE3），
+ *   禁止 --app-accent（S1：新侧边栏零橘色）。品牌色仅出现在「新建对话 CTA」
+ *   与「下拉当前项勾选」两处。
+ * - 所有令牌定义在 .chatSidebar 根类作用域（R-C5：不新增全局样式文件）；
+ *   浮层（设置 Popover / 账号 Modal）由 antd portal 到 body，样式经
+ *   rootClassName 传入并由 :global 定向 antd 内部结构。
+ */
+.chatSidebar {
+  /* 布局令牌（与 sidebarTokens.ts 同步） */
+  --sb-width: 250px;
+  --sb-width-min: 230px;
+  --sb-width-max: 300px;
+  --sb-width-collapsed: 48px;
+
+  /* 行基元令牌（SIDEBAR-SPEC §1） */
+  --sb-item-h: 32px;
+  --sb-item-pad-x: 10px;
+  --sb-item-gap: 8px;
+  --sb-radius-8: 8px;
+  --sb-radius-12: 12px;
+  --sb-radius-4: 4px;
+  --sb-group-gap: 2px;
+  /* 标题行右侧按钮组高度（用户裁决 2026-10-26：26px；行总高 = padding 4+2 + 26 = 32，
+     与项目行 / 会话行同高） */
+  --sb-group-head-actions-h: 26px;
+  --sb-group-head-pad: 4px 4px 2px 10px;
+  --sb-foot-h: 48px;
+  --sb-foot-row-h: 40px;
+  --sb-scroll-width: 6px;
+  --sb-icon-size: 16px;
+
+  /* 动效令牌（SPEC §1：hover 120ms / 状态切换 200ms） */
+  --sb-dur-fast: 120ms;
+  --sb-dur-normal: 200ms;
+  --sb-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 颜色桥接：中性 → --app-*；品牌紫按规范字面值（S1 禁橘） */
+  --sb-bg: var(--app-shell-bg);
+  --sb-surface: var(--app-surface);
+  --sb-text: var(--app-text);
+  --sb-text-secondary: var(--app-text-secondary);
+  --sb-text-tertiary: var(--app-text-tertiary);
+  --sb-fill-hover: var(--app-fill);
+  --sb-fill-selected: var(--app-fill-strong);
+  --sb-border: var(--app-border-subtle);
+  --sb-border-strong: var(--app-border-strong);
+  --sb-brand: #4b3fe3;
+  --sb-brand-hover: #6a6fff;
+  --sb-brand-text: #4b3fe3;
+
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sb-bg);
+  color: var(--sb-text);
+  /* S3：折叠动画纯 CSS 驱动（width 200ms），拖拽中由 isDragging 关闭过渡 */
+  transition: width var(--sb-dur-normal) var(--sb-ease);
+
+  /* 拖拽中禁用宽度过渡与文本选择（拖拽跟手的关键） */
+  &.isDragging {
+    cursor: col-resize;
+    user-select: none;
+    transition: none;
+  }
+
+  /* S1 零橘色（P5 主题矩阵发现）：全局焦点环 --app-focus-ring 桥接自
+     --app-accent-text（默认主题 accent = #ff7f16 橘色），键盘聚焦会闪橘描边。
+     侧栏内全部可交互元素的焦点环统一改品牌紫（SPEC §8：主色 2px outline）。
+     浮层经 portal 挂 body 的部分不在 .chatSidebar 作用域内，由 antd 自身
+     焦点样式兜底（存量行为，不改动）。 */
+  button:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--sb-brand-text);
+    outline-offset: 2px;
+  }
+}
+
+/* 品牌紫文字在暗色下提亮（CPD Design dark --text-brand #9D8BFF），
+   仅令牌定义层映射，非组件样式分支 */
+:global(html.dark-mode) .chatSidebar {
+  --sb-brand-text: #9d8bff;
+}
+
+/* ── 拖拽调宽热区（品牌紫纵向渐变线，首尾渐隐）────────────────────────────── */
+.sbResizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  width: 6px;
+  cursor: col-resize;
+
+  &::after {
+    content: "";
+    width: 2px;
+    border-radius: 999px;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--sb-brand-text) 26%, transparent) 8%,
+      color-mix(in srgb, var(--sb-brand-text) 52%, transparent) 22%,
+      var(--sb-brand-text) 50%,
+      color-mix(in srgb, var(--sb-brand-text) 52%, transparent) 78%,
+      color-mix(in srgb, var(--sb-brand-text) 26%, transparent) 92%,
+      transparent 100%
+    );
+    opacity: 0;
+    transition:
+      opacity var(--sb-dur-fast) ease,
+      width var(--sb-dur-fast) ease;
+  }
+
+  &:hover::after,
+  &:active::after {
+    opacity: 0.8;
+  }
+}
+
+/* 拖拽中：渐变线常显并加宽（root 上的 isDragging 类由 pointerdown 挂载） */
+.chatSidebar.isDragging .sbResizer::after {
+  width: 3px;
+  opacity: 1;
+}
+
+/* ── 品牌区（用户裁决 2026-10-30 还原：Logo + 版本号，无操作）────────────── */
+.sbBrand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  /* [WorkBuddy|2026-11-01] 用户裁决：padding 归零、行高 40、下间距 2
+     （Logo 36 + 上下各 2，紧贴顶栏且与智能体行拉开 2px） */
+  height: 40px;
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+.sbBrandLogo {
+  display: block;
+  flex: 0 1 auto;
+  width: auto;
+  height: 36px;
+  /* 侧栏拖到最窄（230px）时为版本号预留 64px：超出则等比缩小，不裁切、不溢出 */
+  max-width: calc(100% - 64px);
+  min-width: 0;
+  object-fit: contain;
+  object-position: left center;
+  /* 品牌锁定稿（紫渐变字标 + 深色副标）保持原图色彩，不加滤镜 */
+}
+
+.sbBrandVersion {
+  flex: none;
+  /* 版本号靠右（用户裁决 2026-10-31） */
+  margin-left: auto;
+  color: var(--sb-text-tertiary);
+  font-size: calc(11px * var(--app-font-scale));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 智能体选择行 + 下拉浮层（SPEC §3.5/§3.9）────────────────────────────── */
+/* 顶行：智能体选择器（折叠钮 2026-10-30 已迁至 TopBar，本行只剩选择器）；
+   行间距沿用原 agentRowWrap 的 4px */
+.sbTopRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.agentRowWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sbAgentRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--sb-item-h);
+  padding: 0 var(--sb-item-pad-x);
+  gap: var(--sb-item-gap);
+  border: 0;
+  border-radius: var(--sb-radius-8);
+  background: transparent;
+  color: var(--sb-text);
+  font-size: var(--app-font-body);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    padding var(--sb-dur-normal) var(--sb-ease);
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+}
+
+.sbRowIcon {
+  flex: none;
+  width: var(--sb-icon-size);
+  height: var(--sb-icon-size);
+  color: var(--sb-text-secondary);
+}
+
+.sbChevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--sb-text-tertiary);
+}
+
+/* 智能体下拉：定位由组件层 inline style 计算（fixed，宽 300px，可超出侧栏
+   右缘；fixed 不受 aside overflow:hidden 裁切），见 AgentSelectorRow */
+.sbAgentPop {
+  display: flex;
+  flex-direction: column;
+  /* 卡片间距 12px（CPD C/C+ 档 grid gap 规范），头部/分组标签留白由各自 padding 收窄 */
+  gap: 12px;
+  z-index: 40;
+  max-height: min(420px, calc(100vh - 160px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--sb-border);
+  /* 圆角 8px：对齐 workspace.css 全局弹层圆角口径（16→8 用户裁决 2026-10-26）；
+     自定义浮层不携带 antd 类名，不受全局规则覆盖，需自行声明 */
+  border-radius: 8px;
+  background: var(--sb-surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 12%);
+  animation: sbPopIn var(--sb-dur-normal) var(--sb-ease);
+}
+
+@keyframes sbPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 下拉头部：当前智能体标题 + 智能体管理入口（对齐旧 AgentSelector） */
+.sbMenuHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 0 6px;
+}
+
+.sbMenuHeaderTitle {
+  color: var(--sb-text-secondary);
+  font-size: var(--app-font-caption);
+  font-weight: 500;
+}
+
+.sbManagementLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: var(--sb-brand-text);
+  font-size: var(--app-font-caption);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+}
+
+/* 分组标题：已固定 / 其他智能体 */
+.sbGroupLabel {
+  padding: 4px 6px 0;
+  color: var(--sb-text-tertiary);
+  font-size: calc(11px * var(--app-font-scale));
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+/* 已禁用分组：可折叠的组头（带数量） */
+.sbGroupToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--sb-text-tertiary);
+  font-size: calc(11px * var(--app-font-scale));
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+}
+
+/* ── 智能体卡片 C+ 档（用户裁决 2026-10-29：按 CPD Card Discipline 档位体系）──
+   C+ = compact/nav + 38×38 尾部槽。规格：固定高 72px、tile 32px（内字形 18）、
+   名称 14/600、描述 12px 单行、水平 padding 16、卡间距 12（容器 gap）、
+   surface 白卡浮于灰画布 + 1px 描边 + r12；hover 微抬升（阴影 Y2/blur10/α.08
+   + 描边加深，120ms）；选中 overlay-l2 中性底 + 品牌紫勾选（S1 允许）；
+   禁用内容区 opacity .4（toggle 保留可点以支持重新启用）。 */
+.sbAgentCard {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 72px;
+  padding: 0 16px;
+  gap: 12px;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-12);
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    border-color var(--sb-dur-fast) ease,
+    box-shadow var(--sb-dur-fast) ease;
+
+  &:hover:not(.isDisabled),
+  &:focus-visible {
+    border-color: var(--sb-border-strong);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
+  }
+
+  /* 选中：overlay-l2 中性底（绝不用品牌描边），勾选为品牌紫（S1 例外场景） */
+  &.isCurrent {
+    background: var(--sb-fill-selected);
+  }
+
+  &.isDisabled {
+    cursor: default;
+
+    .sbAgentCardTile,
+    .sbAgentCardBody {
+      opacity: 0.4;
+    }
+  }
+
+  /* 长按置顶按压反馈（沿用旧组件视觉语义） */
+  &.isPressing {
+    background: var(--sb-fill-hover);
+  }
+}
+
+/* tile：38px 圆角块（= 右侧两行文字总高 20+16+2，视觉齐平），内字形 20。
+   状态不再用小圆点角标（用户裁决 2026-10-29），改第二行文字标签 */
+.sbAgentCardTile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--sb-radius-8);
+  background: var(--app-fill);
+  color: var(--sb-text-secondary);
+  transition: opacity var(--sb-dur-fast) ease;
+}
+
+.sbAgentCardBody {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  transition: opacity var(--sb-dur-fast) ease;
+}
+
+.sbAgentCardName {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sbAgentCardNameText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sb-text);
+  font-size: var(--app-font-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbAgentCardCheck {
+  flex: none;
+  color: var(--sb-brand-text);
+}
+
+.sbAgentCardPin {
+  flex: none;
+  color: var(--sb-text-tertiary);
+}
+
+/* 第一行右侧标识区：状态点（状态驱动）+ 置顶 + 选中（用户裁决 2026-10-29） */
+.sbAgentCardMarkers {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 第二行：描述（12px secondary，单行省略；完整文案走 tooltip） */
+.sbAgentCardDesc {
+  overflow: hidden;
+  color: var(--sb-text-secondary);
+  font-size: var(--app-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 启用 / 禁用切换：独立于标识区、位于卡片最右（用户裁决 2026-10-29：
+   整体宽高与内边距收小，28px 方钮，图标 14px） */
+.sbAgentCardToggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-8);
+  background: transparent;
+  color: var(--sb-text-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    color var(--sb-dur-fast) ease;
+
+  &:hover:not(:disabled) {
+    background: var(--sb-fill-hover);
+    color: var(--sb-text);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+/* 切换中 spinner（复用全局 sbSpin 关键帧） */
+.sbAgentCardToggleSpin {
+  animation: sbSpin 1s linear infinite;
+}
+
+.sbMenuName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbMenuCheck {
+  flex: none;
+  margin-left: auto;
+  color: var(--sb-brand-text);
+}
+
+/* ── 新建对话（品牌紫 CTA，SPEC §3.5：上下外边距 4/8）────────────────────── */
+.sbNew {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--sb-item-h);
+  margin: 4px 0 8px;
+  padding: 0 var(--sb-item-pad-x);
+  gap: var(--sb-item-gap);
+  border: 0;
+  border-radius: var(--sb-radius-8);
+  background: var(--sb-brand);
+  color: #fff;
+  font-size: var(--app-font-body);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    padding var(--sb-dur-normal) var(--sb-ease);
+
+  > svg {
+    flex: none;
+  }
+
+  &:hover {
+    background: var(--sb-brand-hover);
+  }
+}
+
+/* ── 插件槽（sider.top / sider.bottom）────────────────────────────────────── */
+.sbPluginSlot {
+  flex: none;
+
+  &:empty {
+    display: none;
+  }
+}
+
+/* ── 导航（sb-nav）：32px 行基元，行间 2px（SPEC §3.5/§4）────────────────── */
+.sbNav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sb-group-gap);
+}
+
+.sbNavItem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--sb-item-h);
+  padding: 0 var(--sb-item-pad-x);
+  gap: var(--sb-item-gap);
+  border: 0;
+  border-radius: var(--sb-radius-8);
+  background: transparent;
+  color: var(--sb-text);
+  font-size: var(--app-font-body);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    padding var(--sb-dur-normal) var(--sb-ease);
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+
+  /* 选中态：中性灰 overlay + 字重 500（D8/S1，零品牌紫） */
+  &.isActive {
+    background: var(--sb-fill-selected);
+    font-weight: 500;
+
+    .sbLabel {
+      color: var(--sb-text);
+    }
+  }
+}
+
+.sbNavIcon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sb-icon-size);
+  height: var(--sb-icon-size);
+  color: var(--sb-text-secondary);
+
+  /* SPEC §7：侧栏主图标恒 16px。用后代选择器而非 `> svg`——收件箱
+     NotificationBell 的 svg 包在 motion.span 内（内部写死 19px），
+     直接子代规则够不到会导致图标大小与其余导航项不一致（P5 验证反馈） */
+  svg {
+    width: var(--sb-icon-size);
+    height: var(--sb-icon-size);
+  }
+}
+
+/* 行文字：折叠时 flex 归零 + 渐隐（宽度过渡期间随图标平滑收拢） */
+.sbLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    opacity var(--sb-dur-fast) ease,
+    flex-grow var(--sb-dur-normal) var(--sb-ease),
+    flex-basis var(--sb-dur-normal) var(--sb-ease);
+}
+
+/* 管理员入口（hub 模式专属，存量功能保留；置于滚动区之下、底栏之上） */
+.sbAdminEntry {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ── 主区与滚动区（SPEC §3.3/§3.4）──────────────────────────────────────── */
+.sidebarMain {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  /* [WorkBuddy|2026-10-31] 原因：用户裁决去掉主区顶部 8px 留白（品牌区紧贴顶栏）
+     概述：padding 8px 8px 0 → 0 8px，左右内边距与行基元保持一致 */
+  padding: 0 8px;
+}
+
+/* ── 会话列表（P3 list 视图，SPEC §3.4/§3.5/§3.6/§3.7）──────────────────── */
+/* 列表容器：滚动下沉到虚拟列表自身；外层只负责占位与内边距 */
+.sbScroll {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  margin: 0 -8px;
+  padding: 0 8px 8px;
+  overflow: hidden;
+}
+
+.chatSessionList {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.sbListBody {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.sbListState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 8px;
+  color: var(--sb-text-tertiary);
+  font-size: var(--app-font-caption);
+}
+
+/* 虚拟列表：6px 悬浮滚动条（SPEC §3.4：常态透明，悬浮可见） */
+.sbVirtualList {
+  &::-webkit-scrollbar {
+    width: var(--sb-scroll-width);
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: transparent;
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background: var(--sb-border-strong);
+  }
+
+  &:hover::-webkit-scrollbar-thumb:hover {
+    background: var(--app-border-hover);
+  }
+
+  scrollbar-color: transparent transparent;
+  scrollbar-width: thin;
+
+  &:hover {
+    scrollbar-color: var(--sb-border-strong) transparent;
+  }
+}
+
+/* 搜索框：列表头常驻（O2），输入只更新列表区不触发整树重渲染 */
+.sbSearchWrap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--sb-item-h);
+  margin: 2px 0 4px;
+  padding: 0 8px;
+  gap: 6px;
+  border-radius: var(--sb-radius-8);
+  background: var(--app-fill-subtle);
+  transition: background var(--sb-dur-fast) ease;
+
+  &:focus-within {
+    background: var(--sb-fill-hover);
+    box-shadow: 0 0 0 1px var(--sb-border-strong);
+  }
+}
+
+.sbSearchIcon {
+  flex: none;
+  color: var(--sb-text-tertiary);
+}
+
+.sbSearchInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sb-text);
+  font-family: inherit;
+  font-size: var(--app-font-body);
+
+  &::placeholder {
+    color: var(--sb-text-tertiary);
+  }
+}
+
+.sbSearchClear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: var(--sb-text-tertiary);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--sb-text);
+    background: var(--sb-fill-hover);
+  }
+}
+
+/* 分区标题行（SPEC §3.6）：[标题+统计数][右侧钮组]，统计数嵌套在 label 内 */
+.sbGroupHead {
+  display: flex;
+  align-items: center;
+  padding: var(--sb-group-head-pad);
+}
+
+.sbGroupHeadLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sb-text-secondary);
+  font-size: var(--app-font-caption);
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbGroupHeadCount {
+  margin-left: 4px;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.sbGroupHeadActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--sb-group-head-actions-h);
+  margin-left: auto;
+  gap: 2px;
+}
+
+/* 视图切换（SPEC §3.8）：分区标题行末 20px 图标钮 + 紧凑下拉菜单 */
+.sbViewBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sb-group-head-actions-h);
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+    color: var(--sb-text);
+  }
+
+  /* 焦点环由根类伞状规则统一提供（品牌紫 2px outline） */
+}
+
+.sbViewMenu {
+  :global {
+    /* 项目 ConfigProvider prefixCls="qwenpaw"：真实类名为 qwenpaw-*，双前缀同覆盖。
+       圆角不在此处设定——全局 workspace.css 的 :is(popover/dropdown) 规则
+       统一为 8px（2026-10-26 用户裁决），此处只保留尺寸与排版 */
+    .qwenpaw-dropdown-menu,
+    .ant-dropdown-menu {
+      min-width: 180px;
+      padding: 6px;
+    }
+  }
+}
+
+/* 分组标题 / 分组列表（用户裁决 2026-10-30：选项与「视图」标题必须垂直对齐）：
+   antd 在运行时注入两条 3 类权重规则且晚于打包样式注入 ——
+   `.ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-group-list { margin: 0 8px }`
+   `.ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-group-title { padding: 5px 12px }`
+   → 上方 2 类规则必输，选项被推右 8px、标题内边距多 2px。这里统一升到 4 类
+   （根类 + 3）覆盖，两侧内边距都锁 10px，标题与选项左缘严格对齐。
+   浮层 portal 到 body，--sb-* 不可用 → 一律走全局 --app-*。 */
+.sbViewMenu:global(.qwenpaw-dropdown),
+.sbViewMenu:global(.ant-dropdown) {
+  :global {
+    .qwenpaw-dropdown-menu .qwenpaw-dropdown-menu-item-group-title,
+    .ant-dropdown-menu .ant-dropdown-menu-item-group-title {
+      padding: 4px 10px 2px;
+      color: var(--app-text-tertiary);
+      font-size: var(--app-font-caption);
+      font-weight: 500;
+      line-height: 1.4;
+      letter-spacing: 0.2px;
+    }
+
+    .qwenpaw-dropdown-menu .qwenpaw-dropdown-menu-item-group-list,
+    .ant-dropdown-menu .ant-dropdown-menu-item-group-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    /* 选项行：32px 与侧栏行基元一致（用户裁决 2026-10-27）；水平内边距锁 10px，
+       与分组标题同缘（antd 默认 12px，需同级权重覆盖） */
+    .qwenpaw-dropdown-menu .qwenpaw-dropdown-menu-item,
+    .ant-dropdown-menu .ant-dropdown-menu-item {
+      min-height: 32px;
+      padding: 0 10px;
+      font-size: var(--app-font-secondary);
+    }
+  }
+}
+
+.sbViewItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+/* 勾选色：浮层 portal 到 body，--sb-* 不可用 → 取全局品牌紫令牌
+   （--app-accent 于 2026-10-27 已整体换紫，暗色自动提亮；不破 S1） */
+.sbViewCheck {
+  margin-left: auto;
+  color: var(--app-accent-text);
+}
+
+/* 项目行（SPEC §3.5 行基元 / §4.2 展开无高亮 / §3.7b 行尾统计数） */
+.sbProjectRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  margin-bottom: 2px;
+  padding: 0 var(--sb-item-pad-x);
+  gap: var(--sb-item-gap);
+  border-radius: var(--sb-radius-8);
+  color: var(--sb-text-secondary);
+  font-size: var(--app-font-body);
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background var(--sb-dur-fast) ease;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+}
+
+.sbProjectCount {
+  flex: none;
+  padding-right: 4px;
+  color: var(--sb-text-tertiary);
+  font-size: var(--app-font-caption);
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--sb-dur-fast) ease;
+}
+
+/* 项目内新建钮（SPEC §3.7b）：与统计数同位互斥，绝对定位右缘 10px；
+   仅悬浮/键盘聚焦时浮现，点按不触发行展开（组件层 stopPropagation） */
+.sbProjectNew {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    opacity var(--sb-dur-fast) ease,
+    background var(--sb-dur-fast) ease;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+    color: var(--sb-text);
+  }
+
+  &:focus-visible {
+    /* 键盘聚焦时浮出（鼠标移出即隐藏的裁决下保证 Tab 可达）；
+       焦点环由根类伞状规则统一提供 */
+    opacity: 1;
+  }
+}
+
+/* 仅悬浮该行时显示新建钮（用户裁决 2026-10-26：点击后鼠标移出必须隐藏）；
+   键盘 Tab 聚焦到按钮时由按钮自身 :focus-visible 显示，保证可达性 */
+.sbProjectRow:hover .sbProjectNew {
+  opacity: 1;
+}
+
+/* 悬浮 / 键盘聚焦新建钮时统计数让位，避免同位重叠 */
+.sbProjectRow:hover .sbProjectCount,
+.sbProjectRow:has(.sbProjectNew:focus-visible) .sbProjectCount {
+  opacity: 0;
+}
+
+/* 项目内会话缩进（SPEC §9-19：标题 x=42，与项目行标题文字对齐，相对普通行缩进 24px）。
+   ⚠️ 必须用双类复合选择器：`.sbSession` 的 `padding` 简写与单类修饰符同特异性，
+   且 `.sbSession` 在本文件中后定义——单类写法会被基础 padding 覆盖（P5 复盘：
+   缩进曾完全失效，会话标题对齐到项目行图标 x=18 而非标题文字 x=42）。 */
+.sbSession.sbSessionNested {
+  padding-left: 34px;
+}
+
+/* 项目展开 / 收起过渡（用户裁决 2026-10-27）：会话行进出场淡入淡出 + 轻微位移。
+   进出场由 ChatSessionList 的 entering/closing 状态驱动；虚拟列表不做高度动画，
+   避免逐帧重排造成卡顿（展开 200ms 入场，收起 140ms 退场后提交折叠）。 */
+.sbSessionEnter {
+  animation: sbSessionIn 200ms var(--sb-ease);
+}
+
+.sbSessionExit {
+  animation: sbSessionOut 140ms ease forwards;
+}
+
+@keyframes sbSessionIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sbSessionOut {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* 会话行（SPEC §3.5 行基元 + §3.7 行尾互斥槽位） */
+.sbSession {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  margin-bottom: 2px;
+  padding: 0 var(--sb-item-pad-x);
+  gap: var(--sb-item-gap);
+  border-radius: var(--sb-radius-8);
+  color: var(--sb-text);
+  font-size: var(--app-font-body);
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background var(--sb-dur-fast) ease;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+
+  &.isActive {
+    background: var(--sb-fill-selected);
+    font-weight: 500;
+  }
+
+  /* 置顶行悬浮时让位 more：pin 与 more 在 14px 槽位内交叉淡入淡出
+     （pin 不再 display:none 瞬消，避免"先空一拍再淡入"的跳感）；
+     more 绝对定位覆盖在 pin 之上，布局零位移（2026-10-27 用户裁决：呼吸感） */
+  &:hover .sbSessionPin,
+  &:focus-visible .sbSessionPin,
+  &:has(.sbSessionMore:focus-visible) .sbSessionPin {
+    opacity: 0;
+  }
+
+  /* more 显隐 opacity + visibility 淡入淡出（display 不可动画，会硬切）。
+     默认隐藏且不可聚焦；悬浮该行 / 键盘聚焦时浮现。
+     时长取 --sb-dur-normal（200ms）+ 强 ease-out，形成"呼吸感"
+     （2026-10-26 裁决与选中态解耦；2026-10-27 裁决过渡节奏） */
+  .sbSessionMore {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--sb-dur-normal) var(--sb-ease),
+      visibility 0s linear var(--sb-dur-normal),
+      color var(--sb-dur-fast) ease;
+  }
+
+  &:hover .sbSessionMore,
+  &:focus-visible .sbSessionMore,
+  &:has(.sbSessionMore:focus-visible) .sbSessionMore {
+    visibility: visible;
+    opacity: 1;
+    transition:
+      opacity var(--sb-dur-normal) var(--sb-ease),
+      visibility 0s,
+      color var(--sb-dur-fast) ease;
+  }
+
+  /* 悬浮让位时标题右端渐隐（mask 渐变，不依赖行背景色）：
+     文字与 more 按钮之间由"硬切省略号"变为渐隐过渡，两种视图通用 */
+  &:hover .sbSessionTitle,
+  &:focus-visible .sbSessionTitle,
+  &:has(.sbSessionMore:focus-visible) .sbSessionTitle {
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 16px),
+      transparent
+    );
+  }
+
+  /* more 菜单打开期间：按钮常驻显示、pin 让位（用户裁决 2026-10-27——
+     光标移入下拉菜单后行不再悬浮，按钮不能随之消失） */
+  &.isMenuOpen .sbSessionMore {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  &.isMenuOpen .sbSessionPin {
+    opacity: 0;
+  }
+
+  /* 运行中：loading 常驻，more 永不出现 */
+  &.isGenerating .sbSessionMore {
+    display: none !important;
+  }
+}
+
+.sbSessionTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 标题循环滚动（用户裁决 2026-10-27：与 WorkBuddy 一致的无缝循环；自研实现，
+   不复用旧 SessionItem 的往返 marquee）。溢出时轨道横排两份文本副本
+   （第二份 aria-hidden），translateX(-50%) linear infinite 无缝衔接；
+   --sb-marquee-duration 由 useTitleMarquee 按恒定速度（40px/s）写入。
+   性能：纯 transform 合成层动画 + 仅动画期 will-change，无逐帧 JS。 */
+.sbSessionTitleTrack[data-marquee="on"] {
+  display: inline-flex;
+  width: max-content;
+
+  .sbSessionTitleText {
+    padding-right: 24px; /* 与 useTitleMarquee 的 MARQUEE_GAP 同步 */
+  }
+}
+
+/* 悬浮该行（含行尾 more 按钮区）/ 键盘聚焦该行时滚动。
+   2026-10-30 用户反馈修正：原实现只在悬浮标题文字本身时滚动——鼠标落在
+   行尾按钮上时标题已被压缩却停在省略号态；改为整行悬浮即滚动（仍仅当前行，
+   不会整栏一起滚）。overflow 判定已包含压缩后宽度，见 useTitleMarquee。 */
+.sbSession:hover .sbSessionTitleTrack[data-marquee="on"],
+.sbSession:focus-visible .sbSessionTitleTrack[data-marquee="on"] {
+  will-change: transform;
+  animation: sbTitleMarquee var(--sb-marquee-duration, 8s) linear infinite;
+}
+
+@keyframes sbTitleMarquee {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ── 会话信息气泡卡片（悬浮会话行，用户裁决 2026-10-27）──────────────────────
+   浮层经 antd portal 挂 body：颜色一律 var(--app-*)、尺寸用字面量（--sb-* 令牌
+   只在 aside 作用域内可用）；外框圆角由 workspace.css 全局 8px 规则接管，
+   此处只调内边距。 */
+.sbSessionInfoPop {
+  :global(.ant-popover-inner),
+  :global(.qwenpaw-popover-inner) {
+    padding: 12px 14px;
+  }
+}
+
+.sbInfoCard {
+  width: min(280px, calc(100vw - 32px));
+  color: var(--app-text);
+}
+
+.sbInfoTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--app-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.sbInfoRows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-secondary);
+  line-height: 1.45;
+}
+
+.sbInfoRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sbInfoIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--app-text-tertiary);
+}
+
+.sbInfoText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 会话行状态色（用户裁决 2026-10-29）：语义状态色取设计规范 status tokens，
+   不使用品牌紫——完成 success / 待处理 warning / 异常 error，暗色自动适配 */
+.sbSessionDone {
+  flex: none;
+  color: var(--app-success);
+}
+
+.sbSessionPending {
+  flex: none;
+  color: var(--app-warning);
+}
+
+.sbSessionError {
+  flex: none;
+  color: var(--app-error);
+}
+
+.sbSessionActions {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  /* 默认 14px：置顶 pin / 运行中 spinner 常驻占用 */
+  width: 14px;
+  height: 14px;
+}
+
+/* 普通行（无 pin / 非运行中）行尾槽位收拢（用户裁决 2026-10-27，两种视图共用）：
+   默认宽 0 并用负 margin 抵消行内 gap（8px），标题文字真正撑满整行；
+   悬浮 / 键盘聚焦该行时展开 14px，标题随宽度过渡平滑收缩让位。
+   时长取 --sb-dur-normal（200ms）+ 强 ease-out 的"呼吸感"节奏。 */
+.sbSession:not(.isPinned):not(.isGenerating):not(.hasStatus) .sbSessionActions {
+  width: 0;
+  margin-left: calc(-1 * var(--sb-item-gap));
+  transition:
+    width var(--sb-dur-normal) var(--sb-ease),
+    margin-left var(--sb-dur-normal) var(--sb-ease);
+}
+
+.sbSession:not(.isPinned):not(.isGenerating):not(.hasStatus):hover
+  .sbSessionActions,
+.sbSession:not(.isPinned):not(.isGenerating):not(.hasStatus):focus-visible
+  .sbSessionActions,
+.sbSession:not(.isPinned):not(.isGenerating):not(.hasStatus):has(
+    .sbSessionMore:focus-visible
+  )
+  .sbSessionActions,
+.sbSession:not(.isPinned):not(.isGenerating):not(.hasStatus).isMenuOpen
+  .sbSessionActions {
+  width: 14px;
+  margin-left: 0;
+}
+
+.sbSessionPin {
+  display: inline-flex;
+  transition: opacity var(--sb-dur-normal) var(--sb-ease);
+  color: var(--sb-text-tertiary);
+}
+
+/* more 按钮绝对定位在槽位右缘：置顶行可与 pin 同位交叉淡入而零位移；
+   普通行在 0 宽槽位时以右缘为锚向左展开（随槽位宽度过渡滑入/滑出） */
+.sbSessionMore {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  cursor: pointer;
+
+  /* 悬浮仅图标颜色高亮，不加背景色（用户裁决 2026-10-26） */
+  &:hover {
+    background: transparent;
+    color: var(--sb-text);
+  }
+}
+
+.sbSpinner {
+  /* 2026-10-28 用户裁决：执行中 loading 用当前主题品牌色（--sb-brand-text：
+     亮色 #4b3fe3 / 暗色自动提亮 #9d8bff，与焦点环/拖拽线同源），原次要文字色
+     偏弱不足以标识"进行中"；旋转节奏同日拍板调慢 1s → 1.5s（原速偏快） */
+  animation: sbSpin 1.5s linear infinite;
+  color: var(--sb-brand-text);
+}
+
+@keyframes sbSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sbSessionEdit {
+  width: 100%;
+
+  :global(.ant-input) {
+    border-radius: var(--sb-radius-4);
+  }
+}
+
+/* 行尾 more 菜单：加宽 + 增大内边距（用户裁决 2026-10-27）。
+   ⚠️ 必须 qwenpaw- 与 ant- 双前缀选择器：项目 ConfigProvider 设置了
+   prefixCls="qwenpaw"，只写 ant- 前缀永远命中不了（本轮紧凑问题的根因）。
+   圆角由 workspace.css 全局 8px !important 接管容器，item 圆角用字面量
+   8px（portal 内 --sb-* 令牌不可用）。 */
+.sbSessionMenu {
+  :global(.qwenpaw-dropdown-menu),
+  :global(.ant-dropdown-menu) {
+    min-width: 158px;
+    padding: 6px;
+  }
+
+  :global(.qwenpaw-dropdown-menu-item),
+  :global(.ant-dropdown-menu-item) {
+    /* 32px：与侧栏行基元（会话行 32px）同一高度（用户裁决 2026-10-27） */
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: var(--app-font-secondary);
+  }
+}
+
+/* ── 底栏用户行（SPEC §3.5/§3.10）──────────────────────────────────────── */
+.sidebarFoot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: var(--sb-foot-h);
+  padding: 0 8px 8px;
+}
+
+/* 底栏内容行：左「头像 + 用户名」+ 最右「收起侧栏」（用户裁决 2026-10-27） */
+.sbUserRow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+}
+
+.sbUser {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: var(--sb-foot-row-h);
+  padding: 0 var(--sb-item-pad-x);
+  gap: var(--sb-item-gap);
+  border: 0;
+  border-radius: var(--sb-radius-8);
+  background: transparent;
+  color: var(--sb-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    padding var(--sb-dur-normal) var(--sb-ease);
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+}
+
+/* 底栏快捷动作组（用户裁决 2026-10-29）：折叠钮上移后只剩 设置 + 通知 两个
+   32px 方钮（2026-10-28：40px 收敛 32px = 侧栏行基元高度；r8 / 悬浮中性灰 /
+   图标 16px 规格不变） */
+.sbFootActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.sbFootAction {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-8);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--sb-dur-fast) ease,
+    color var(--sb-dur-fast) ease;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+    color: var(--sb-text);
+  }
+
+  /* 存在未读 / 待审批时强调图标（BellDot 圆点同色，保持中性不破 S1） */
+  &.hasUnread {
+    color: var(--sb-text);
+  }
+}
+
+.sbAvatar {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 999px;
+
+  > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+/* 用户名（单行；用户裁决 2026-10-27：去掉副标题 small，只保留一个文本元素） */
+.sbUserText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sb-text);
+  font-size: var(--app-font-body);
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 快捷设置 Popover：清零默认内边距/描边/背景，让 SidebarSettingsPanel 自绘。
+   圆角不由局部声明——workspace.css 全局 popover-inner 规则以 8px !important
+   统一接管（2026-10-26 用户裁决），局部声明不会生效。 */
+.sbQuickSettingsPopover {
+  :global(.ant-popover-inner),
+  :global(.qwenpaw-popover-inner) {
+    padding: 0 !important;
+    overflow: hidden;
+    border: 0;
+    background: transparent !important;
+    box-shadow: none;
+  }
+
+  :global(.ant-popover-arrow),
+  :global(.qwenpaw-popover-arrow) {
+    display: none;
+  }
+}
+
+/* 账号弹窗辅助块（迁移自旧侧栏样式，颜色改走 --app-* 以跟随主题） */
+.sbAccountIdentity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-8);
+  background: var(--app-fill-faint);
+
+  > span {
+    color: var(--sb-text-secondary);
+  }
+
+  > strong {
+    overflow: hidden;
+    color: var(--sb-text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.sbRuntimeRecovery {
+  > strong {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--sb-text);
+  }
+
+  > p {
+    margin: 0 0 14px;
+    color: var(--sb-text-secondary);
+    font-size: var(--app-font-secondary);
+    line-height: 1.6;
+  }
+}
+
+/* ── 折叠态（48px rail，SPEC §6 + 原型 is-collapsed 规则）────────────────── */
+.chatSidebar.isCollapsed {
+  .sbResizer {
+    display: none;
+  }
+
+  /* 折叠态：品牌区与顶行（智能体选择器）整体隐藏——48px rail 放不下，
+     展开入口由 TopBar 顶栏承担（用户裁决 2026-10-30） */
+  .sbBrand {
+    display: none;
+  }
+
+  .sbTopRow {
+    display: none;
+  }
+
+  /* 折叠 rail 不承载会话列表（原型折叠态仅保留导航图标列） */
+  .sbScroll {
+    display: none;
+  }
+
+  /* 底栏窄 rail（用户裁决 2026-10-29）：仅保留居中用户头像，点击仍弹出
+     设置菜单下拉（Popover 触发器不变）；用户名与快捷动作组（设置/通知）隐藏 */
+  .sbUser {
+    flex: none;
+    width: var(--sb-item-h);
+    height: var(--sb-item-h);
+    padding: 0;
+  }
+
+  .sbUserText {
+    display: none;
+  }
+
+  .sbFootActions {
+    display: none;
+  }
+
+  .sbUserRow {
+    justify-content: center;
+  }
+
+  /* 行内文字与计数隐去，图标居中（padding / gap 归零消除 4px 视觉偏移） */
+  .sbLabel {
+    flex-grow: 0;
+    flex-basis: 0;
+    opacity: 0;
+  }
+
+  .sbNew,
+  .sbNavItem {
+    padding: 0;
+    gap: 0;
+  }
+}
+
+/* ── 动效降级：尊重 prefers-reduced-motion（SPEC §8）────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .chatSidebar,
+  .sbResizer::after,
+  .sbAgentRow,
+  .sbNew,
+  .sbNavItem,
+  .sbLabel,
+  .sbUser,
+  .sbSession,
+  .sbProjectRow,
+  .sbProjectNew,
+  .sbProjectCount,
+  .sbSearchWrap,
+  .sbAgentCard,
+  .sbAgentCardToggle,
+  .sbSessionMore,
+  .sbSessionPin,
+  .sbSession:not(.isPinned):not(.isGenerating):not(.hasStatus)
+    .sbSessionActions {
+    transition: none;
+  }
+
+  .sbAgentPop {
+    animation: none;
+  }
+
+  /* SPEC §8：reduced-motion 下 loading 停转 */
+  .sbSpinner,
+  .sbAgentCardToggleSpin {
+    animation: none;
+  }
+
+  /* 标题循环滚动一并停用（保留 title 原生 tooltip 兜底） */
+  .sbSession:hover .sbSessionTitleTrack[data-marquee="on"],
+  .sbSession:focus-visible .sbSessionTitleTrack[data-marquee="on"] {
+    animation: none;
+  }
+
+  /* 项目展开/收起进出场过渡停用 */
+  .sbSessionEnter,
+  .sbSessionExit {
+    animation: none;
+  }
+}

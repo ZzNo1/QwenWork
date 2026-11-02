@@ -1,0 +1,428 @@
+// @vitest-environment jsdom
+/**
+ * ChatSessionList P3 测试：分区与统计数 / 无置顶整区不渲染 / 搜索平铺与过滤 /
+ * 会话点击 / 行尾互斥槽位（pin / loading / more）/ 重命名编辑态。
+ * 数据管线（useSessionListData）与虚拟列表在测试中受控 mock：
+ * 前者提供确定性分区数据，后者展开渲染全部行（jsdom 无真实滚动）。
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import type { PendingApproval } from "@/api/modules/console";
+import ChatSessionList from "./ChatSessionList";
+import { renderWithProviders } from "@/test/common_setup";
+
+const mocks = vi.hoisted(() => ({
+  sessionData: {
+    sortedSessions: [] as unknown[],
+    loading: false,
+    editingSessionId: null as string | null,
+    editValue: "",
+    handleSessionClick: vi.fn(),
+    handleEditStart: vi.fn(),
+    handleDelete: vi.fn(),
+    handleArchiveToggle: vi.fn(),
+    handlePinToggle: vi.fn(),
+    handleEditChange: vi.fn(),
+    handleEditSubmit: vi.fn(),
+    handleEditCancel: vi.fn(),
+  },
+  /** store 里的会话（列表数据源） */
+  storeSessions: [] as unknown[],
+  setPendingProjectDirectory: vi.fn(),
+  /** 未查看结果的会话集合（完成态标识用例可控） */
+  unseenIds: new Set<string>(),
+}));
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, fallback?: string) => fallback ?? key,
+  }),
+}));
+
+vi.mock("@/layouts/useSidebarSessionListData", () => ({
+  useSessionListData: () => mocks.sessionData,
+}));
+
+vi.mock("@/stores/sessionListStore", () => ({
+  useSessionListStore: (selector?: (state: unknown) => unknown) => {
+    const state = { sessions: mocks.storeSessions };
+    return selector ? selector(state) : state;
+  },
+  syncSessionsGlobal: vi.fn(),
+}));
+
+vi.mock("@/stores/agentStore", () => {
+  const state = { selectedAgent: "agent-1" };
+  return {
+    useAgentStore: Object.assign(
+      (selector?: (s: unknown) => unknown) =>
+        selector ? selector(state) : state,
+      { getState: () => state },
+    ),
+  };
+});
+
+vi.mock("@/features/project-directory/pendingProjectDirectory", () => ({
+  setPendingProjectDirectory: mocks.setPendingProjectDirectory,
+}));
+
+vi.mock("@/hooks/useSessionAttention", () => ({
+  useSessionAttention: () => mocks.unseenIds,
+}));
+
+// react-window 虚拟列表展开为普通列表（jsdom 无滚动容器高度）
+// 行组件为 memo 组件（children）+ itemData 模式，mock 需按组件方式渲染
+vi.mock("react-window", async () => {
+  const React = await import("react");
+  return {
+    VariableSizeList: React.forwardRef(function MockVariableSizeList(props: {
+      itemCount: number;
+      itemData?: unknown;
+      children: React.ComponentType<{
+        index: number;
+        style: object;
+        data?: unknown;
+      }>;
+    }) {
+      const Row = props.children;
+      return React.createElement(
+        "div",
+        null,
+        Array.from({ length: props.itemCount }, (_, index) =>
+          React.createElement(Row, {
+            key: index,
+            index,
+            style: {},
+            data: props.itemData,
+          }),
+        ),
+      );
+    }),
+  };
+});
+
+const makeSession = (
+  id: string,
+  name: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  id,
+  name,
+  updatedAt: "2026-10-25T10:00:00Z",
+  pinned: false,
+  archived: false,
+  generating: false,
+  ...extra,
+});
+
+describe("ChatSessionList P3", () => {
+  beforeEach(() => {
+    // 视图偏好等均存 localStorage：逐用例清空，避免 dir 用例污染后续断言
+    window.localStorage.clear();
+    mocks.sessionData.sortedSessions = [];
+    mocks.sessionData.loading = false;
+    mocks.sessionData.editingSessionId = null;
+    mocks.sessionData.editValue = "";
+    mocks.sessionData.handleSessionClick.mockClear();
+    mocks.storeSessions = [];
+    mocks.setPendingProjectDirectory.mockClear();
+    mocks.unseenIds = new Set<string>();
+    // jsdom 无 ResizeObserver / 布局高度：提供最小 mock 让列表完成测量
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    window.ResizeObserver =
+      MockResizeObserver as unknown as typeof ResizeObserver;
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get: () => 600,
+    });
+  });
+
+  it("分区渲染：置顶任务(n) + 会话(n=非置顶数)", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Beta"),
+      makeSession("s3", "Gamma"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(2);
+    expect(heads[0].textContent).toContain("Pinned(1)");
+    expect(heads[1].textContent).toContain("Sessions(2)");
+    expect(screen.getByText("Pinned alpha")).toBeTruthy();
+    expect(screen.getByText("Beta")).toBeTruthy();
+  });
+
+  it("无置顶时「置顶任务」整区不渲染", () => {
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Beta")];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(1);
+    expect(heads[0].textContent).toContain("Sessions(1)");
+  });
+
+  it("搜索框已隐藏（用户裁决 2026-10-29）：列表头不渲染搜索输入", () => {
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Beta")];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 开关 SHOW_SESSION_SEARCH=false：输入框与「搜索结果」分区均不出现
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(1);
+    expect(heads[0].textContent).toContain("Sessions(1)");
+  });
+
+  it("点击会话行触发 handleSessionClick(sessionId)", () => {
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Alpha")];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByText("Alpha"));
+    expect(mocks.sessionData.handleSessionClick).toHaveBeenCalledWith("s1");
+  });
+
+  it("行尾互斥槽位：置顶显示 pin / 运行中显示 loading / 普通行显示 more", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Generating beta", { generating: true }),
+      makeSession("s3", "Normal gamma"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 置顶图钉
+    expect(screen.getByLabelText("Pinned")).toBeTruthy();
+    // 运行中 loading 常驻（more 不渲染）；按 aria-label 定位而非 role——
+    // dnd-kit 的屏幕阅读器公告区同样使用 role="status"，role 选择器会撞车
+    expect(screen.getByLabelText("In progress")).toBeTruthy();
+    // 普通行 more 按钮
+    expect(
+      screen.getAllByLabelText("More actions").length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("执行中口径：status=running（generating 未设置）同样点亮 loading", () => {
+    // 回归背景（2026-10-28）：chatSpecToSession 从不设置 generating，侧栏必须
+    // 依赖后端列表的 status 字段判定执行中（对齐旧组件 SessionItem 双口径）
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Running alpha", { status: "running" }),
+      makeSession("s2", "Idle beta", { status: "idle" }),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // running 会话：spinner 点亮；全列表仅一个（idle 行不点亮）
+    expect(screen.getAllByLabelText("In progress")).toHaveLength(1);
+    // running 行 more 不渲染（结构互斥）；idle 行 more 在 DOM（CSS 悬浮显隐）
+    expect(screen.getAllByLabelText("More actions")).toHaveLength(1);
+  });
+
+  it("完成态：未查看结果渲染成功色勾选标识", () => {
+    mocks.unseenIds = new Set(["s1"]);
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Done alpha")];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getByLabelText("New result")).toBeTruthy();
+  });
+
+  it("待审批 / 待确认：按根会话匹配并渲染对应警示图标", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Approval alpha", { realId: "chat-1" }),
+      makeSession("s2", "Confirm beta", { realId: "chat-2" }),
+    ];
+    const approvals = [
+      {
+        request_id: "r1",
+        session_id: "chat-1",
+        root_session_id: "chat-1",
+        source_type: "tool_guard",
+      },
+      {
+        request_id: "r2",
+        session_id: "chat-2",
+        root_session_id: "chat-2",
+        source_type: "driver_policy",
+      },
+    ] as unknown as PendingApproval[];
+
+    renderWithProviders(
+      <ChatSessionList
+        onSessionClick={vi.fn()}
+        onNewInProject={vi.fn()}
+        pendingApprovals={approvals}
+      />,
+    );
+
+    expect(screen.getByLabelText("Awaiting approval")).toBeTruthy();
+    expect(screen.getByLabelText("Awaiting confirmation")).toBeTruthy();
+  });
+
+  it("重命名编辑态：渲染输入框并支持提交", () => {
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Alpha")];
+    mocks.sessionData.editingSessionId = "s1";
+    mocks.sessionData.editValue = "Alpha renamed";
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    const input = screen.getByRole("textbox", {
+      name: "Rename",
+    }) as HTMLInputElement;
+    expect(input.value).toBe("Alpha renamed");
+    fireEvent.change(input, { target: { value: "Beta" } });
+    expect(mocks.sessionData.handleEditChange).toHaveBeenCalledWith("Beta");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mocks.sessionData.handleEditSubmit).toHaveBeenCalled();
+  });
+
+  it("dir 视图：按有效工作目录分组（label/basename/默认工作目录）", () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Alpha", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+      makeSession("s2", "Beta", {
+        projectDir: "/work/proj-b",
+        projectDirSource: "session",
+      }),
+      makeSession("s3", "Gamma"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(1);
+    expect(heads[0].textContent).toContain("Working directories(3)");
+    // 组名：override 用 label，无 label 用 basename，无 override 归默认工作目录
+    // （按项目行 testid 取文本：模拟 Dropdown 的移动子菜单也含组名文本）
+    const projectRowTexts = screen
+      .getAllByTestId("project-row")
+      .map((row) => row.textContent ?? "");
+    expect(projectRowTexts.some((text) => text.includes("Proj A"))).toBe(true);
+    expect(projectRowTexts.some((text) => text.includes("proj-b"))).toBe(true);
+    expect(
+      projectRowTexts.some((text) =>
+        text.includes("Default working directory"),
+      ),
+    ).toBe(true);
+    expect(screen.getByText("Gamma")).toBeTruthy();
+  });
+
+  it("dir 视图：点击项目行折叠/展开组内会话", async () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Alpha", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    fireEvent.click(screen.getAllByTestId("project-row")[0]);
+    // 收起带 140ms 退场动画（用户裁决 2026-10-27），提交后才移除行
+    await waitFor(() => {
+      expect(screen.queryByText("Alpha")).toBeNull();
+    });
+    fireEvent.click(screen.getAllByTestId("project-row")[0]);
+    expect(screen.getByText("Alpha")).toBeTruthy();
+  });
+
+  it("空态：无会话时仍渲染分区标题（视图切换入口常驻）并展示提示文案", () => {
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(1);
+    expect(heads[0].textContent).toContain("Sessions(0)");
+    expect(screen.getByText("No conversations")).toBeTruthy();
+  });
+
+  it("C2：项目行悬浮新建钮写入 pending 目录并触发父级新建（不触发展开）", () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Alpha", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+      makeSession("s2", "Beta"), // 默认工作区：无「在此新建」语义
+    ];
+    const onNewInProject = vi.fn();
+    renderWithProviders(
+      <ChatSessionList
+        onSessionClick={vi.fn()}
+        onNewInProject={onNewInProject}
+      />,
+    );
+
+    // 仅 override 项目组渲染悬浮新建钮（默认工作区组不渲染）
+    const newButtons = screen.getAllByRole("button", { name: "New chat here" });
+    expect(newButtons).toHaveLength(1);
+
+    fireEvent.click(newButtons[0]);
+
+    expect(mocks.setPendingProjectDirectory).toHaveBeenCalledWith(
+      "agent-1",
+      "new",
+      [{ path: "/work/proj-a", label: "Proj A" }],
+    );
+    expect(onNewInProject).toHaveBeenCalledTimes(1);
+    // 点击新建钮不得触发行折叠：组内会话仍可见
+    expect(screen.getByText("Alpha")).toBeTruthy();
+  });
+
+  it("dir 视图：项目折叠状态持久化（重新挂载后保持）", async () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Alpha", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+    ];
+    const { unmount } = renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    fireEvent.click(screen.getAllByTestId("project-row")[0]);
+    // 收起带 140ms 退场动画（用户裁决 2026-10-27），动画结束后提交折叠并持久化
+    await waitFor(() => {
+      expect(screen.queryByText("Alpha")).toBeNull();
+    });
+    expect(
+      window.localStorage.getItem("cpd.sidebar.projectCollapsed"),
+    ).toContain("/work/proj-a");
+
+    // 重新挂载（模拟刷新）：折叠态从 localStorage 恢复
+    unmount();
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+    expect(screen.queryByText("Alpha")).toBeNull();
+  });
+});

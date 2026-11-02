@@ -1,0 +1,805 @@
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ListChildComponentProps } from "react-window";
+import { useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { VariableSizeList } from "react-window";
+import { Spin } from "antd";
+import { Search, X } from "lucide-react";
+import type { PendingApproval } from "@/api/modules/console";
+import { setPendingProjectDirectory } from "@/features/project-directory/pendingProjectDirectory";
+import { useSidebarViewPreference } from "@/cpd/hooks/useSidebarViewPreference";
+import type { SidebarViewMode } from "@/cpd/hooks/useSidebarViewPreference";
+import { useSessionAttention } from "@/hooks/useSessionAttention";
+import {
+  useSessionListData,
+  type ExtendedChatSession,
+} from "@/layouts/useSidebarSessionListData";
+import { useAgentStore } from "@/stores/agentStore";
+import {
+  syncSessionsGlobal,
+  useSessionListStore,
+  type ExtendedSession,
+} from "@/stores/sessionListStore";
+import { getSessionIdFromPath } from "@/utils/sessionRoute";
+import ProjectRow from "./ProjectRow";
+import SessionRow from "./SessionRow";
+import ViewToggle from "./ViewToggle";
+import styles from "./index.module.less";
+
+/**
+ * 虚拟列表行高（SPEC §1）：会话行 32px + 行距 2px = 34；分区标题行 32px
+ * （padding 4 上 + 2 下 + 按钮组 26，与项目行/会话行同高，用户裁决 2026-10-26）；
+ * 空态占位行 60px。CSS 必须严格复现外层高度，否则相邻行的悬浮背景会粘连。
+ */
+const SESSION_ROW_HEIGHT = 34;
+const GROUP_HEADER_HEIGHT = 32;
+const EMPTY_ROW_HEIGHT = 60;
+/** 高度测量失败时的兜底高度：数据存在必须可见，宁可近似滚动也不留空白 */
+const FALLBACK_LIST_HEIGHT = 320;
+
+/** 列表头搜索框开关（用户裁决 2026-10-29：侧栏暂不展示搜索区，实现保留待恢复） */
+const SHOW_SESSION_SEARCH = false;
+
+/** dir 视图「默认工作区」分组键（D10：source != session 的会话归此组） */
+const DEFAULT_PROJECT_KEY = "__default__";
+
+/** 项目折叠状态持久化键（R-V4：cpd 命名空间；存折叠集，新组默认展开） */
+const PROJECT_COLLAPSED_KEY = "cpd.sidebar.projectCollapsed";
+
+/** 扁平化行：分区标题 / 会话 / 分区内空态 / 项目行 */
+type FlatRow =
+  | {
+      kind: "header";
+      key: string;
+      label: string;
+      count: number;
+      showViewToggle: boolean;
+    }
+  | {
+      kind: "session";
+      session: ExtendedChatSession;
+      nested: boolean;
+      animate?: "enter" | "exit";
+    }
+  | { kind: "empty"; key: string; message: string }
+  | {
+      kind: "project";
+      key: string;
+      name: string;
+      /** 目录路径（C2 pending 写入与 C3 落区键） */
+      path: string | null;
+      /** 目录 label 原值（不含翻译；默认组为 null） */
+      label: string | null;
+      count: number;
+      expanded: boolean;
+    };
+
+/** 虚拟行共享数据（memo 行组件经 itemData 读取，避免每次渲染重挂载行） */
+interface SessionRowData {
+  flatRows: FlatRow[];
+  currentSessionId: string | undefined;
+  unseenSessionIds: ReadonlySet<string>;
+  editingSessionId: string | null;
+  editValue: string;
+  fallbackName: string;
+  viewMode: SidebarViewMode;
+  onViewModeChange: (mode: SidebarViewMode) => void;
+  onToggleProject: (key: string) => void;
+  onNewInProject: (path: string, label: string | null) => void;
+  /** 会话 → 待处理语义（approval=工具审批 / confirm=策略确认），按根会话上浮 */
+  pendingBySession: ReadonlyMap<string, "approval" | "confirm">;
+  onSelect: (sessionId: string) => void;
+  onEditStart: (sessionId: string, currentName: string) => void;
+  onDelete: (sessionId: string) => void;
+  onArchiveToggle: (sessionId: string) => void;
+  onPinToggle: (sessionId: string, pinned: boolean) => void;
+  onEditChange: (value: string) => void;
+  onEditSubmit: () => void;
+  onEditCancel: () => void;
+}
+
+const VirtualRow = React.memo(function VirtualRow({
+  index,
+  style,
+  data,
+}: ListChildComponentProps<SessionRowData>) {
+  const row = data.flatRows[index];
+  if (!row) return null;
+
+  if (row.kind === "header") {
+    return (
+      <div style={style}>
+        <div className={styles.sbGroupHead} data-testid="session-group-head">
+          <span className={styles.sbGroupHeadLabel}>
+            {row.label}
+            <span className={styles.sbGroupHeadCount}>({row.count})</span>
+          </span>
+          <div className={styles.sbGroupHeadActions}>
+            {row.showViewToggle && (
+              <ViewToggle
+                viewMode={data.viewMode}
+                onChange={data.onViewModeChange}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (row.kind === "empty") {
+    return (
+      <div style={style}>
+        <div className={styles.sbListState}>{row.message}</div>
+      </div>
+    );
+  }
+
+  if (row.kind === "project") {
+    return (
+      <div style={style}>
+        <ProjectRow
+          name={row.name}
+          count={row.count}
+          expanded={row.expanded}
+          onToggle={() => data.onToggleProject(row.key)}
+          // C2：默认组无「在此新建」语义（等同普通新建），不传悬浮钮
+          onNewHere={
+            row.path
+              ? () => data.onNewInProject(row.path!, row.label)
+              : undefined
+          }
+        />
+      </div>
+    );
+  }
+
+  const session = row.session;
+  // 待审批 / 待确认匹配（用户裁决 2026-10-29）：审批归属根会话树，
+  // 先按后端 UUID 命中，再按 rootSessionId 上浮到根会话行
+  const sessionKey = session.realId ?? session.id;
+  const pendingKind =
+    data.pendingBySession.get(sessionKey) ??
+    (session.rootSessionId
+      ? data.pendingBySession.get(session.rootSessionId)
+      : undefined) ??
+    null;
+  return (
+    <div style={style}>
+      <SessionRow
+        name={session.name || data.fallbackName}
+        // 必须先守卫 currentSessionId：否则 undefined === undefined 会让
+        // 所有无 realId 的会话被误判为选中（P3 验证反馈回归）
+        active={
+          session.id === data.currentSessionId ||
+          (!!data.currentSessionId && session.realId === data.currentSessionId)
+        }
+        pinned={!!session.pinned}
+        // [WorkBuddy|2026-10-28] 原因：会话行执行中标识未点亮——sessionApi 的
+        // chatSpecToSession 只映射后端 status（idle/running）而从不设置 generating，
+        // applyChatsToSessionList 的 carry-over 又仅在旧值已为 true 时保留，侧栏读到的
+        // generating 恒为 falsy，spinner 永不出现（旧组件 SessionItem 以
+        // generating||status==="running" 双口径展示，原型有此能力而新侧栏丢失）。
+        // 概述：消费点补 status==="running" 口径对齐旧组件；仅影响侧栏行渲染，
+        // 数据层与其他 generating 消费方（Chat 页流式判定等）零改动。
+        generating={!!session.generating || session.status === "running"}
+        pendingKind={pendingKind}
+        // 异常态（用户裁决 2026-10-29）：上一轮失败/中断（后端 meta 透传终态）
+        error={
+          session.lastTurnOutcome === "failed" ||
+          session.lastTurnOutcome === "canceled"
+        }
+        unseen={data.unseenSessionIds.has(session.id)}
+        archived={!!session.archived}
+        editing={data.editingSessionId === session.id}
+        nested={row.nested}
+        animate={row.animate}
+        channel={session.channel || undefined}
+        updatedAt={session.updatedAt ?? session.createdAt ?? null}
+        projectDir={session.projectDir ?? null}
+        editValue={
+          data.editingSessionId === session.id ? data.editValue : undefined
+        }
+        onSelect={() => data.onSelect(session.id)}
+        onEditStart={() =>
+          data.onEditStart(session.id, session.name || data.fallbackName)
+        }
+        onDelete={() => data.onDelete(session.id)}
+        onArchiveToggle={() => data.onArchiveToggle(session.id)}
+        onPinToggle={(pinned) => data.onPinToggle(session.id, pinned)}
+        onEditChange={data.onEditChange}
+        onEditSubmit={data.onEditSubmit}
+        onEditCancel={data.onEditCancel}
+      />
+    </div>
+  );
+});
+
+/** 取路径末段作为项目组名（组名 = label ?? basename(path)，D10） */
+function basename(path: string): string {
+  const segments = path.split(/[\\/]/).filter(Boolean);
+  return segments.length > 0 ? segments[segments.length - 1] : path;
+}
+
+export interface ChatSessionListProps {
+  /** 点击会话时由父级导航（路由拼接与 realId 解析在父级完成） */
+  onSessionClick: (sessionId: string) => void;
+  /**
+   * 项目内新建（C2）：写入 pending 目录后调用（父级触发打开空白 composer，
+   * 首条消息创建时 pending 经 onSessionCreated 迁移自动绑定目录）
+   */
+  onNewInProject: () => void;
+  /** 当前待处理审批（壳体 6s 轮询下发；行尾待审批/待确认标识数据源） */
+  pendingApprovals?: PendingApproval[];
+}
+
+/** 读取持久化的项目折叠集（异常一律回落空集：全部展开） */
+function readCollapsedProjects(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(PROJECT_COLLAPSED_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter((item): item is string => typeof item === "string"),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * 会话列表（PLAN-V2 P3/P4）：
+ * - 视图：list（分区平铺）/ dir（按有效项目目录分组，D10 口径）——
+ *   切换入口固定在各分区标题行末（ViewToggle），空态下同样可见
+ * - 分区：置顶任务(n)（无置顶不渲染）；list 视图「会话(n)」/ dir 视图「项目(n)」
+ * - 搜索时视图语义让位搜索：平铺「搜索结果(n)」，输入只更新列表区
+ * - C2：项目行悬浮新建钮 → pending 目录 + 父级新建
+ * - C3：会话行「移动到项目」菜单 + DnD（SessionGroupDnd 复用，落区 = 项目行）
+ * - 虚拟滚动 + 高度兜底；数据管线完全复用（useSessionListData 等）
+ */
+export default function ChatSessionList({
+  onSessionClick,
+  onNewInProject,
+  pendingApprovals = [],
+}: ChatSessionListProps) {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const currentSessionId = getSessionIdFromPath(location.pathname) ?? undefined;
+  const [searchQuery, setSearchQuery] = useState("");
+  const { viewMode, persistViewMode } = useSidebarViewPreference();
+  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
+    readCollapsedProjects,
+  );
+  /** 项目展开/收起过渡状态（用户裁决 2026-10-27）：行进出场动画的驱动源 */
+  const [enteringProject, setEnteringProject] = useState<string | null>(null);
+  const [closingProject, setClosingProject] = useState<string | null>(null);
+  const projectAnimTimerRef = useRef<number | null>(null);
+
+  const storeSessionsRaw = useSessionListStore((state) => state.sessions);
+  const storeSessions = storeSessionsRaw as ExtendedChatSession[];
+  const setSessions = useCallback((sessions: ExtendedChatSession[]) => {
+    syncSessionsGlobal(sessions as ExtendedSession[]);
+  }, []);
+
+  const {
+    sortedSessions,
+    loading,
+    editingSessionId,
+    editValue,
+    handleSessionClick,
+    handleEditStart,
+    handleDelete,
+    handleArchiveToggle,
+    handlePinToggle,
+    handleEditChange,
+    handleEditSubmit,
+    handleEditCancel,
+    refreshSessions,
+  } = useSessionListData(storeSessions, setSessions, {
+    active: true,
+    currentSessionId,
+    onSessionClick,
+  });
+
+  /**
+   * 空态防抖（2026-10-29 用户反馈：从菜单页点会话回聊天页时列表先闪「暂无会话」）：
+   * agent / owner 切换会同步清空 sessionListStore（store 订阅清空），而侧栏要等
+   * 下一次轮询才恢复——中间空窗直接渲染空态就是闪烁。此处缓存最近一次非空列表，
+   * 空窗 1.2s 内继续展示快照，同时主动补一次刷新缩短恢复时间。
+   */
+  const lastNonEmptyRef = useRef<ExtendedChatSession[]>([]);
+  if (sortedSessions.length > 0) lastNonEmptyRef.current = sortedSessions;
+  const [emptyConfirmed, setEmptyConfirmed] = useState(false);
+
+  useEffect(() => {
+    if (sortedSessions.length > 0) {
+      setEmptyConfirmed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setEmptyConfirmed(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [sortedSessions.length]);
+
+  /** 空窗期主动刷新一次，避免等待 3s 轮询周期（agent 切换后恢复更快） */
+  useEffect(() => {
+    if (sortedSessions.length > 0) return;
+    const timer = window.setTimeout(() => {
+      void refreshSessions();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [sortedSessions.length, refreshSessions]);
+
+  /** 渲染数据源：空窗期回落上一次非空快照，确认空态后才真正置空 */
+  const effectiveSessions =
+    sortedSessions.length === 0 &&
+    !emptyConfirmed &&
+    lastNonEmptyRef.current.length > 0
+      ? lastNonEmptyRef.current
+      : sortedSessions;
+
+  const selectedAgent = useAgentStore((state) => state.selectedAgent);
+  const unseenSessionIds = useSessionAttention(
+    selectedAgent ?? "",
+    effectiveSessions,
+    currentSessionId,
+  );
+
+  /**
+   * 待处理映射（用户裁决 2026-10-29）：pending_approvals 归属根会话树，
+   * 按 root_session_id（缺失回退 session_id）建索引；source_type=tool_guard
+   * 为工具执行审批（approval），其余（如 driver_policy）视为策略确认（confirm）。
+   * 同一会话多审批时 confirm 优先展示（需用户决策的语义更强）。
+   */
+  const pendingBySession = useMemo(() => {
+    const map = new Map<string, "approval" | "confirm">();
+    for (const approval of pendingApprovals) {
+      const key = approval.root_session_id || approval.session_id;
+      if (!key) continue;
+      const kind: "approval" | "confirm" =
+        approval.source_type === "tool_guard" ? "approval" : "confirm";
+      const existing = map.get(key);
+      if (!existing || kind === "confirm") map.set(key, kind);
+    }
+    return map;
+  }, [pendingApprovals]);
+
+  // 搜索过滤（名称匹配，沿用旧列表口径）；数据源用空窗防抖后的 effectiveSessions
+  const filteredSessions = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return effectiveSessions;
+    return effectiveSessions.filter((session) =>
+      (session.name || "").toLowerCase().includes(query),
+    );
+  }, [effectiveSessions, searchQuery]);
+
+  const isSearching = !!searchQuery.trim();
+  const pinnedSessions = useMemo(
+    () => filteredSessions.filter((session) => session.pinned),
+    [filteredSessions],
+  );
+  const unpinnedSessions = useMemo(
+    () => filteredSessions.filter((session) => !session.pinned),
+    [filteredSessions],
+  );
+
+  /**
+   * dir 视图分组（D10）：仅 source === "session"（存在 override）的会话按
+   * projectDir 分组，组名 = label ?? basename；其余统一归「默认工作区」。
+   * 组序 = 组内最新会话时间降序（会话已按时间降序，取每组首条比较）。
+   * label 存原值（不含翻译）供 C2 pending 写入与 C3 落区提示复用。
+   */
+  const dirGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        label: string | null;
+        latest: string;
+        sessions: ExtendedChatSession[];
+      }
+    >();
+    for (const session of unpinnedSessions) {
+      const hasOverride =
+        session.projectDirSource === "session" && !!session.projectDir;
+      const key = hasOverride ? session.projectDir! : DEFAULT_PROJECT_KEY;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.sessions.push(session);
+        continue;
+      }
+      if (hasOverride) {
+        const label = session.projectDirLabel ?? null;
+        groups.set(key, {
+          key,
+          name: label || basename(session.projectDir!),
+          label,
+          latest: session.updatedAt ?? session.createdAt ?? "",
+          sessions: [session],
+        });
+      } else {
+        groups.set(key, {
+          key,
+          name: t("cpd.sidebar.defaultWorkspace", "Default working directory"),
+          label: null,
+          latest: session.updatedAt ?? session.createdAt ?? "",
+          sessions: [session],
+        });
+      }
+    }
+    return [...groups.values()].sort((a, b) =>
+      a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0,
+    );
+  }, [t, unpinnedSessions]);
+
+  /** 扁平化行：搜索 > dir > list 三种口径 */
+  const flatRows = useMemo<FlatRow[]>(() => {
+    const rows: FlatRow[] = [];
+    const emptyMessage = isSearching
+      ? t(
+          "chat.sessionPanel.noMatchingConversations",
+          "No matching conversations",
+        )
+      : t("chat.sessionPanel.noConversations", "No conversations");
+
+    if (isSearching) {
+      rows.push({
+        kind: "header",
+        key: "search",
+        label: t("cpd.sidebar.searchResults", "Search results"),
+        count: filteredSessions.length,
+        showViewToggle: false,
+      });
+      if (filteredSessions.length === 0) {
+        rows.push({
+          kind: "empty",
+          key: "search-empty",
+          message: emptyMessage,
+        });
+      } else {
+        for (const session of filteredSessions) {
+          rows.push({ kind: "session", session, nested: false });
+        }
+      }
+      return rows;
+    }
+
+    if (pinnedSessions.length > 0) {
+      rows.push({
+        kind: "header",
+        key: "pinned",
+        label: t("cpd.sidebar.pinnedSection", "Pinned"),
+        count: pinnedSessions.length,
+        showViewToggle: false,
+      });
+      for (const session of pinnedSessions) {
+        rows.push({ kind: "session", session, nested: false });
+      }
+    }
+
+    if (viewMode === "dir") {
+      rows.push({
+        kind: "header",
+        key: "projects",
+        label: t("cpd.sidebar.projectsSection", "Working directories"),
+        count: dirGroups.length,
+        showViewToggle: true,
+      });
+      if (dirGroups.length === 0) {
+        rows.push({
+          kind: "empty",
+          key: "projects-empty",
+          message: emptyMessage,
+        });
+        return rows;
+      }
+      for (const group of dirGroups) {
+        const expanded = !collapsedProjects.has(group.key);
+        rows.push({
+          kind: "project",
+          key: group.key,
+          name: group.name,
+          path: group.key === DEFAULT_PROJECT_KEY ? null : group.key,
+          label: group.label,
+          count: group.sessions.length,
+          expanded,
+        });
+        if (expanded) {
+          for (const session of group.sessions) {
+            rows.push({
+              kind: "session",
+              session,
+              nested: true,
+              animate:
+                group.key === closingProject
+                  ? "exit"
+                  : group.key === enteringProject
+                  ? "enter"
+                  : undefined,
+            });
+          }
+        }
+      }
+      return rows;
+    }
+
+    rows.push({
+      kind: "header",
+      key: "sessions",
+      label: t("cpd.sidebar.sessionsSection", "Sessions"),
+      count: unpinnedSessions.length,
+      showViewToggle: true,
+    });
+    if (unpinnedSessions.length === 0) {
+      rows.push({
+        kind: "empty",
+        key: "sessions-empty",
+        message: emptyMessage,
+      });
+    } else {
+      for (const session of unpinnedSessions) {
+        rows.push({ kind: "session", session, nested: false });
+      }
+    }
+    return rows;
+  }, [
+    collapsedProjects,
+    closingProject,
+    dirGroups,
+    enteringProject,
+    filteredSessions,
+    isSearching,
+    pinnedSessions,
+    t,
+    unpinnedSessions,
+    viewMode,
+  ]);
+
+  /** 行高计算：分区标题 36 / 会话与项目行 34 / 空态行 60 */
+  const getRowHeight = useCallback(
+    (index: number) => {
+      const row = flatRows[index];
+      if (!row) return SESSION_ROW_HEIGHT;
+      if (row.kind === "header") return GROUP_HEADER_HEIGHT;
+      if (row.kind === "empty") return EMPTY_ROW_HEIGHT;
+      return SESSION_ROW_HEIGHT;
+    },
+    [flatRows],
+  );
+
+  /** 提交折叠集合并同步持久化（动画时序结束后调用） */
+  const commitProjectCollapsed = useCallback(
+    (key: string, collapsed: boolean) => {
+      setCollapsedProjects((prev) => {
+        const next = new Set(prev);
+        if (collapsed) next.add(key);
+        else next.delete(key);
+        try {
+          window.localStorage.setItem(
+            PROJECT_COLLAPSED_KEY,
+            JSON.stringify([...next]),
+          );
+        } catch {
+          // 持久化失败不影响交互态
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  /**
+   * 项目展开 / 收起（用户裁决 2026-10-27：增加过渡动画）：
+   * - 收起：先播 140ms 退场动画（行标记 exit），再提交折叠状态；
+   * - 展开：立即提交（行标记 enter），220ms 后清除标记。
+   * 虚拟列表不做高度动画（避免逐帧重排卡顿），用行级进出场动画表达层级变化。
+   */
+  const toggleProject = useCallback(
+    (key: string) => {
+      const isExpanded = !collapsedProjects.has(key);
+      if (projectAnimTimerRef.current) {
+        window.clearTimeout(projectAnimTimerRef.current);
+        projectAnimTimerRef.current = null;
+      }
+      if (isExpanded) {
+        setEnteringProject(null);
+        setClosingProject(key);
+        projectAnimTimerRef.current = window.setTimeout(() => {
+          setClosingProject(null);
+          commitProjectCollapsed(key, true);
+        }, 140);
+        return;
+      }
+      setClosingProject(null);
+      commitProjectCollapsed(key, false);
+      setEnteringProject(key);
+      projectAnimTimerRef.current = window.setTimeout(() => {
+        setEnteringProject(null);
+      }, 220);
+    },
+    [collapsedProjects, commitProjectCollapsed],
+  );
+
+  /** 卸载时清理动画定时器 */
+  useEffect(
+    () => () => {
+      if (projectAnimTimerRef.current) {
+        window.clearTimeout(projectAnimTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  // ── C2 项目内新建：pending 目录写入 + 父级打开空白 composer ───────────────
+  /**
+   * pending 键用空 composer 的约定 sessionId "new"（queueSessionId = chatId ?? "new"，
+   * Chat 页同源约定）；首条消息创建会话时 sessionApi.onSessionCreated 回调会把
+   * pending("new") 迁移到真实 sessionId 并随 request_context 持久化（链路零改动）。
+   */
+  const handleNewInProject = useCallback(
+    (path: string, label: string | null) => {
+      const agentId = useAgentStore.getState().selectedAgent ?? "default";
+      setPendingProjectDirectory(agentId, "new", [{ path, label }]);
+      // 联动右侧聊天区工作目录：目录选择器的 refresh 只依赖 scope 字段值，
+      // 感知不到 sessionStorage 的 pending 变更，需广播事件让它重读
+      // （监听方：features/project-directory/SessionProjectDirectory.tsx）
+      window.dispatchEvent(new Event("qwenpaw:pending-project-dir-changed"));
+      onNewInProject();
+    },
+    [onNewInProject],
+  );
+
+  // ── 虚拟列表高度测量（ResizeObserver + 首帧 clientHeight + 兜底）──────────
+  const [listHeight, setListHeight] = useState(0);
+  const listRef = useRef<VariableSizeList>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+
+  const listWrapperRef = useCallback((node: HTMLDivElement | null) => {
+    if (observerRef.current) {
+      observerRef.current.disconnect();
+      observerRef.current = null;
+    }
+    if (!node) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const height = entry.contentRect.height;
+        if (height > 0) setListHeight(height);
+      }
+    });
+    observer.observe(node);
+    observerRef.current = observer;
+    const initialHeight = node.clientHeight;
+    if (initialHeight > 0) setListHeight(initialHeight);
+  }, []);
+
+  /** 行结构变化后重置行高缓存（虚拟列表要求） */
+  useEffect(() => {
+    listRef.current?.resetAfterIndex(0);
+  }, [flatRows]);
+
+  /** 当前会话滚动到可视区（以最后滚动过的 id 防抖，轮询刷新不抢夺滚动位置） */
+  const lastScrolledSessionRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentSessionId) return;
+    if (lastScrolledSessionRef.current === currentSessionId) return;
+    const index = flatRows.findIndex(
+      (row) =>
+        row.kind === "session" &&
+        (row.session.id === currentSessionId ||
+          row.session.realId === currentSessionId),
+    );
+    if (index < 0) return;
+    lastScrolledSessionRef.current = currentSessionId;
+    listRef.current?.scrollToItem(index, "smart");
+  }, [currentSessionId, flatRows, listHeight]);
+
+  /** 稳定 itemData：行组件 memo 化，仅在数据/回调变化时重渲染 */
+  const rowData = useMemo<SessionRowData>(
+    () => ({
+      flatRows,
+      currentSessionId,
+      unseenSessionIds,
+      editingSessionId,
+      editValue,
+      fallbackName: t("chat.newChat", "New Chat"),
+      viewMode,
+      onViewModeChange: persistViewMode,
+      onToggleProject: toggleProject,
+      onNewInProject: handleNewInProject,
+      pendingBySession,
+      onSelect: handleSessionClick,
+      onEditStart: handleEditStart,
+      onDelete: handleDelete,
+      onArchiveToggle: handleArchiveToggle,
+      onPinToggle: handlePinToggle,
+      onEditChange: handleEditChange,
+      onEditSubmit: handleEditSubmit,
+      onEditCancel: handleEditCancel,
+    }),
+    [
+      editingSessionId,
+      editValue,
+      flatRows,
+      currentSessionId,
+      persistViewMode,
+      toggleProject,
+      handleNewInProject,
+      unseenSessionIds,
+      pendingBySession,
+      viewMode,
+      t,
+      handleSessionClick,
+      handleEditStart,
+      handleDelete,
+      handleArchiveToggle,
+      handlePinToggle,
+      handleEditChange,
+      handleEditSubmit,
+      handleEditCancel,
+    ],
+  );
+
+  const effectiveHeight = listHeight > 0 ? listHeight : FALLBACK_LIST_HEIGHT;
+
+  return (
+    <div className={styles.chatSessionList}>
+      {/* 搜索框：用户裁决 2026-10-29 暂时隐藏（实现保留，开关切换即可恢复） */}
+      {SHOW_SESSION_SEARCH && (
+        <div className={styles.sbSearchWrap}>
+          <Search size={14} className={styles.sbSearchIcon} aria-hidden />
+          <input
+            className={styles.sbSearchInput}
+            value={searchQuery}
+            aria-label={t(
+              "chat.sessionPanel.searchConversations",
+              "Search conversations",
+            )}
+            placeholder={t(
+              "chat.sessionPanel.searchConversations",
+              "Search conversations",
+            )}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className={styles.sbSearchClear}
+              aria-label={t("common.clear", "Clear")}
+              onClick={() => setSearchQuery("")}
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className={styles.sbListBody} ref={listWrapperRef}>
+        {loading && effectiveSessions.length === 0 ? (
+          <div className={styles.sbListState}>
+            <Spin size="small" />
+          </div>
+        ) : (
+          <VariableSizeList
+            ref={listRef}
+            className={styles.sbVirtualList}
+            height={effectiveHeight}
+            width="100%"
+            itemCount={flatRows.length}
+            itemSize={getRowHeight}
+            itemData={rowData}
+            overscanCount={10}
+          >
+            {VirtualRow}
+          </VariableSizeList>
+        )}
+      </div>
+    </div>
+  );
+}

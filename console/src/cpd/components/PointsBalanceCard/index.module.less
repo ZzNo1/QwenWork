@@ -1,0 +1,149 @@
+/* 积分余额卡内容（外层卡壳 .panelCard 由侧栏快捷设置面板提供） */
+.pointsCard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* [WorkBuddy|2026-11-01] 左内边距 9（= 卡壳 4 + 菜单项 9）：标题图标与下方菜单图标同左缘 */
+  padding: 6px 9px;
+}
+
+/* 标题行：图标 + 文字，规格对齐菜单项（16px 图标 / 10px 间距 / 次级色） */
+.pointsLabelRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pointsIcon {
+  flex: none;
+  color: var(--app-text-secondary);
+}
+
+.pointsLabel {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text-secondary);
+  /* [WorkBuddy|2026-11-01] 用户裁决：标题字号 12 → 13px，与下方菜单项一致 */
+  font-size: var(--app-font-secondary);
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 余额与刷新钮同一行（用户裁决 2026-10-31）；两端对齐（用户裁决 2026-11-01） */
+.pointsValueRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pointsValue {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: calc(20px * var(--app-font-scale));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 余额可点击跳转（地址待补充：为空时无 href，视觉与交互均为纯文本） */
+.pointsValueLink {
+  cursor: pointer;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--app-accent-text);
+    text-decoration: underline;
+  }
+
+  &[aria-disabled="true"] {
+    cursor: default;
+
+    &:hover {
+      color: var(--app-text);
+      text-decoration: none;
+    }
+  }
+}
+
+/* 查询中骨架条（替代占位符「—」，用户裁决 2026-11-01）：与数值同高，宽度按金额量级预留 */
+.pointsSkeleton {
+  display: block;
+  flex: 0 0 auto;
+  width: 84px;
+  height: 20px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--app-fill) 25%,
+    var(--app-fill-strong) 37%,
+    var(--app-fill) 63%
+  );
+  background-size: 400% 100%;
+  animation: pointsShimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes pointsShimmer {
+  from {
+    background-position: 100% 50%;
+  }
+
+  to {
+    background-position: 0 50%;
+  }
+}
+
+.pointsRefresh {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius);
+  background: transparent;
+  color: var(--app-text-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--app-motion-fast) ease,
+    color var(--app-motion-fast) ease;
+
+  &:hover:not(:disabled) {
+    background: var(--app-fill);
+    color: var(--app-text);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.isSpinning {
+  animation: pointsSpin 0.9s linear infinite;
+}
+
+@keyframes pointsSpin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isSpinning,
+  .pointsSkeleton {
+    animation: none;
+  }
+}
