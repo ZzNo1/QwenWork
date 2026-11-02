@@ -1,0 +1,201 @@
+/**
+ * SettingsSidebar 样式与桥接令牌。
+ *
+ * 规范真源：docs/design/refactor2/SIDEBAR-SPEC.md §1 速查表 +
+ * assets/shell.css 侧栏行基元 / 滚动区 / 分区标题。
+ * 桥接策略（与 ChatSidebar index.module.less 同策）：
+ * - 尺寸/间距/圆角取规范速查表字面值，集中定义 --sts-* 令牌；
+ * - 中性色一律桥接 var(--app-*)（overlay-l1/l2 ≈ fill / fill-strong），
+ *   暗色由全局 tokens.css 的 html.dark-mode 自动接管，本模块零主题分支；
+ * - 选中态用中性 overlay + 字重 500，零品牌紫（SPEC §9-37）。
+ */
+.settingsSidebar {
+  /* 尺寸字面（SIDEBAR-SPEC §1 速查表） */
+  --sts-item-h: 32px;
+  --sts-pad-x: 10px;
+  --sts-gap: 8px;
+  --sts-radius: 8px;
+  --sts-group-gap: 2px;
+  --sts-head-pad: 12px 4px 4px 10px;
+  --sts-icon: 16px;
+  --sts-dur-fast: 120ms;
+  --sts-ease: cubic-bezier(0, 0, 0.2, 1);
+
+  /* 颜色桥接：中性 → --app-* */
+  --sts-bg: var(--app-shell-bg);
+  --sts-text: var(--app-text);
+  --sts-text-secondary: var(--app-text-secondary);
+  --sts-hover: var(--app-fill);
+  --sts-active: var(--app-fill-strong);
+  /* 品牌紫字面（与 ChatSidebar --sb-brand-text 同源）：仅拖拽线使用，
+     手测反馈#3 要求拖拽线与聊天侧栏同款；选中态仍零品牌紫 */
+  --sts-brand-text: #4b3fe3;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--sts-gap);
+  overflow: hidden;
+  background: var(--sts-bg);
+
+  /* 焦点环伞状规则（SPEC §8：不可移除） */
+  button:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+}
+
+.isDragging {
+  transition: none;
+  user-select: none;
+}
+
+/* 右缘拖拽手柄：与聊天侧栏同款品牌紫渐变指示线（手测反馈#3，
+   几何与显隐节奏抄自 ChatSidebar .sbResizer） */
+.stsResizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  width: 6px;
+  cursor: col-resize;
+
+  &::after {
+    content: "";
+    width: 2px;
+    border-radius: 999px;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--sts-brand-text) 26%, transparent) 8%,
+      color-mix(in srgb, var(--sts-brand-text) 52%, transparent) 22%,
+      var(--sts-brand-text) 50%,
+      color-mix(in srgb, var(--sts-brand-text) 52%, transparent) 78%,
+      color-mix(in srgb, var(--sts-brand-text) 26%, transparent) 92%,
+      transparent 100%
+    );
+    opacity: 0;
+    transition:
+      opacity var(--sts-dur-fast) ease,
+      width var(--sts-dur-fast) ease;
+  }
+
+  &:hover::after,
+  &:active::after {
+    opacity: 0.8;
+  }
+}
+
+/* 拖拽中：渐变线常显并加宽（isDragging 由 pointerdown 挂到根节点） */
+.isDragging .stsResizer::after {
+  width: 3px;
+  opacity: 1;
+}
+
+/* 行基元（SPEC §3.5）：高 32 / 圆角 8 / pad-x 10 / 图文 8 / 14px；
+   border:0 + background:transparent 消除 UA 默认按钮边框与按钮面底色
+   （手测反馈#2，对齐 ChatSidebar .sbNavItem 重置） */
+.stsRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sts-gap);
+  width: 100%;
+  height: var(--sts-item-h);
+  padding: 0 var(--sts-pad-x);
+  border: 0;
+  border-radius: var(--sts-radius);
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--app-font-body);
+  color: var(--sts-text);
+  text-align: left;
+  transition:
+    background var(--sts-dur-fast) ease,
+    color var(--sts-dur-fast) ease;
+
+  &:hover {
+    background: var(--sts-hover);
+  }
+}
+
+/* 返回应用行 = 普通导航行（[WorkBuddy|2026-11-01] 用户裁决：去掉多余的 margin-top 8px） */
+.stsBack {
+  flex: none;
+}
+
+/* 选中态：中性 overlay-l2 + 字重 500，图标同步加深（SPEC §4 状态矩阵） */
+.isActive {
+  background: var(--sts-active);
+  font-weight: 500;
+
+  .stsIcon {
+    color: var(--sts-text);
+  }
+}
+
+/* 行内主图标统一 16px，保证所有行图标同在一条垂直线（SPEC §7）；
+   无图标的行保留空占位，行首不位移 */
+.stsIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sts-icon);
+  height: var(--sts-icon);
+  flex: none;
+  color: var(--sts-text-secondary);
+}
+
+.stsLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 唯一滚动区（SPEC §3.4 负 margin 抵消容器内边距）：
+   滚动条完全隐藏但保留滚动功能（v1.2 手测反馈#2，取代 SPEC「6px 悬浮可见」；
+   写法同 layouts .sider / .collapsedNavScroll 先例） */
+.stsScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 calc(var(--sts-gap) * -1);
+  padding: 0 var(--sts-gap) var(--sts-gap);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 分区标题（SPEC §3.6，与 ChatSidebar 分组头同档）：
+   11px/500/secondary/ls .2px，padding 12 4 4 10，非交互无 hover */
+.stsGroupHead {
+  margin: 0;
+  padding: var(--sts-head-pad);
+  font-size: calc(11px * var(--app-font-scale));
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  color: var(--sts-text-secondary);
+}
+
+.stsNav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sts-group-gap);
+}
+
+/* 移动端（≤768px）侧栏隐藏，导航由存量 mobileNavigation 承担 */
+@media (max-width: 768px) {
+  .settingsSidebar {
+    display: none;
+  }
+}

@@ -1,3 +1,9 @@
+/**
+ * SettingsCenter — 设置中心页面容器（分组菜单 + 内容区切换）。
+ *
+ * 变更记录：
+ * - [ZzNo1|2026-10-27] 设置侧栏重构为 cpd SettingsSidebar（删除内联 aside 与桌面搜索框，+接线 -死类）
+ */
 import {
   useMemo,
   useRef,
@@ -5,8 +11,8 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Button, Input, Select, Spin } from "antd";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+// [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索框随内联侧栏移除，Input 不再使用
+import { Button, Select, Spin } from "antd";
 import {
   Archive,
   Blocks,
@@ -23,7 +29,6 @@ import {
   Plug,
   Radio,
   ScanLine,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -35,6 +40,8 @@ import { useTranslation } from "react-i18next";
 
 import { ChunkErrorBoundary } from "@/components/ChunkErrorBoundary";
 import { ChunkRecoverySuspense } from "@/components/ChunkRecoverySuspense";
+// [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：挂载 cpd 新设置侧边栏组件替换内联 aside
+import SettingsSidebar from "@/cpd/pages/SettingsCenter/SettingsSidebar";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useMenuItems, useRoutes } from "@/plugins/registry/hooks";
 import { usePlugins } from "@/plugins/PluginContext";
@@ -297,7 +304,6 @@ function pageKeyFromPath(pathname: string) {
 }
 
 export default function SettingsCenter() {
-  const reducedMotion = useReducedMotion();
   const { t } = useTranslation();
   const { isDark } = useTheme();
   const location = useLocation();
@@ -329,7 +335,8 @@ export default function SettingsCenter() {
           const menuIcon = page.routeId
             ? findMenuItem(registeredMenu, page.routeId)?.icon
             : undefined;
-          return menuIcon ? { ...page, icon: renderIcon(menuIcon, 18) } : page;
+          // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：插件图标尺寸对齐 SIDEBAR-SPEC 侧栏主图标 16px
+          return menuIcon ? { ...page, icon: renderIcon(menuIcon, 16) } : page;
         }),
     })).filter((group) => group.pages.length > 0);
     const representedRoutes = new Set(
@@ -517,114 +524,32 @@ export default function SettingsCenter() {
               (page) => page.key === activePage.key,
             ) && <SettingsAgentSelector />}
         </div>
-        <aside className={styles.sidebar}>
-          <Button
-            type="text"
-            className={styles.backButton}
-            icon={<ArrowLeft size={18} />}
-            onClick={() => navigate(returnTo)}
-          >
-            {t("settingsCenter.backToApp", "Back to app")}
-          </Button>
-          <Input
-            className={styles.searchInput}
-            allowClear
-            value={query}
-            prefix={<Search size={15} />}
-            aria-label={t("settingsCenter.searchPlaceholder")}
-            placeholder={t(
-              "settingsCenter.searchPlaceholder",
-              "Search settings",
-            )}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSearchTarget(null);
-            }}
-          />
-          <nav className={styles.navigation} aria-label={t("nav.settings")}>
-            <LayoutGroup id="settings-navigation">
-              {visibleGroups.map((group) => (
-                <section key={group.key} className={styles.navGroup}>
-                  <h2>{t(group.labelKey, group.fallback)}</h2>
-                  {group.key === "agent-configuration" && (
-                    <SettingsAgentSelector />
-                  )}
-                  {group.pages.map((page) => {
-                    const Icon = page.Icon;
-                    return (
-                      <div key={page.key}>
-                        <button
-                          type="button"
-                          aria-current={
-                            activePage?.key === page.key ? "page" : undefined
-                          }
-                          data-press
-                          className={`${styles.navItem} ${
-                            activePage?.key === page.key
-                              ? styles.navItemActive
-                              : ""
-                          }`}
-                          onClick={() => {
-                            setSearchTarget(null);
-                            openPage(page);
-                          }}
-                        >
-                          {activePage?.key === page.key && (
-                            <motion.span
-                              className={styles.navSelection}
-                              layoutId="selection"
-                              aria-hidden
-                              transition={
-                                reducedMotion
-                                  ? { duration: 0 }
-                                  : {
-                                      type: "spring",
-                                      stiffness: 420,
-                                      damping: 40,
-                                    }
-                              }
-                            />
-                          )}
-                          {page.icon ??
-                            (Icon ? (
-                              <Icon size={18} strokeWidth={1.75} />
-                            ) : null)}
-                          <span className={styles.navItemLabel}>
-                            {pageLabel(page)}
-                          </span>
-                        </button>
-                        {(matchingItems.get(page.key) ?? []).map((key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            className={styles.searchResult}
-                            onClick={() => {
-                              setSearchTarget({
-                                page: page.key,
-                                label: t(key),
-                                tab: SETTINGS_SEARCH_TABS[key]
-                                  ? t(SETTINGS_SEARCH_TABS[key])
-                                  : undefined,
-                              });
-                              openPage(page);
-                            }}
-                          >
-                            <span>{t(key)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })}
-                </section>
-              ))}
-              {visibleGroups.length === 0 && (
-                <div className={styles.noResults}>
-                  {t("settingsCenter.noResults", "No matching settings")}
-                </div>
-              )}
-            </LayoutGroup>
-          </nav>
-        </aside>
+        {/* [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：内联 aside 替换为 cpd SettingsSidebar，桌面搜索框不迁移 */}
+        <SettingsSidebar
+          groups={visibleGroups.map((group) => ({
+            key: group.key,
+            label: t(group.labelKey, group.fallback),
+            pages: group.pages.map((page) => {
+              const Icon = page.Icon;
+              return {
+                key: page.key,
+                label: pageLabel(page),
+                icon:
+                  page.icon ??
+                  (Icon ? <Icon size={16} strokeWidth={1.75} /> : undefined),
+                isActive: activePage?.key === page.key,
+              };
+            }),
+          }))}
+          onBack={() => navigate(returnTo)}
+          onSelect={(pageKey) => {
+            const page = allPages.find((item) => item.key === pageKey);
+            if (!page) return;
+            setSearchTarget(null);
+            openPage(page);
+          }}
+          agentSelectorSlot={<SettingsAgentSelector />}
+        />
 
         <main
           ref={contentRef}

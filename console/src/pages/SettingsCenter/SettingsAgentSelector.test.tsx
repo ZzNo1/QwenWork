@@ -68,8 +68,10 @@ describe("SettingsAgentSelector", () => {
     await userEvent.click(
       screen.getByRole("combobox", { name: "Select Agent" }),
     );
-    expect(screen.getByText("qwenpaw")).toBeInTheDocument();
-    expect(screen.getByText("codex")).toBeInTheDocument();
+    // [ZzNo1|2026-10-29] 原因：手测反馈 v1.3 概述：选项精简为图标+名称，backend 小字（qwenpaw/codex）
+    // 随展示决策移除，断言由「展开可见」改写为「展开后仍不可见」守卫新行为
+    expect(screen.queryByText("qwenpaw")).not.toBeInTheDocument();
+    expect(screen.queryByText("codex")).not.toBeInTheDocument();
     await userEvent.click(screen.getByText("Agent One"));
 
     expect(mocks.setSelectedAgent).toHaveBeenCalledWith("agent-1");

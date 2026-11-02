@@ -5,7 +5,8 @@
   height: 100%;
   min-height: 0;
   color: var(--app-text);
-  background: var(--app-bg);
+  /* [ZzNo1|2026-10-27] 原因：手测反馈#4 概述：背景透出 MainLayout 表面卡（--app-surface），与聊天页画布一致 */
+  background: transparent;
 }
 
 .rootDark {
@@ -65,55 +66,13 @@
   }
 }
 
+/* [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：列宽跟随 cpd 侧栏内联宽度（auto），不再固定 280px */
 .body {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   flex: 1;
   height: 100%;
   min-height: 0;
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 16px;
-  border-right: 1px solid var(--app-border-subtle);
-  background: var(--app-shell-bg);
-}
-
-.backButton {
-  align-self: flex-start;
-  height: 36px;
-  margin: 0 2px 16px;
-  padding-inline: 8px 12px;
-  color: var(--app-text-secondary);
-  font-weight: 500;
-}
-
-.searchInput {
-  height: auto;
-  min-height: max(38px, calc(38px * var(--app-font-scale)));
-  border-radius: 11px;
-}
-
-.navigation {
-  overflow-y: auto;
-  margin-top: 16px;
-  padding-right: 2px;
-}
-
-.navGroup {
-  margin-bottom: 18px;
-
-  h2 {
-    margin: 0 10px 6px;
-    color: var(--app-text-tertiary);
-    font-size: calc(11px * var(--app-font-scale));
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
 }
 
 .settingsAgentSelector {
@@ -138,18 +97,11 @@
   }
 }
 
-.settingsAgentOption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-}
-
+/* [ZzNo1|2026-10-29] 原因：手测反馈 v1.3 概述：选项精简为图标+名称（去状态点与 backend 小字，死类 .settingsAgentOption/.settingsAgentOptionBackend 同步清理），gap 8px 对齐侧栏菜单行图标-文字间距 */
 .settingsAgentOptionIdentity {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   max-width: 100%;
 
@@ -160,65 +112,24 @@
   }
 }
 
-.settingsAgentOptionBackend {
-  flex: none;
-  color: var(--app-text-tertiary);
-  font-size: 10px;
-}
-
-.navItem {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  color: var(--app-text);
-  text-align: left;
-  background: transparent;
-  cursor: pointer;
-
-  > svg {
-    flex: none;
-  }
-
-  .navItemLabel {
-    overflow: hidden;
-    min-width: 0;
-    font-size: var(--app-font-body);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &:hover {
-    background: var(--app-fill);
-  }
-}
-
-.navItemActive {
-  color: var(--app-nav-selected-text);
-  background: var(--app-nav-selected-bg);
-
-  &:hover {
-    background: var(--app-nav-selected-bg-hover);
-  }
-}
-
-.noResults {
-  padding: 24px 10px;
-  color: var(--app-text-tertiary);
-  font-size: var(--app-font-secondary);
-  text-align: center;
-}
-
 .content {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  /* [ZzNo1|2026-10-28] 原因：设置侧栏 v1.2 手测反馈#1 概述：内容卡几何对齐聊天页表面卡（8px 外边距 + 22px 圆角 + --app-surface 底），无边框线 */
+  /* [WorkBuddy|2026-11-01] 原因：用户裁决设置内容卡去掉顶部 8px 外边距、与主内容卡几何一致
+     概述：margin 8px 8px 8px 0 → 0 8px 8px 0（该卡为 flex 拉伸项，去掉上边距即自动增高，无需改高度） */
+  margin: 0 8px 8px 0;
+  border-radius: 22px;
+  background: var(--app-surface);
+  /* [ZzNo1|2026-10-28] 原因：设置侧栏 v1.2 手测反馈#2 概述：滚动条完全隐藏但保留滚动功能（同 layouts .sider 先例） */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding: 36px clamp(28px, 5vw, 72px) 56px;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .loading {
@@ -595,12 +506,6 @@
     grid-template-columns: 1fr;
   }
 
-  .sidebar {
-    max-height: 48vh;
-    border-right: 0;
-    border-bottom: 1px solid var(--app-border-subtle);
-  }
-
   .content {
     padding: 18px 20px;
   }
@@ -645,33 +550,7 @@
 }
 
 /* Shared settings frame, without overriding extension-owned components. */
-.root {
-  background: radial-gradient(
-      ellipse at 10% 0,
-      var(--app-accent-faint),
-      transparent 52%
-    ),
-    var(--app-bg);
-}
-.sidebar {
-  background: transparent;
-  padding: 20px 16px;
-}
-.navItem {
-  height: 40px;
-  border-radius: 12px;
-  margin: 2px 0;
-  transition:
-    background 140ms ease,
-    color 140ms ease;
-  &:focus-visible {
-    outline: 2px solid var(--app-accent);
-    outline-offset: -2px;
-  }
-}
-.navItemActive {
-  box-shadow: inset 0 0 0 1px var(--app-accent-soft);
-}
+/* [ZzNo1|2026-10-27] 原因：手测反馈#4 概述：移除自绘径向渐变背景，画布与聊天页一致 */
 .content {
   padding: 28px clamp(20px, 3vw, 48px) 40px;
 }
@@ -720,9 +599,6 @@
   .body {
     grid-template-rows: auto minmax(0, 1fr);
   }
-  .sidebar {
-    display: none;
-  }
   .mobileNavigation {
     display: flex;
     align-items: center;
@@ -740,6 +616,9 @@
     }
   }
   .content {
+    /* [ZzNo1|2026-10-28] 原因：设置侧栏 v1.2 手测反馈#1 概述：移动端内容卡贴边铺满（对齐聊天页移动端表面卡 margin 0/radius 0） */
+    margin: 0;
+    border-radius: 0;
     padding: 20px 16px 32px;
   }
 }
@@ -811,30 +690,6 @@
   width: 100%;
 }
 
-.searchResult {
-  display: block;
-  width: calc(100% - 22px);
-  margin: 2px 0 2px 22px;
-  padding: 9px 12px;
-  border: 0;
-  border-left: 1px solid var(--app-border);
-  border-radius: 0 8px 8px 0;
-  background: transparent;
-  color: var(--app-text-secondary);
-  text-align: left;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--app-text);
-    background: var(--app-fill);
-  }
-}
-
 .content :global([data-search-highlight="true"]) {
   outline: 2px solid var(--app-accent-border);
   outline-offset: 5px;
@@ -842,78 +697,11 @@
   scroll-margin-block: 24px;
 }
 
-/* Navigation keeps its controls anchored while only the grouped list scrolls. */
-.sidebar {
-  padding: 16px 12px 12px;
-  background: var(--app-surface-subtle);
-  gap: 0;
-}
-.backButton {
-  margin: 0 4px 16px;
-  min-height: 44px;
-}
-.searchInput {
-  width: calc(100% - 8px);
-  margin-inline: 4px;
-  min-height: 40px;
-}
-.navigation {
-  flex: 1;
-  min-height: 0;
-  padding: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--app-border) transparent;
-  overscroll-behavior: contain;
-}
-.navGroup {
-  margin-bottom: 24px;
-  h2 {
-    margin: 0 12px 8px;
-    font-size: 12px;
-    letter-spacing: 0;
-    text-transform: none;
-  }
-}
 .settingsAgentSelector {
   margin: 0 0 8px;
 }
 .settingsAgentSelect :global(.ant-select-selector) {
   border-radius: 10px !important;
-}
-.navItem {
-  position: relative;
-  isolation: isolate;
-  height: auto;
-  min-height: 44px;
-  padding: 10px 12px;
-  gap: 12px;
-  color: var(--app-text-secondary);
-  > svg {
-    position: relative;
-  }
-  .navItemLabel {
-    position: relative;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: 1.4;
-  }
-}
-.navItemActive {
-  background: transparent;
-  box-shadow: none;
-  color: var(--app-accent-text);
-  font-weight: 500;
-  &:hover {
-    background: transparent;
-  }
-}
-.navSelection {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 10px;
-  background: var(--app-accent-soft);
-  border: 1px solid var(--app-accent-border);
 }
 @media (max-width: 768px) {
   .mobileNavigation {

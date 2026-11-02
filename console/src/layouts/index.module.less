@@ -2,8 +2,17 @@
 .mainLayout {
   height: 100vh;
   min-height: 100vh;
-  flex-direction: row;
+  // [ZzNo1|2026-10-29] 原因：顶部区域重构（docs/design/topbar-refactor/PLAN.md §4.1 方案A） 概述：主布局改为纵向分层，TopBar 在顶、原内容行下沉至 .mainBody
+  flex-direction: column;
   overflow: hidden;
+}
+
+// [ZzNo1|2026-10-29] 原因：顶部区域重构（同上） 概述：新增内容行容器，承接原 row 布局（侧栏 + 内容卡），高度由 flex 自适应
+.mainBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 .mainContentLayout {
@@ -1487,8 +1496,11 @@
 
 // One continuous workspace surface, including its utility toolbar.
 .mainContentLayout.mainContentLayout {
-  margin: 8px 8px 8px 0;
-  height: calc(100% - 16px);
+  /* [WorkBuddy|2026-10-31] 原因：用户裁决主内容卡去掉顶部 8px 外边距、紧贴顶栏
+     概述：margin 8px 8px 8px 0 → 0 8px 8px 0；高度同步由 calc(100% - 16px)
+     改为 calc(100% - 8px)，避免底部溢出 8px（左 0 / 右 8 / 下 8 保持原状） */
+  margin: 0 8px 8px 0;
+  height: calc(100% - 8px);
   background: var(--app-surface);
   border: 1px solid var(--app-border-subtle);
   border-radius: 22px;
@@ -1520,6 +1532,15 @@
 .mainContentLayout.mainContentLayout .headerWithBrand {
   height: 56px;
   min-height: 56px;
+}
+
+/* [ZzNo1|2026-10-28] 原因：设置侧栏 v1.2 手测反馈#1 概述：设置视图表面卡去边框线（顶部横线/右缘竖线）与外边距、透传底色；22px 圆角与画布改由设置页 .content 内容卡承担，聊天页等其余路由保持原表面卡几何不变 */
+.mainContentLayout.mainContentLayout.settingsContentShell {
+  margin: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .headerActions {

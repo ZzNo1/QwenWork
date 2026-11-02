@@ -40,22 +40,31 @@ describe("Sidebar overflow layout", () => {
     expect(headerSource).toContain('<Slot name="header.left" kind="fill" />');
     expect(headerSource).toContain('<Slot name="header.right" kind="fill" />');
     expect(headerSource).toContain("showBrand && <AppBrand />");
-    expect(mainLayoutSource).toContain(
-      "<Header showBrand={settingsCenterActive} />",
-    );
+    // [ZzNo1|2026-10-29] 原因：顶部区域重构（docs/design/topbar-refactor/PLAN.md §2 决策1） 概述：MainLayout 的 Header 挂载断言改为 TopBar 挂载断言（Header.tsx 源码与 slot 契约断言保留不变）
+    // [WorkBuddy|2026-10-30] 原因：TopBar 新增 actionsDisabled 入参（设置页禁用顶栏入口），字面量 `<TopBar />` 断言失效
+    // 概述：改为 `<TopBar` 前缀匹配，断言目标不变（TopBar 仍挂载于 MainLayout）
+    expect(mainLayoutSource).toContain("<TopBar");
   });
 
-  it("places the sidebar beside the header and content column", () => {
-    const sidebarIndex = mainLayoutSource.indexOf("<Sidebar");
-    const contentLayoutIndex = mainLayoutSource.indexOf(
-      "className={styles.mainContentLayout}",
+  it("places the sidebar beside the content column under the topbar", () => {
+    // [WorkBuddy|2026-10-24] 原因：侧边栏重构 P1 挂载点切换 概述：断言目标由旧 <Sidebar 更新为 cpd 新组件 <ChatSidebar（PLAN-V2 D1 分支内直接替换）
+    // [ZzNo1|2026-10-29] 原因：顶部区域重构（docs/design/topbar-refactor/PLAN.md §4.1 方案A） 概述：断言改为 TopBar → mainBody → ChatSidebar → mainContentLayout 纵向分层契约，旧 Header 位置断言作废（mainContentLayout 已为模板字符串写法，indexOf 目标同步去掉 className 前缀）
+    // [WorkBuddy|2026-10-30] 原因：同上一用例，TopBar 带 actionsDisabled 入参 概述：位置断言改用 `<TopBar` 前缀
+    const topBarIndex = mainLayoutSource.indexOf("<TopBar");
+    const mainBodyIndex = mainLayoutSource.indexOf(
+      "className={styles.mainBody}",
     );
-    const headerIndex = mainLayoutSource.indexOf("<Header");
+    const sidebarIndex = mainLayoutSource.indexOf("<ChatSidebar");
+    const contentLayoutIndex = mainLayoutSource.indexOf(
+      "styles.mainContentLayout",
+    );
 
-    expect(sidebarIndex).toBeGreaterThanOrEqual(0);
+    expect(topBarIndex).toBeGreaterThanOrEqual(0);
+    expect(mainBodyIndex).toBeGreaterThan(topBarIndex);
+    expect(sidebarIndex).toBeGreaterThan(mainBodyIndex);
     expect(contentLayoutIndex).toBeGreaterThan(sidebarIndex);
-    expect(headerIndex).toBeGreaterThan(contentLayoutIndex);
     expect(stylesSource).toContain(".mainContentLayout {");
+    expect(stylesSource).toContain(".mainBody {");
     expect(stylesSource).toContain("height: 100vh !important;");
   });
 

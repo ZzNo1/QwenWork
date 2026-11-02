@@ -26,7 +26,7 @@ describe("SettingsCenter responsive layout", () => {
     const mobileRule = stylesSource.slice(mobileStart);
 
     expect(mobileStart).toBeGreaterThanOrEqual(0);
-    expect(mobileRule).toContain("max-height: 48vh;");
+    // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：旧侧栏移动端 48vh 规则随内联侧栏删除，断言移除
     expect(mobileRule).toContain("padding: 18px 20px;");
     expect(mobileRule).toContain("width: calc(100% - 48px);");
   });
@@ -90,30 +90,7 @@ describe("SettingsCenter responsive layout", () => {
     expect(swatchRule).toContain("font-size: 13px;");
   });
 
-  it("adapts navigation helpers to dark mode via semantic tokens", () => {
-    const navRules = stylesSource.slice(
-      stylesSource.indexOf("\n.navItem {"),
-      stylesSource.indexOf("\n.noResults {"),
-    );
-    const backButtonRule = stylesSource.slice(
-      stylesSource.indexOf("\n.backButton {"),
-      stylesSource.indexOf("\n.searchInput {"),
-    );
-    const sidebarRule = stylesSource.slice(
-      stylesSource.indexOf("\n.sidebar {"),
-      stylesSource.indexOf("\n.backButton {"),
-    );
-
-    expect(navRules).toContain("color: var(--app-text);");
-    expect(navRules).toContain(".navItemLabel {");
-    expect(navRules).not.toContain("font-weight: 500;");
-    expect(navRules).toContain("background: var(--app-fill);");
-    expect(navRules).toContain("background: var(--app-nav-selected-bg);");
-    expect(backButtonRule).toContain("color: var(--app-text-secondary);");
-    expect(sidebarRule).toContain("background: var(--app-shell-bg);");
-    expect(sidebarRule).toContain("var(--app-border-subtle)");
-  });
-
+  // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：旧侧栏导航/选中态样式守卫迁移至 cpd SettingsSidebar index.module.test.ts
   it("keeps the dark override block free of hardcoded colours", () => {
     const darkStart = stylesSource.indexOf(".rootDark {");
     const darkRule = stylesSource.slice(

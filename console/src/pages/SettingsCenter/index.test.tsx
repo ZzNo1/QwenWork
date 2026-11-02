@@ -508,13 +508,7 @@ describe("SettingsCenter", () => {
     );
     expect(screen.getByText("PawPort import workflow")).toBeVisible();
 
-    const search = screen.getByPlaceholderText("Search settings");
-    await userEvent.type(search, "other AI applications");
-    expect(screen.getByRole("button", { name: "Import" })).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "ACP" }),
-    ).not.toBeInTheDocument();
-    await userEvent.clear(search);
+    // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索框不迁移，搜索过滤断言删除
 
     await userEvent.click(screen.getByRole("button", { name: "General" }));
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
@@ -557,11 +551,7 @@ describe("SettingsCenter", () => {
         "/settings/import",
       );
 
-      await userEvent.type(
-        screen.getByPlaceholderText("Search settings"),
-        "other AI applications",
-      );
-      expect(screen.getByText("No matching settings")).toBeVisible();
+      // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索框与空结果态不迁移，相关断言删除
       act(() => useAgentStore.setState({ selectedAgent: "native" }));
       expect(screen.getByRole("button", { name: "Import" })).toBeVisible();
     },
@@ -752,40 +742,7 @@ describe("SettingsCenter", () => {
     expect(useSidebarStore.getState().focusItemIds).toContain("core.security");
   });
 
-  it("finds nested settings and navigates to their page", async () => {
-    registry.routes = [
-      {
-        id: "core.cron-jobs",
-        path: "/cron-jobs",
-        Component: () => <div>Jobs page</div>,
-      },
-    ];
-    renderWithProviders(
-      <>
-        <SettingsCenter />
-        <LocationProbe />
-      </>,
-      { initialEntries: ["/settings/cron-jobs"] },
-    );
-    await userEvent.type(
-      screen.getByPlaceholderText("Search settings"),
-      "sidebar",
-    );
-    const navigation = screen.getByRole("navigation");
-    expect(
-      within(navigation).getByRole("button", { name: "General" }),
-    ).toBeInTheDocument();
-    await userEvent.click(
-      within(navigation).getByRole("button", { name: "Sidebar" }),
-    );
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      "/settings/general",
-    );
-    expect(
-      screen.getByRole("heading", { name: "Sidebar" }),
-    ).toBeInTheDocument();
-  });
-
+  // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索深链随搜索框移除，原 finds nested settings 用例删除；移动端 Select 深链保持存量行为
   it("controls built-in and plugin shortcuts independently by section", async () => {
     registry.routes = [
       { id: "core.security", path: "/security", Component: () => null },
