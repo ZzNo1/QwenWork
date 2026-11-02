@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="csFhlvZrJycRuEnIeZ3ynK">
+<head data-page-node-id="3sQQtL4jyWz5jbsowDfyzE">
+<meta charset="UTF-8" data-page-node-id="qkRa35fXVGMxB0PfrGzmxl" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="Bn48WKgf939OXo7Jms3U8b" />
+<title>AI 智能助手 · 技能中心</title>
+<!-- 基于 TraeWork 设计规约（D:\designSys\DesignSys）构建：品牌主色 #4B3FE3 · 浅色主题 · 扁平 · 统一圆角 · 单一主色 -->
+<style data-page-node-id="XftIxsaxUlPF1P66c6kMyO">
+:root{
+  --bg-brand:#4B3FE3; --bg-brand-hover:#3F31C6; --text-onbrand:#ffffff; --text-brand:#4B3FE3;
+  --text-default:#1f2030; --text-secondary:#5b5d72; --text-tertiary:#9a9cb0;
+  --bg-canvas:#f5f6f9; --bg-surface:#ffffff; --bg-tint:#eef0fe; --bg-hover:#f0f1f5;
+  --danger:#E24B4A;
+  --border:#e7e9f0; --border-strong:#d6d9e4; --border-neutral-l3:rgba(115,115,115,0.36);
+  --shadow-card-hover:0 2px 12px rgba(31,33,36,0.08);
+  --radius-8:8px; --radius-12:12px; --radius-full:999px;
+  --font:"SF Pro Text","PingFang SC",system-ui,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;} html,body{margin:0;padding:0;}
+body{font-family:var(--font);background:var(--bg-canvas);color:var(--text-default);-webkit-font-smoothing:antialiased;font-size:14px;line-height:1.5;}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:14px 28px;background:var(--bg-surface);border-bottom:1px solid var(--border);}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-mark{width:30px;height:30px;border-radius:9px;background:var(--bg-brand);color:var(--text-onbrand);display:flex;align-items:center;justify-content:center;}
+.brand-mark svg{width:18px;height:18px;}
+.brand-title{font-weight:600;font-size:15px;}
+.breadcrumb{display:flex;align-items:center;gap:6px;color:var(--text-tertiary);font-size:13px;}
+.breadcrumb .cur{color:var(--text-brand);font-weight:600;}
+.btn-primary{border:none;cursor:pointer;background:var(--bg-brand);color:var(--text-onbrand);font-family:var(--font);font-size:13px;font-weight:600;padding:8px 14px;border-radius:var(--radius-8);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none;} /* king_2026: 按钮文字禁止竖排——nowrap 禁换行 + flex:none 防被挤压 */
+.btn-primary:hover{background:var(--bg-brand-hover);}
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 28px 6px;}
+.search{flex:1;min-width:220px;max-width:360px;display:flex;align-items:center;gap:8px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-8);padding:8px 12px;}
+.search svg{width:16px;height:16px;color:var(--text-tertiary);}
+.search input{border:none;outline:none;flex:1;font-family:var(--font);font-size:13px;color:var(--text-default);background:transparent;}
+.seg{display:flex;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-8);overflow:hidden;}
+.seg button{border:none;background:transparent;cursor:pointer;font-family:var(--font);font-size:13px;color:var(--text-secondary);padding:8px 14px;}
+.seg button.active{background:var(--bg-tint);color:var(--text-brand);font-weight:600;}
+.section-head{display:flex;align-items:baseline;gap:8px;padding:14px 28px 4px;}
+.section-head h2{font-size:16px;margin:0;font-weight:600;}
+.section-head .count{color:var(--text-tertiary);font-size:13px;}
+.grid{display:grid;gap:16px;padding:12px 28px 40px;grid-template-columns:repeat(3,minmax(0,1fr));} /* king_2026: 固定每行 3 张（不再 auto-fill 撑满），窄屏按断点降列 */
+@media (max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:720px){.grid{grid-template-columns:1fr;}}
+.skill-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-12);padding:16px;display:flex;flex-direction:column;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease;}
+.skill-card:hover{border-color:var(--border-neutral-l3);box-shadow:var(--shadow-card-hover);}
+.skill-card:focus-visible{outline:2px solid var(--bg-brand);outline-offset:2px;}
+.skill-card .head{display:flex;gap:12px;align-items:flex-start;}
+.skill-card .head .head-actions{margin-top:2px;} /* king_2026: 开关 + ... 整体与标题基线对齐 */
+.skill-card{position:relative;} /* king_2026: 为 ... 浮层菜单提供定位上下文 */
+.skill-card:hover{z-index:2;} /* king_2026: 展开菜单时压在相邻卡片之上 */
+.head-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+.card-more{position:relative;}
+.more-btn{width:28px;height:28px;padding:0;border:1px solid transparent;background:transparent;border-radius:var(--radius-8);color:var(--text-secondary);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.more-btn:hover{background:var(--bg-hover);border-color:var(--border);color:var(--text-default);}
+.more-btn svg{width:18px;height:18px;}
+.more-menu{position:absolute;top:calc(100% + 6px);right:0;width:max-content;padding:3px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-8);box-shadow:0 4px 16px rgba(31,33,36,.10);opacity:0;visibility:hidden;transform:translateY(-2px);transition:opacity .12s ease,transform .12s ease,visibility .12s;z-index:5;}
+.card-more:hover .more-menu,.card-more:focus-within .more-menu{opacity:1;visibility:visible;transform:translateY(0);}
+.more-item{display:flex;align-items:center;width:100%;border:none;background:transparent;font-family:var(--font);font-size:13px;padding:5px 8px;border-radius:6px;cursor:pointer;color:var(--text-default);white-space:nowrap;}
+.more-item:hover{background:var(--bg-hover);}
+.more-item--danger{color:var(--danger);}
+.more-item--danger:hover{background:rgba(226,75,74,.08);}
+.skill-card .head-meta{display:flex;flex-direction:column;min-width:0;flex:1;}
+.icon-tile{width:44px;height:44px;border-radius:8px;flex:none;background:var(--bg-tint);color:var(--text-brand);display:flex;align-items:center;justify-content:center;} /* king_2026: tile 44×44 与「标题 + 副标题」的 44px 等高，字形 20px（四档统一，不再逐卡拉伸） */
+.icon-tile svg{width:20px;height:20px;}
+.ds-card__title{font-size:16px;font-weight:600;margin:0;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} /* king_2026: 标题行高 20 + 间距 4 + 副标题行高 20 = 头部文本块 44px，与 tile 等高 */
+.subtitle{font-size:12px;color:var(--text-tertiary);margin:4px 0 0;line-height:20px;height:20px;overflow:hidden;display:flex;align-items:center;gap:6px;} /* king_2026: 副标题行盒钉死 20px，状态标识不撑高 */
+.subtitle .sub-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* king_2026: 副标题里的启用/停用标识——圆点 + 文案，启用走品牌紫，停用走中性灰 */
+.subtitle .state{display:inline-flex;align-items:center;gap:5px;font-weight:600;}
+.subtitle .state .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none;}
+.subtitle .state--on{color:var(--text-brand);}
+.subtitle .state--off{color:var(--text-tertiary);}
+/* king_2026: 描述固定 3 行高度（1.55 行高 × 3 = 4.65em），短描述不留白、卡片同行等高 */
+.ds-card__desc{font-size:12px;color:var(--text-secondary);margin:12px 0 0;line-height:1.55;min-height:4.65em;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+.ds-btn{font-family:var(--font);font-size:13px;font-weight:600;padding:6px 14px;border-radius:var(--radius-8);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;white-space:nowrap;flex:none;line-height:1.4;}
+.ds-btn--primary{background:var(--bg-brand);color:var(--text-onbrand);border-color:var(--bg-brand);}
+.ds-btn--primary:hover{background:var(--bg-brand-hover);border-color:var(--bg-brand-hover);}
+.ds-btn--secondary{background:var(--bg-surface);color:var(--text-brand);border-color:var(--border-strong);}
+.ds-btn--secondary:hover{border-color:var(--bg-brand);color:var(--bg-brand-hover);}
+.switch{position:relative;display:inline-flex;align-items:center;cursor:pointer;flex:none;} /* king_2026: 开关组件——编辑弹框已不用，现用于快照「自动记录」与经验「自动积累」 */
+.switch input{position:absolute;opacity:0;width:0;height:0;}
+.switch .track{width:40px;height:22px;border-radius:var(--radius-full);background:var(--border-strong);transition:background .18s ease;position:relative;flex:none;}
+.switch .knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .18s ease;}
+.switch input:checked + .track{background:var(--bg-brand);}
+.switch input:checked + .track .knob{transform:translateX(18px);}
+.switch input:focus-visible + .track{outline:2px solid var(--bg-brand);outline-offset:2px;}
+.backdrop{position:fixed;inset:0;z-index:40;background:rgba(20,22,40,.35);opacity:0;pointer-events:none;transition:opacity .2s ease;}
+.backdrop.open{opacity:1;pointer-events:auto;}
+.modal{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.98);z-index:50;width:min(520px,94vw);max-height:88vh;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-12);box-shadow:0 24px 60px rgba(20,22,40,.28);display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;overflow:hidden;}
+.modal.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1);}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);}
+.modal-title{display:flex;align-items:center;gap:12px;}
+.modal-title .icon-tile{width:40px;height:40px;}
+.modal-title .icon-tile svg{width:20px;height:20px;}
+.modal-title .t-name{font-weight:600;font-size:16px;}
+.modal-head-right{display:flex;align-items:center;gap:12px;}
+.icon-btn{border:1px solid var(--border);background:var(--bg-surface);width:34px;height:34px;border-radius:var(--radius-8);cursor:pointer;color:var(--text-secondary);display:flex;align-items:center;justify-content:center;}
+.icon-btn:hover{border-color:var(--border-strong);color:var(--text-default);}
+.icon-btn svg{width:18px;height:18px;}
+.modal-body{padding:18px 20px;overflow-y:auto;flex:1;}
+.status-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--radius-full);font-size:12px;font-weight:600;margin-bottom:16px;}
+.status-pill.on{background:var(--bg-tint);color:var(--text-brand);}
+.status-pill.off{background:var(--bg-hover);color:var(--text-tertiary);}
+.status-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor;}
+.block-title{font-size:13px;font-weight:600;color:var(--text-default);margin:18px 0 10px;}
+.block-title:first-child{margin-top:0;}
+/* king_2026: 历史快照 / 技能经验弹框——扁平卡片列表，一边框一主色，禁用厚重阴影 */
+.row-inline{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.row-inline > .label{margin:0;}
+.field--num input{width:110px;}
+.snap-list{display:flex;flex-direction:column;gap:10px;}
+.snap-item{border:1px solid var(--border);border-radius:var(--radius-8);padding:10px 12px;background:var(--bg-surface);}
+.snap-item.is-current{border-color:var(--bg-brand);background:var(--bg-tint);}
+.snap-top{display:flex;align-items:center;gap:8px;}
+.snap-ver{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--text-default);}
+.badge-current{font-size:11px;font-weight:600;color:var(--text-brand);background:var(--bg-surface);border:1px solid var(--bg-brand);border-radius:var(--radius-full);padding:1px 8px;}
+.snap-note{font-size:12.5px;color:var(--text-secondary);margin-top:5px;line-height:1.5;}
+.snap-meta{font-size:12px;color:var(--text-tertiary);margin-top:4px;}
+.snap-actions{display:flex;align-items:center;gap:4px;margin-top:8px;margin-left:-6px;}
+.link-btn{border:none;background:transparent;cursor:pointer;font-family:var(--font);font-size:12px;font-weight:600;color:var(--text-brand);padding:4px 6px;border-radius:6px;white-space:nowrap;flex:none;}
+.link-btn:hover{background:var(--bg-hover);color:var(--bg-brand-hover);}
+.link-btn--danger{color:var(--danger);}
+.link-btn--danger:hover{background:rgba(226,75,74,.08);color:var(--danger);}
+.snap-detail{margin-top:10px;font-family:var(--mono);font-size:12px;line-height:1.6;background:var(--bg-canvas);border:1px solid var(--border);border-radius:var(--radius-8);padding:10px 12px;white-space:pre-wrap;word-break:break-word;color:var(--text-secondary);}
+.exp-item{border:1px solid var(--border);border-radius:var(--radius-8);padding:10px 12px;margin-bottom:10px;background:var(--bg-surface);}
+.exp-item textarea{width:100%;border:1px solid var(--border);border-radius:var(--radius-8);padding:8px 10px;font-family:var(--font);font-size:13px;line-height:1.55;color:var(--text-default);background:var(--bg-surface);outline:none;resize:vertical;min-height:60px;transition:border-color .15s ease;}
+.exp-item textarea:focus{border-color:var(--bg-brand);}
+.exp-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--text-tertiary);margin-top:8px;}
+.exp-meta .link-btn{margin-right:-6px;}
+.meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;}
+.meta-item .label{font-size:12px;color:var(--text-tertiary);margin-bottom:3px;}
+.meta-item .value{font-size:14px;color:var(--text-default);font-weight:500;}
+.desc-full{color:var(--text-secondary);font-size:13px;line-height:1.65;}
+.cap-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px;}
+.cap-list li{display:flex;align-items:flex-start;gap:9px;font-size:13px;color:var(--text-default);}
+.cap-list svg{width:16px;height:16px;color:var(--text-brand);flex:none;margin-top:1px;}
+.sample{font-family:var(--mono);font-size:12.5px;background:var(--bg-canvas);border:1px solid var(--border);border-radius:var(--radius-8);padding:10px 12px;margin-bottom:8px;color:var(--text-default);white-space:pre-wrap;word-break:break-word;}
+.empty{padding:60px 28px;text-align:center;color:var(--text-tertiary);}
+.field{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-bottom:14px;}
+.field > .label{font-size:13px;color:var(--text-secondary);}
+.field input,.field textarea{width:100%;border:1px solid var(--border);border-radius:var(--radius-8);padding:8px 10px;font-family:var(--font);font-size:13px;color:var(--text-default);background:var(--bg-surface);outline:none;transition:border-color .15s ease;}
+.field input:focus,.field textarea:focus{border-color:var(--bg-brand);}
+.field textarea{resize:vertical;min-height:60px;line-height:1.55;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;}
+.form-grid .field{margin-bottom:0;}
+.modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid var(--border);background:var(--bg-surface);}
+.btn-ghost{border:1px solid var(--border);background:var(--bg-surface);cursor:pointer;font-family:var(--font);font-size:13px;font-weight:600;padding:8px 14px;border-radius:var(--radius-8);color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none;}
+  .btn-ghost:hover{border-color:var(--border-strong);color:var(--text-default);}
+  .btn-danger{border:1px solid var(--danger);background:var(--bg-surface);cursor:pointer;font-family:var(--font);font-size:13px;font-weight:600;padding:8px 14px;border-radius:var(--radius-8);color:var(--danger);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none;}
+  .btn-danger:hover{border-color:var(--danger);background:rgba(226,75,74,.06);}
+  .confirm-mask{position:fixed;inset:0;z-index:60;background:rgba(20,22,40,.45);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .18s ease;}
+  .confirm-mask.open{opacity:1;pointer-events:auto;}
+  .confirm-modal{width:min(380px,92vw);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-12);padding:20px;transform:translateY(8px);transition:transform .18s ease;}
+  .confirm-mask.open .confirm-modal{transform:translateY(0);}
+  .confirm-title{font-size:15px;font-weight:600;color:var(--text-default);margin-bottom:8px;}
+  .confirm-msg{font-size:13px;color:var(--text-secondary);line-height:1.6;margin-bottom:18px;}
+  .confirm-msg b{color:var(--text-default);}
+  .confirm-actions{display:flex;justify-content:flex-end;gap:10px;}
+  /* 省略号 hover 全文提示：自动检测文本截断，仅当确实被截断时才显示 */
+  .ds-tip-float{position:fixed;z-index:9999;max-width:320px;padding:8px 10px;background:var(--bg-tooltip,#ffffff);color:var(--text-default,#1f2030);border:1px solid var(--border,#e7e9f0);border-radius:8px;font-size:12px;line-height:1.5;box-shadow:0 8px 24px rgba(23,23,23,.16);white-space:pre-wrap;word-break:break-word;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .15s ease,transform .15s ease;}
+  .ds-tip-float.show{opacity:1;transform:translateY(0);}
+</style>
+</head>
+<body>
+  <header class="topbar" data-page-node-id="qUmPuBXh6GPtM4t61qxYWA">
+    <div class="brand">
+      <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><circle cx="9" cy="14" r="1.4"/><circle cx="15" cy="14" r="1.4"/><path d="M12 8V4.5"/><circle cx="12" cy="3.4" r="1.4"/></svg></span>
+      <span class="brand-title">AI 智能助手</span>
+      <span class="breadcrumb"><span>/</span><span>技能中心</span><span class="cur">全部技能</span></span>
+    </div>
+    <button class="btn-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      新建技能
+    </button>
+  </header>
+  <div class="toolbar">
+    <label class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+      <input id="search" type="text" placeholder="搜索技能名称或描述…" />
+    </label>
+    <div class="seg" id="filter">
+      <button class="active" data-f="all">全部</button>
+      <button data-f="on">已启用</button>
+      <button data-f="off">已停用</button>
+    </div>
+  </div>
+  <div class="section-head">
+    <h2>技能列表</h2>
+    <span class="count" id="count"></span>
+  </div>
+  <main class="grid" id="grid"></main>
+  <div class="backdrop" id="backdrop"></div>
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-head">
+      <div class="modal-title">
+        <span class="icon-tile" id="m-icon"></span>
+        <div class="t-name" id="m-name"></div>
+      </div>
+      <div class="modal-head-right">
+        <button class="icon-btn" id="m-close" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div class="modal-body" id="m-body"></div>
+    <div class="modal-foot">
+      <button class="btn-ghost" id="m-cancel">取消</button>
+      <button class="btn-primary" id="m-save">保存</button>
+    </div>
+  </div>
+  <!-- king_2026: 历史快照弹框——自动记录开关 / 保留数量 / 快照版本列表（当前版本有标识，非当前可回滚、删除） -->
+  <div class="modal" id="snapModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-head">
+      <div class="modal-title"><span class="icon-tile" id="snap-icon"></span><div class="t-name" id="snap-name"></div></div>
+      <div class="modal-head-right">
+        <button class="icon-btn" id="snap-close" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div class="modal-body" id="snap-body"></div>
+    <div class="modal-foot">
+      <button class="btn-ghost" id="snap-cancel">关闭</button>
+      <button class="btn-primary" id="snap-save">保存</button>
+    </div>
+  </div>
+  <!-- king_2026: 技能经验弹框——自动积累开关 / 经验条目列表（可新增、编辑、删除） -->
+  <div class="modal" id="expModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-head">
+      <div class="modal-title"><span class="icon-tile" id="exp-icon"></span><div class="t-name" id="exp-name"></div></div>
+      <div class="modal-head-right">
+        <button class="icon-btn" id="exp-close" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div class="modal-body" id="exp-body"></div>
+    <div class="modal-foot">
+      <button class="btn-ghost" id="exp-cancel">取消</button>
+      <button class="btn-primary" id="exp-save">保存</button>
+    </div>
+  </div>
+  <div class="confirm-mask" id="confirmMask" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="confirm-modal">
+      <div class="confirm-title" id="confirmTitle">删除确认</div>
+      <div class="confirm-msg" id="confirmMsg"></div>
+      <div class="confirm-actions">
+        <button class="btn-ghost" id="confirmCancel">取消</button>
+        <button class="btn-danger" id="confirmOk">确认删除</button>
+      </div>
+    </div>
+  </div>
+<script>
+  const ICONS = {
+    robot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><circle cx="9" cy="14" r="1.4"/><circle cx="15" cy="14" r="1.4"/><path d="M12 8V4.5"/><circle cx="12" cy="3.4" r="1.4"/></svg>',
+    doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
+    chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><rect x="7" y="12" width="3" height="5"/><rect x="12" y="8" width="3" height="9"/><rect x="17" y="5" width="3" height="12"/></svg>',
+    calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/></svg>',
+    code:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg>',
+    mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+    globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>',
+    image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L5 20"/></svg>'
+  };
+  const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  const MORE='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+  const SKILLS = [
+    { id:'qa', icon:'robot', name:'智能问答助手', ver:'v2.3.1', enabled:true, builtin:true, desc:'基于大语言模型的通用知识问答，支持多轮对话、引用溯源与上下文记忆。可在对话中调用知识库检索、联网搜索与工具插件，输出带引用的可信答案，并支持将对话一键转为工单或文档，覆盖售前咨询、内部 Know-how 查询与日常办公问答等高频场景。', channels:['Web','企业微信'], updated:'2026-10-20', author:'QwenPal 团队', calls:'12,480', cat:'对话', content:'面向终端用户的智能问答引擎。可在对话中调用知识库检索、联网搜索与工具插件，输出带引用的可信答案，并支持将对话一键转为工单或文档。', caps:['多轮上下文记忆','知识库检索 + 联网搜索','答案引用溯源','对话转工单 / 文档'], samples:['帮我总结上周客户反馈里的共性痛点','把这段对话整理成一份需求文档'], tags:[], config:'' },
+    { id:'doc', icon:'doc', name:'文档摘要与精读', ver:'v1.8.0', enabled:true, builtin:true, desc:'上传 PDF / Word / 网页等文档即可生成结构化摘要、要点提炼与关键问答，支持长文档自动分章精读与中英互译摘要。自动切分标题层级，按章节提问，并给出可直接复用的会议纪要、合同要点与研报结论，显著降低长文阅读成本。', channels:['Web','开放API'], updated:'2026-10-18', author:'QwenPal 团队', calls:'8,902', cat:'文档', content:'针对 PDF / Word / 网页等文档的摘要与问答工具。自动切分长文档、抽取标题层级，并支持按章节提问与中英互译摘要。', caps:['长文档自动分章','结构化要点摘要','章节级问答','中英摘要互译'], samples:['提取这份合同里的付款与违约条款','用三句话概括这篇研报的核心观点'], tags:[], config:'' },
+    { id:'insight', icon:'chart', name:'数据洞察助手', ver:'v1.2.4', enabled:false, builtin:false, desc:'连接业务数据库，用自然语言生成 SQL、图表与经营分析结论。将业务问题自动翻译成可执行查询，绘制趋势 / 漏斗 / 分布图，给出可解释的分析结论与异常波动预警，覆盖销售、运营、财务等多主题的日常取数与经营复盘场景。', channels:['钉钉','Web'], updated:'2026-09-30', author:'数据平台组', calls:'3,116', cat:'数据', content:'面向分析师的自然语言取数与可视化工具。将业务问题翻译成 SQL，自动绘制趋势 / 漏斗 / 分布图，并给出可解释的分析结论与异常预警。', caps:['自然语言转 SQL','自动可视化绘图','异常波动预警','经营结论解释'], samples:['上月各区域销售额同比变化是多少？','画出近 30 天新增用户的留存曲线'], tags:[], config:'' },
+    { id:'schedule', icon:'calendar', name:'日程与会议管家', ver:'v3.0.0', enabled:true, builtin:false, desc:'自然语言创建日程、安排会议、智能避让冲突并发起邀约。', channels:['企业微信'], updated:'2026-10-22', author:'办公效率组', calls:'5,734', cat:'办公', content:'打通企业日历的日程助手。可解析口语指令，自动查找空闲时段、预约会议室并通知参会人。', caps:['口语指令建日程','冲突检测与避让','会议室自动预约','参会人智能通知'], samples:['明天下午三点拉个 5 人评审会，避开午饭时间','把周五的周报改成线上'], tags:[], config:'' },
+    { id:'code', icon:'code', name:'代码助手', ver:'v2.1.0', enabled:true, builtin:false, desc:'IDE 内联补全、代码解释、单测生成与缺陷定位，支持主流语言。', channels:['开放API','Web'], updated:'2026-10-15', author:'研发效能组', calls:'21,067', cat:'研发', content:'面向开发者的编程助手。提供上下文感知的补全、函数级解释、单元测试生成与 CI 失败归因，并支持私有代码库检索。', caps:['上下文感知补全','单测自动生成','缺陷定位与归因','私有库检索'], samples:['给这个函数补一组边界条件单测','解释这段正则的含义并优化'], tags:[], config:'' },
+    { id:'mail', icon:'mail', name:'邮件草拟助手', ver:'v1.0.5', enabled:false, builtin:false, desc:'根据要点生成正式邮件，支持语气调节、多语言与一键发送。', channels:['企业微信','钉钉'], updated:'2026-08-12', author:'办公效率组', calls:'1,288', cat:'办公', content:'邮件写作辅助工具。输入要点即可生成结构清晰的正式邮件，可切换正式 / 简洁 / 委婉语气，并支持中英日多语言。', caps:['要点生成邮件','语气一键切换','多语言起草','模板复用'], samples:['起草一封给客户的延期致歉邮件，语气委婉','把这封英文邮件翻译成中文'], tags:[], config:'' },
+    { id:'translate', icon:'globe', name:'多语实时翻译', ver:'v1.5.2', enabled:true, builtin:true, desc:'文档与对话级的实时翻译，保留术语表与语气风格。', channels:['Web'], updated:'2026-10-10', author:'QwenPal 团队', calls:'9,455', cat:'语言', content:'面向跨语言协作的翻译工具。支持文档批量翻译与对话实时互译，可加载企业术语表以保持专有名词一致。', caps:['文档批量翻译','对话实时互译','企业术语表','语气风格保持'], samples:['把这段产品文案翻译成英文，保持专业语气','实时翻译这场跨国会议的字幕'], tags:[], config:'' },
+    { id:'image', icon:'image', name:'图像生成', ver:'v0.9.0', enabled:true, builtin:false, beta:true, desc:'文本生成图像，支持风格预设、局部重绘与尺寸控制（公测中）。', channels:['Web','开放API'], updated:'2026-10-25', author:'多模态组', calls:'2,640', cat:'多模态', content:'文本到图像的生成工具（公测）。支持中文提示词、多种艺术风格预设、局部重绘与导出尺寸控制。', caps:['中文提示词生成','风格预设','局部重绘','导出尺寸控制'], samples:['生成一张扁平风格的 AI 助手产品主视觉','把背景换成纯色并保留主体'], tags:[], config:'' }
+  ];  const grid = document.getElementById('grid');
+  const countEl = document.getElementById('count');
+  const searchEl = document.getElementById('search');
+  const filterEl = document.getElementById('filter');
+  let state = { q:'', f:'all' };
+  function cardHTML(s){
+    /* king_2026: 副标题 = 来源类型（内置/自定义）+ 启用/停用标识（圆点 + 文案） */
+    const sub = '<span class="sub-text">' + (s.builtin ? '内置' : '自定义') + '</span><span class="state ' + (s.enabled ? 'state--on' : 'state--off') + '"><span class="dot"></span>' + (s.enabled ? '已启用' : '已停用') + '</span>';
+    return '<article class="skill-card ds-card tier-d" data-id="'+s.id+'">'+
+      '<div class="head"><span class="icon-tile">'+ICONS[s.icon]+'</span>'+
+      '<div class="head-meta"><h3 class="ds-card__title">'+s.name+'</h3><p class="subtitle">'+sub+'</p></div>'+
+      '<div class="head-actions">'+
+      '<div class="card-more" data-role="more-wrap"><button class="more-btn" data-role="more" data-id="'+s.id+'" aria-label="更多操作" title="更多操作">'+MORE+'</button>'+
+      '<div class="more-menu" role="menu">'+
+      '<button class="more-item" role="menuitem" data-role="snap" data-id="'+s.id+'">历史快照</button>'+ /* king_2026: 卡片 ... 菜单追加历史快照 / 技能经验两个入口 */
+      '<button class="more-item" role="menuitem" data-role="exp" data-id="'+s.id+'">技能经验</button>'+
+      '<button class="more-item" role="menuitem" data-role="toggle-item" data-id="'+s.id+'">'+(s.enabled?'停用':'启用')+'</button>'+
+      '<button class="more-item more-item--danger" role="menuitem" data-role="del" data-id="'+s.id+'">删除</button></div></div></div></div>'+
+      '<p class="ds-card__desc">'+s.desc+'</p></article>';
+  }
+  function render(){
+    const q = state.q.trim().toLowerCase();
+    const list = SKILLS.filter(s=>{
+      if(state.f==='on' && !s.enabled) return false;
+      if(state.f==='off' && s.enabled) return false;
+      if(q && !(s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    countEl.textContent = '共 '+list.length+' 项';
+    grid.innerHTML = list.length ? list.map(cardHTML).join('') : '<div class="empty">没有匹配的技能</div>';
+  }
+  grid.addEventListener('click', e=>{
+    const snap = e.target.closest('[data-role="snap"]');
+    if(snap){ openSnap(snap.dataset.id); return; } /* king_2026: 历史快照 */
+    const expb = e.target.closest('[data-role="exp"]');
+    if(expb){ openExp(expb.dataset.id); return; } /* king_2026: 技能经验 */
+    const tg = e.target.closest('[data-role="toggle-item"]');
+    if(tg){ const sk=SKILLS.find(x=>x.id===tg.dataset.id); if(sk){ sk.enabled=!sk.enabled; render(); } return; } /* king_2026: 启用/停用入口移到 ... 菜单 */
+    const del = e.target.closest('[data-role="del"]');
+    if(del){ currentId = del.dataset.id; openDeleteConfirm(); return; } /* king_2026: 删除从弹框移到卡片 ... 菜单 */
+    if(e.target.closest('[data-role="more-wrap"]')) return; /* king_2026: 点 ... 本身只展开菜单，不弹编辑框 */
+    const card = e.target.closest('.skill-card');
+    if(card){ openModal(card.dataset.id); }
+  });
+  searchEl.addEventListener('input', e=>{ state.q=e.target.value; render(); });
+  filterEl.addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; state.f=b.dataset.f; [...filterEl.children].forEach(x=>x.classList.toggle('active', x===b)); render(); });
+  const backdrop=document.getElementById('backdrop');
+  const modal=document.getElementById('modal');
+  const dIcon=document.getElementById('m-icon');
+  const dName=document.getElementById('m-name');
+  const dBody=document.getElementById('m-body');
+  let currentId=null;
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function escAttr(s){ return esc(s).replace(/"/g,'&quot;'); }
+  /* king_2026: field() 增加可选 rows（文本域高度，默认 3 行）与 ph（placeholder 提示） */
+  function field(key, label, val, type, rows, ph){
+    const lab = label ? '<label class="label">'+label+'</label>' : '';
+    const phAttr = ph ? ' placeholder="'+escAttr(ph)+'"' : '';
+    if(type==='textarea'){
+      return '<div class="field">'+lab+'<textarea data-edit="'+key+'" rows="'+(rows||3)+'"'+phAttr+'>'+esc(val)+'</textarea></div>';
+    }
+    return '<div class="field">'+lab+'<input type="text" data-edit="'+key+'" value="'+escAttr(val)+'"'+phAttr+' /></div>';
+  }
+  /* king_2026: 弹框可编辑内容收敛为 4 项——技能名称(输入框) / 技能内容(文本域) / 标签(文本域) / 配置(文本域)；
+     版本号已移除（头部不再显示、也没有版本输入框）；启用/停用只在卡片 ... 菜单里操作。
+     标签与配置默认不预填内容，仅用 placeholder 给出填写格式提示 */
+  function openModal(id){
+    const s=SKILLS.find(x=>x.id===id); if(!s) return; currentId=id;
+    dIcon.innerHTML=ICONS[s.icon]; dName.textContent=s.name;
+    dBody.innerHTML =
+      field('name','技能名称', s.name, 'input')+
+      field('content','技能内容', s.content, 'textarea', 5)+
+      field('tags','标签', (s.tags||[]).join('\n'), 'textarea', 3, '每行一个标签，回车换行')+
+      field('config','配置', s.config||'', 'textarea', 5, 'key: value，每行一条');
+    backdrop.classList.add('open'); modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+  }
+  function closeModal(){ backdrop.classList.remove('open'); modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); }
+  function closeConfirm(){ document.getElementById('confirmMask').classList.remove('open'); }
+  /* king_2026: 通用确认框——删除技能 / 回滚快照 / 删除快照共用一套确认弹框 */
+  function openConfirm(opt){
+    document.getElementById('confirmTitle').textContent=opt.title;
+    document.getElementById('confirmMsg').innerHTML=opt.msg;
+    const ok=document.getElementById('confirmOk');
+    ok.textContent=opt.okText||'确定';
+    ok.className=opt.okClass||'btn-danger';
+    ok.onclick=function(){ closeConfirm(); if(opt.onOk) opt.onOk(); };
+    document.getElementById('confirmMask').classList.add('open');
+  }
+  function openDeleteConfirm(){
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return;
+    openConfirm({ title:'删除确认', msg:'确定删除技能 <b>'+esc(s.name)+'</b> 吗？此操作不可撤销，删除后将从列表中移除。', okText:'确认删除', onOk:function(){
+      const idx=SKILLS.findIndex(x=>x.id===currentId);
+      if(idx>-1) SKILLS.splice(idx,1);
+      closeAllDialogs(); render();
+    }});
+  }
+  /* ---------- 弹框开合 / 操作反馈 ---------- */
+  function flash(id, text){ const b=document.getElementById(id); if(!b) return; const old=b.textContent; b.textContent=text; setTimeout(()=>{b.textContent=old;},1200); }
+  function openDialog(elId){ backdrop.classList.add('open'); const el=document.getElementById(elId); el.classList.add('open'); el.setAttribute('aria-hidden','false'); }
+  function closeDialog(elId){ const el=document.getElementById(elId); el.classList.remove('open'); el.setAttribute('aria-hidden','true'); if(!document.querySelector('.modal.open')) backdrop.classList.remove('open'); }
+  function closeAllDialogs(){ ['modal','snapModal','expModal'].forEach(closeDialog); backdrop.classList.remove('open'); }
+  /* ---------- 历史快照数据 ---------- */
+  function fmtDate(d){ var m=d.getMonth()+1, dd=d.getDate(); return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(dd<10?'0':'')+dd; }
+  /* king_2026: 快照版本由技能当前版本号向下推导 4 个版本（最新为当前版本），避免逐条手写 mock */
+  function buildSnapshots(s){
+    var p=(s.ver||'v1.0.0').replace(/^v/,'').split('.').map(function(n){ return parseInt(n,10)||0; });
+    var notes=['修复若干已知问题','优化输出稳定性与容错','新增配置项与参数校验'];
+    var base=new Date(s.updated), out=[];
+    for(var i=0;i<4;i++){
+      var d=new Date(base); d.setDate(d.getDate()-(i===0?0:(i===1?6:(i===2?15:31))));
+      out.push({ ver:'v'+p.join('.'), time:fmtDate(d), author:s.author, note:i===0?'当前生效版本':notes[i-1], current:i===0 });
+      if(p[2]>0) p[2]--; else if(p[1]>0){ p[1]--; p[2]=9; } else if(p[0]>0){ p[0]--; p[1]=9; p[2]=9; }
+    }
+    return out;
+  }
+  function snapOf(s){ if(!s.snapshots) s.snapshots=buildSnapshots(s); return s.snapshots; }
+  function snapRow(v,i){
+    return '<div class="snap-item'+(v.current?' is-current':'')+'" data-i="'+i+'">'+
+      '<div class="snap-top"><span class="snap-ver">'+esc(v.ver)+'</span>'+(v.current?'<span class="badge-current">当前</span>':'')+'</div>'+
+      '<div class="snap-note">'+esc(v.note)+'</div>'+
+      '<div class="snap-meta">'+esc(v.time)+' · '+esc(v.author)+'</div>'+
+      '<div class="snap-actions"><button class="link-btn" data-sact="view">查看</button>'+
+      (v.current?'':'<button class="link-btn" data-sact="rollback">回滚</button><button class="link-btn link-btn--danger" data-sact="del">删除</button>')+
+      '</div></div>';
+  }
+  function renderSnapBody(){
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return;
+    const list=snapOf(s);
+    document.getElementById('snap-body').innerHTML =
+      '<div class="field row-inline"><span class="label">自动记录快照</span><label class="switch" title="每次保存时自动记录快照"><input type="checkbox" id="snap-auto" /><span class="track"><span class="knob"></span></span></label></div>'+
+      '<div class="field field--num"><label class="label">保留数量</label><input type="number" id="snap-keep" min="1" max="50" value="'+(s.snapKeep||10)+'" /><span style="font-size:12px;color:var(--text-tertiary)">个，超出后自动清理最旧的快照</span></div>'+
+      '<div class="block-title">快照版本</div>'+
+      '<div class="snap-list">'+list.map(snapRow).join('')+'</div>';
+    document.getElementById('snap-auto').checked = s.snapAuto!==false;
+  }
+  /* ---------- 技能经验数据 ---------- */
+  function buildExp(s){
+    return { auto:true, items:[
+      { text:'处理'+s.cat+'类问题时，先与用户确认统计口径再输出结果，避免结论偏差。', source:'会话沉淀 · '+s.cat+'场景', updated:s.updated, hits:126 },
+      { text:'指令含糊时先用一句话复述需求并追问关键参数，确认后再执行。', source:'会话沉淀 · 多轮澄清', updated:s.updated, hits:74 }
+    ]};
+  }
+  function expOf(s){ if(!s.exp) s.exp=buildExp(s); return s.exp; }
+  function expRow(it,i){
+    return '<div class="exp-item" data-i="'+i+'">'+
+      '<textarea data-exp="'+i+'" rows="3" placeholder="记录一条经验，例如：处理 XX 类问题时先确认口径">'+esc(it.text)+'</textarea>'+
+      '<div class="exp-meta"><span>'+esc(it.source)+' · 更新于 '+esc(it.updated)+' · 命中 '+it.hits+' 次</span>'+
+      '<button class="link-btn link-btn--danger" data-eact="del">删除</button></div></div>';
+  }
+  function renderExpBody(){
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return;
+    const e=expOf(s);
+    document.getElementById('exp-body').innerHTML =
+      '<div class="field row-inline"><span class="label">自动积累经验</span><label class="switch" title="从会话中自动沉淀经验"><input type="checkbox" id="exp-auto" /><span class="track"><span class="knob"></span></span></label></div>'+
+      '<div class="block-title">经验条目</div>'+
+      '<div id="exp-list">'+e.items.map(expRow).join('')+'</div>'+
+      '<button class="btn-ghost" id="exp-add">+ 新增经验</button>';
+    document.getElementById('exp-auto').checked = e.auto!==false;
+  }
+  function collectExp(){
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return null;
+    const e=expOf(s);
+    document.querySelectorAll('#exp-body textarea[data-exp]').forEach(function(ta){ const i=+ta.dataset.exp; if(e.items[i]) e.items[i].text=ta.value.trim(); });
+    return e;
+  }
+  function openSnap(id){
+    const s=SKILLS.find(x=>x.id===id); if(!s) return; currentId=id;
+    document.getElementById('snap-icon').innerHTML=ICONS[s.icon];
+    document.getElementById('snap-name').textContent=s.name+' · 历史快照';
+    renderSnapBody(); openDialog('snapModal');
+  }
+  function openExp(id){
+    const s=SKILLS.find(x=>x.id===id); if(!s) return; currentId=id;
+    document.getElementById('exp-icon').innerHTML=ICONS[s.icon];
+    document.getElementById('exp-name').textContent=s.name+' · 技能经验';
+    renderExpBody(); openDialog('expModal');
+  }
+  document.getElementById('m-close').addEventListener('click', closeModal);
+  document.getElementById('m-cancel').addEventListener('click', closeModal);
+  document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
+  document.getElementById('confirmMask').addEventListener('click', e=>{ if(e.target.id==='confirmMask') closeConfirm(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeConfirm(); });
+  document.getElementById('m-save').addEventListener('click', ()=>{
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return;
+    dBody.querySelectorAll('[data-edit]').forEach(el=>{
+      const k=el.dataset.edit, v=el.value.trim();
+      if(k==='channels') s.channels=v.split('/').map(t=>t.trim()).filter(Boolean);
+      else if(k==='tags') s.tags=v.split('\n').map(t=>t.trim()).filter(Boolean); /* king_2026: 标签按行拆分存数组 */
+      else if(k==='caps') s.caps=v.split('\n').map(t=>t.trim()).filter(Boolean);
+      else if(k==='samples') s.samples=v.split('\n').map(t=>t.trim()).filter(Boolean);
+      else s[k]=v;
+    });
+    dName.textContent=s.name; dIcon.innerHTML=ICONS[s.icon]; /* king_2026: 标题区只剩名称，版本号已去掉 */
+    render();
+    const btn=document.getElementById('m-save'); const old=btn.textContent; btn.textContent='已保存 ✓'; setTimeout(()=>btn.textContent=old, 1200);
+  });
+  /* ---------- 历史快照弹框：查看 / 回滚 / 删除 ---------- */
+  document.getElementById('snap-body').addEventListener('click', e=>{
+    const btn=e.target.closest('[data-sact]'); if(!btn) return;
+    const item=btn.closest('.snap-item'); const i=+item.dataset.i;
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return;
+    const list=snapOf(s), v=list[i]; if(!v) return;
+    const act=btn.dataset.sact;
+    if(act==='view'){
+      const old=item.querySelector('.snap-detail');
+      if(old){ old.remove(); btn.textContent='查看'; return; } /* king_2026: 查看即内联展开详情，再点收起，不套二层弹框 */
+      const p=document.createElement('div'); p.className='snap-detail';
+      p.textContent='变更说明：'+v.note+'\n技能名称：'+s.name+'\n技能内容：'+s.content+'\n标签：'+((s.tags||[]).join('、')||'—')+'\n配置：'+(s.config||'—');
+      item.appendChild(p); btn.textContent='收起'; return;
+    }
+    if(act==='rollback'){
+      openConfirm({ title:'回滚确认', msg:'确定将 <b>'+esc(s.name)+'</b> 回滚到 <b>'+esc(v.ver)+'</b> 吗？回滚后该版本将成为当前版本。', okText:'确认回滚', okClass:'btn-primary', onOk:function(){
+        list.forEach(function(x){ x.current=false; }); v.current=true; v.time=fmtDate(new Date()); v.note='由历史版本回滚而来';
+        renderSnapBody(); flash('snap-save','已回滚 ✓');
+      }});
+      return;
+    }
+    if(act==='del'){
+      openConfirm({ title:'删除快照', msg:'确定删除快照 <b>'+esc(v.ver)+'</b> 吗？此操作不可撤销。', okText:'确认删除', onOk:function(){ list.splice(i,1); renderSnapBody(); }});
+    }
+  });
+  document.getElementById('snap-save').addEventListener('click', ()=>{
+    const s=SKILLS.find(x=>x.id===currentId); if(!s) return;
+    s.snapAuto=document.getElementById('snap-auto').checked;
+    const k=parseInt(document.getElementById('snap-keep').value,10);
+    s.snapKeep=isNaN(k)?10:Math.max(1,Math.min(50,k));
+    flash('snap-save','已保存 ✓');
+  });
+  /* ---------- 技能经验弹框：新增 / 删除 / 保存 ---------- */
+  document.getElementById('exp-body').addEventListener('click', e=>{
+    if(e.target.closest('#exp-add')){
+      const ex=collectExp(); if(!ex) return;
+      ex.items.unshift({ text:'', source:'手动添加', updated:fmtDate(new Date()), hits:0 });
+      renderExpBody();
+      const ta=document.querySelector('#exp-body textarea[data-exp="0"]'); if(ta) ta.focus();
+      return;
+    }
+    const del=e.target.closest('[data-eact="del"]');
+    if(del){
+      const ex=collectExp(); if(!ex) return;
+      ex.items.splice(+del.closest('.exp-item').dataset.i, 1); renderExpBody(); return;
+    }
+  });
+  document.getElementById('exp-save').addEventListener('click', ()=>{
+    const ex=collectExp(); if(!ex) return;
+    ex.auto=document.getElementById('exp-auto').checked;
+    ex.items=ex.items.filter(function(it){ return it.text; }); /* king_2026: 保存时丢弃空条目 */
+    renderExpBody(); flash('exp-save','已保存 ✓');
+  });
+  document.getElementById('snap-close').addEventListener('click', ()=>closeDialog('snapModal'));
+  document.getElementById('snap-cancel').addEventListener('click', ()=>closeDialog('snapModal'));
+  document.getElementById('exp-close').addEventListener('click', ()=>closeDialog('expModal'));
+  document.getElementById('exp-cancel').addEventListener('click', ()=>closeDialog('expModal'));
+  backdrop.addEventListener('click', closeAllDialogs);
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !document.getElementById('confirmMask').classList.contains('open')) closeAllDialogs(); }); /* king_2026: 确认框优先响应 ESC，避免一次 ESC 连带关掉底层弹框 */
+  render();
+  /* 省略号 hover 全文提示：自动检测截断元素，命中才显示，用设计 token 配色 */
+  (function(){
+    var tip=document.createElement('div');tip.className='ds-tip-float';tip.setAttribute('role','tooltip');document.body.appendChild(tip);
+    function truncated(el){
+      /* king_2026: 只有「真实裁剪」才算截断——元素须 overflow hidden/clip 且内容确实超出。
+         ① overflow auto/scroll 是可滚动容器，不算；② overflow visible 的元素根本没有裁剪，也不算——
+           否则绝对定位浮层（… 菜单）会把祖先 scrollHeight 撑高，hover 卡片头部弹出「标题+副标题」拼接浮层。 */
+      var cs=getComputedStyle(el);
+      var clipX=(cs.overflowX==='hidden'||cs.overflowX==='clip');
+      var clipY=(cs.overflowY==='hidden'||cs.overflowY==='clip');
+      if(clipX&&el.scrollWidth>el.clientWidth+1) return true;
+      if(clipY&&el.scrollHeight>el.clientHeight+1) return true;
+      return false;
+    }
+    function textOf(el){
+      var t=el.getAttribute('data-tip');
+      if(t!==null&&t.trim()!=='') return t;
+      var p=el.parentNode; while(p&&p!==document.body){ var pt=p.getAttribute('data-tip'); if(pt!==null&&pt.trim()!=='') return pt; p=p.parentNode; }
+      return (el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
+    }
+    function place(el){
+      tip.textContent=textOf(el); tip.classList.add('show');
+      var r=el.getBoundingClientRect(),tr=tip.getBoundingClientRect();
+      var top=r.top-tr.height-8; if(top<8) top=r.bottom+8;
+      var left=r.left; if(left+tr.width>window.innerWidth-8) left=window.innerWidth-tr.width-8; if(left<8) left=8;
+      tip.style.top=top+'px'; tip.style.left=left+'px';
+    }
+    var cur=null;
+    /* king_2026: 仅卡片描述（超 3 行被 line-clamp 截断时）才出全文提示；副标题等其它省略号一律不弹——避免副标题 hover 干扰 */
+    function wanted(el){ return el.classList&&el.classList.contains('ds-card__desc')||el.getAttribute('data-tip')!==null; }
+    function find(el){ while(el&&el!==document.body){ if(el.nodeType===1&&wanted(el)&&truncated(el)&&textOf(el)) return el; el=el.parentNode; } return null; }
+    document.addEventListener('mouseover',function(e){ var el=find(e.target); if(el){ if(el!==cur){ cur=el; place(el); } } else if(cur){ cur=null; tip.classList.remove('show'); } });
+    document.addEventListener('mouseout',function(e){ if(e.relatedTarget&&find(e.relatedTarget)) return; if(cur){ cur=null; tip.classList.remove('show'); } });
+    window.addEventListener('scroll',function(){ if(cur){ cur=null; tip.classList.remove('show'); } },true);
+    window.addEventListener('resize',function(){ if(cur){ cur=null; tip.classList.remove('show'); } });
+  })();
+</script>
+</body>
+</html>

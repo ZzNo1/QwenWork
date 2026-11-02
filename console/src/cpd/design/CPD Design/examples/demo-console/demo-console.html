@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="c2DXgDhjQLXCCE5JgNsbJc">
+<head data-page-node-id="GqZtHtVK1TJKi5VGjKw6rO">
+  <meta charset="UTF-8" data-page-node-id="llttgpxrcQOAnGMzvcWbQ5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="JZzviyMeZnDQrXNKQLgl6B" />
+  <title>项目管理控制台 · TraeWork Design System</title>
+  <link rel="icon" href="data:," data-page-node-id="B4aeDtgPSf111aE8l80hEL" />
+  <!-- 设计系统权威 token 源 + 组件原子类（必须按顺序加载） -->
+  <link rel="stylesheet" href="./colors_and_type.css" data-page-node-id="O61aQNi7iKqRmf2RWPXdEv" />
+  <link rel="stylesheet" href="./components.css" data-page-node-id="pNCeC8GGCFz90EX1Eg9P9P" />
+  <style>
+    /* ===== 页面级布局（仅用 token，不硬编码颜色/字号） ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: var(--bg-base-secondary);
+      color: var(--text-default);
+      font-family: var(--body-base-font-family);
+      font-size: var(--body-base-font-size);
+      line-height: var(--body-base-line-height);
+      font-weight: var(--body-base-font-weight);
+      letter-spacing: var(--body-base-letter-spacing);
+      height: 100%;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    /* ── 图标蒙版：currentColor 继承 token 色（与 SKILL Iconography 一致） ── */
+    .ico {
+      display: inline-block;
+      width: 16px; height: 16px; flex: 0 0 auto;
+      background-color: currentColor;
+      -webkit-mask: var(--u) center / contain no-repeat;
+      mask: var(--u) center / contain no-repeat;
+    }
+    .ico-20 { width: 20px; height: 20px; }
+    .ico-24 { width: 24px; height: 24px; }
+
+    /* ── 自定义滚动条（token 着色，细线克制风） ── */
+    .scroll-area { overflow: auto; }
+    /* 表头吸顶：纵向滚动时仅表体滚动，表头固定 */
+    .ds-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg-base-default);
+      box-shadow: inset 0 -1px 0 var(--border-neutral-l1);
+    }
+    .scroll-area::-webkit-scrollbar { width: 10px; height: 10px; }
+    .scroll-area::-webkit-scrollbar-track { background: transparent; }
+    .scroll-area::-webkit-scrollbar-thumb {
+      background: var(--bg-overlay-l3);
+      border: 3px solid var(--bg-base-default);
+      border-radius: var(--radius-full);
+    }
+    .scroll-area::-webkit-scrollbar-thumb:hover { background: var(--icon-secondary); }
+    .scroll-area { scrollbar-width: thin; scrollbar-color: var(--bg-overlay-l3) transparent; }
+
+    /* ── 应用骨架：左侧导航 + 右侧主区 ── */
+    .app { display: grid; grid-template-columns: 248px 1fr; height: 100vh; }
+
+    .sidebar {
+      background: var(--bg-base-default);
+      border-right: 1px solid var(--border-neutral-l1);
+      display: flex; flex-direction: column;
+      padding: var(--spacer-16);
+      gap: var(--spacer-8);
+    }
+    .brand {
+      display: flex; align-items: center; gap: var(--spacer-12);
+      padding: var(--spacer-8) var(--spacer-8) var(--spacer-16);
+      color: var(--text-default);
+    }
+    .brand__mark {
+      width: 36px; height: 36px; border-radius: var(--radius-8);
+      background: var(--brand-600); color: #fff;
+      display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    }
+    .brand__name { font-size: var(--heading-sm-font-size); line-height: var(--heading-sm-line-height); font-weight: var(--heading-sm-font-weight); }
+    .brand__sub { font-size: var(--body-xs-font-size); line-height: var(--body-xs-line-height); color: var(--text-tertiary); }
+
+    .nav-group-label {
+      padding: var(--spacer-12) var(--spacer-8) var(--spacer-4);
+      color: var(--text-tertiary);
+      font-size: var(--body-xs-font-size); line-height: var(--body-xs-line-height);
+      letter-spacing: var(--body-xs-letter-spacing); text-transform: uppercase;
+    }
+    .nav-link {
+      display: flex; align-items: center; gap: var(--spacer-12);
+      min-height: 38px; padding: var(--spacer-8) var(--spacer-12);
+      border-radius: var(--radius-8);
+      color: var(--text-secondary);
+      font-size: var(--body-base-font-size); line-height: var(--body-base-line-height);
+      font-weight: var(--body-base-font-weight);
+      cursor: pointer;
+    }
+    .nav-link .ico { color: var(--icon-secondary); }
+    .nav-link:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+    .nav-link:hover .ico { color: var(--icon-secondary-hover); }
+    .nav-link.is-active {
+      background: var(--brand-50);
+      color: var(--brand-600);
+      font-weight: var(--font-weight-medium);
+    }
+    .nav-link.is-active .ico { color: var(--brand-600); }
+
+    .sidebar__foot { margin-top: auto; padding-top: var(--spacer-16); border-top: 1px solid var(--border-neutral-l1); }
+    .user-chip { display: flex; align-items: center; gap: var(--spacer-12); padding: var(--spacer-8); border-radius: var(--radius-8); }
+    .user-chip:hover { background: var(--bg-overlay-l2); }
+
+    /* ── 主区 ── */
+    .main { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+    .topbar {
+      display: flex; align-items: center; gap: var(--spacer-16);
+      height: 64px; padding: 0 var(--spacer-24);
+      background: var(--bg-base-default);
+      border-bottom: 1px solid var(--border-neutral-l1);
+      flex: 0 0 auto;
+    }
+    .topbar__title { font-size: var(--heading-md-font-size); line-height: var(--heading-md-line-height); font-weight: var(--heading-md-font-weight); }
+    .topbar__search { width: 320px; margin-left: auto; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: var(--radius-8);
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--icon-secondary); border: 1px solid transparent; cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--bg-overlay-l2); color: var(--icon-secondary-hover); }
+
+    .content { flex: 1; padding: var(--spacer-24); display: flex; flex-direction: column; gap: var(--spacer-24); }
+
+    /* ── 主题切换按钮：图标 + 文字，随 data-theme 切换 ── */
+    .theme-toggle { gap: var(--spacer-8); }
+    .theme-toggle__label::after { content: "暗色"; }
+    [data-theme="dark"] .theme-toggle__label::after { content: "亮色"; }
+        .theme-toggle .tt-icon { width: 16px; height: 16px; flex: 0 0 auto; display: inline-block; }
+    .theme-toggle .tt-icon--sun { display: none; }
+    [data-theme="dark"] .theme-toggle .tt-icon--moon { display: none; }
+    [data-theme="dark"] .theme-toggle .tt-icon--sun { display: inline-block; }
+
+    .section-title { font-size: var(--heading-sm-font-size); line-height: var(--heading-sm-line-height); font-weight: var(--heading-sm-font-weight); color: var(--text-default); }
+
+    /* ── 统计卡片（含图标） ── */
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacer-16); }
+    .stat {
+      display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--spacer-14);
+      transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+    }
+    .stat:hover {
+      border-color: var(--brand-500);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(16,24,40,.06);
+    }
+    .stat__icon {
+      width: 44px; height: 44px; border-radius: var(--radius-8);
+      display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+      order: 1;
+    }
+    .ico-24 { width: 24px; height: 24px; }
+    .ico-12 { width: 12px; height: 12px; }
+    .stat__body { flex: 0 1 auto; order: 2; display: flex; flex-direction: column; align-items: flex-end; gap: var(--spacer-4); min-width: 0; justify-content: center; }
+    .stat__label { color: var(--text-tertiary); font-size: var(--body-sm-font-size); line-height: var(--body-sm-line-height); text-align: right; }
+    .stat__value { font-size: var(--heading-xl-font-size); line-height: var(--heading-xl-line-height); font-weight: var(--heading-xl-font-weight); color: var(--text-default); letter-spacing: -.01em; font-variant-numeric: tabular-nums; text-align: right; }
+    .stat__delta { display: inline-flex; align-items: center; gap: var(--spacer-4); padding: 2px 8px; border-radius: var(--radius-full); font-size: var(--body-xs-font-size); line-height: var(--body-xs-line-height); font-weight: 500; }
+    .stat__delta .ico { width: 12px; height: 12px; }
+    .delta-up { color: var(--status-success-default); background: var(--status-success-surface-l1); }
+    .delta-down { color: var(--status-error-default); background: var(--status-error-surface-l1); }
+    .delta-flat { color: var(--text-tertiary); background: var(--bg-overlay-l2); }
+
+    /* ── 查询条件栏 ── */
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacer-12); }
+    .field { display: flex; flex-direction: row; align-items: center; gap: var(--spacer-8); min-width: 0; }
+    .field__label { font-size: var(--body-sm-font-size); line-height: var(--body-sm-line-height); color: var(--text-tertiary); white-space: nowrap; flex: 0 0 auto; }
+    .field > .ds-input,
+    .field > .ds-select-wrap { flex: 1 1 150px; min-width: 136px; }
+    .filter-actions { display: flex; gap: var(--spacer-8); margin-left: auto; }
+    .ds-select-wrap > .caret { position: absolute; right: var(--spacer-10); top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--icon-secondary); pointer-events: none; }
+
+    /* ── 进度条（token 着色） ── */
+    .progress { width: 120px; height: 6px; border-radius: var(--radius-full); background: var(--bg-overlay-l2); overflow: hidden; }
+    .progress__fill { height: 100%; border-radius: var(--radius-full); background: var(--brand-500); }
+    .progress-wrap { display: flex; align-items: center; gap: var(--spacer-8); }
+    .progress-pct { font-size: var(--body-sm-font-size); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+    .table-foot { display: flex; align-items: center; justify-content: space-between; padding-top: var(--spacer-16); flex-wrap: wrap; gap: var(--spacer-12); }
+    /* ── antd 风格分页（Pagination） ── */
+    .pg-total { font-size: var(--body-base-font-size); line-height: var(--body-base-line-height); color: var(--text-default); }
+    .pg { display: flex; align-items: center; gap: var(--spacer-8); flex-wrap: wrap; }
+    .pg-item {
+      min-width: 32px; height: 32px; padding: 0 var(--spacer-6);
+      border: 1px solid var(--border-neutral-l1); border-radius: var(--radius-6);
+      background: var(--bg-base-default); color: var(--text-default);
+      font-size: var(--body-base-font-size); line-height: 1; font-family: inherit;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      transition: border-color .2s ease, color .2s ease;
+    }
+    .pg-item:hover { border-color: var(--brand-500); color: var(--brand-600); }
+    .pg-item.is-active { border-color: var(--brand-500); color: var(--brand-600); cursor: default; }
+    .pg-item:disabled { color: var(--text-tertiary); cursor: not-allowed; background: var(--bg-overlay-l1); }
+    .pg-item .ico { width: 14px; height: 14px; }
+    .pg-ellipsis { border-color: transparent; background: transparent; color: var(--text-tertiary); letter-spacing: .1em; }
+    .pg-ellipsis:hover { color: var(--brand-600); border-color: transparent; }
+    .pg-size { position: relative; display: inline-flex; align-items: center; }
+    .pg-size select {
+      appearance: none; -webkit-appearance: none;
+      height: 32px; padding: 0 30px 0 12px;
+      border: 1px solid var(--border-neutral-l1); border-radius: var(--radius-6);
+      background: var(--bg-base-default); color: var(--text-default);
+      font-size: var(--body-base-font-size); font-family: inherit; cursor: pointer;
+    }
+    .pg-size select:hover { border-color: var(--brand-500); }
+    .pg-size .icon-img { position: absolute; right: 10px; width: 14px; height: 14px; pointer-events: none; }
+    .pg-jumper { display: inline-flex; align-items: center; gap: var(--spacer-8); font-size: var(--body-base-font-size); color: var(--text-default); }
+    .pg-jumper input {
+      width: 48px; height: 32px; text-align: center;
+      border: 1px solid var(--border-neutral-l1); border-radius: var(--radius-6);
+      background: var(--bg-base-default); color: var(--text-default);
+      font-size: var(--body-base-font-size); font-family: inherit;
+      transition: border-color .2s ease, box-shadow .2s ease;
+    }
+    .pg-jumper input:focus { outline: none; border-color: var(--brand-500); box-shadow: 0 0 0 2px var(--brand-50); }
+
+    /* ── 悬停提示（基于系统 .ds-tooltip 原子） ── */
+    .tip { position: relative; display: inline-flex; }
+    .tip > .ds-tooltip {
+      position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+      white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 30;
+    }
+    .tip:hover > .ds-tooltip,
+    .tip:focus-within > .ds-tooltip { opacity: 1; }
+
+    @media (max-width: 1024px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .stat-grid { grid-template-columns: 1fr; }
+      .topbar__search { width: 100%; }
+    }
+  </style>
+</head>
+<body data-page-node-id="uk3xYyU8HySOxKJC5Coyof">
+  <div class="app" data-page-node-id="gjAaF1aeZmqi909iEeofKj">
+
+    <!-- ════════ 左侧导航菜单 ════════ -->
+    <aside class="sidebar scroll-area" data-page-node-id="ApjctCoqOweCip52w24zTA">
+      <div class="brand" data-page-node-id="5I1n0XYw8MxOpgGBM3I1pD">
+        <div class="brand__mark" data-page-node-id="i9tVGdzbAGGvUmbZFBVLNT">
+          <span class="ico ico-20" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik05LjI3MzgyIDEuNDY0MjVDOC43NjEzNSAwLjQwMDkxNCA3LjIzOTQyIDAuNDAwOTEyIDYuNzI2OTUgMS40NjQyNUw1LjM4MzU1IDQuMjUxNzNDNS4zNzM1MSA0LjI3MjU3IDUuMzUxNTkgNC4yOTAyNCA1LjMyMjQgNC4yOTQwNUwyLjIyOTc0IDQuNjk3NjlDMS4wNTk5MSA0Ljg1MDM3IDAuNTcxNTUzIDYuMjkyMTMgMS40NDM1OCA3LjExMTc1TDMuNzA1OTggOS4yMzgxNUMzLjcyNDQxIDkuMjU1NDggMy43MzA5NyA5LjI3ODYxIDMuNzI3MDUgOS4yOTk1NUwzLjE1OTA4IDEyLjMzNjVDMi45MzkwNSAxMy41MTMgNC4xODgyIDE0LjM4MzMgNS4yMTg2OCAxMy44Mjk1TDcuOTYwMjggMTIuMzU2MkM3Ljk4NTA4IDEyLjM0MjkgOC4wMTU2OCAxMi4zNDI5IDguMDQwNDIgMTIuMzU2MkwxMC43ODIxIDEzLjgyOTVDMTEuODEyNSAxNC4zODMzIDEzLjA2MTcgMTMuNTEzIDEyLjg0MTcgMTIuMzM2NUwxMi4yNzM3IDkuMjk5NTVDMTIuMjY5OCA5LjI3ODYxIDEyLjI3NjMgOS4yNTU0OCAxMi4yOTQ3IDkuMjM4MTVMMTQuNTU3MSA3LjExMTc1QzE1LjQyOTIgNi4yOTIxMyAxNC45NDA4IDQuODUwMzcgMTMuNzcxIDQuNjk3NjlMMTAuNjc4NCA0LjI5NDA1QzEwLjY0OTEgNC4yOTAyNCAxMC42MjcyIDQuMjcyNTcgMTAuNjE3MiA0LjI1MTczTDkuMjczODIgMS40NjQyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="OfwbTo7pGvbUkAduV2aTOy"></span>
+        </div>
+        <div data-page-node-id="EorJseMbUfyydwUHuqKYhP">
+          <div class="brand__name" data-page-node-id="e1pFEVk0bqRxhqOcvIfxzt">TraeWork</div>
+          <div class="brand__sub" data-page-node-id="xMVszwj7DVCSfqdsZW4RfI">控制台</div>
+        </div>
+      </div>
+
+      <div class="nav-group-label" data-page-node-id="a0Q1L0ko9JwblXyGAxbKMe">工作区</div>
+      <a class="nav-link is-active" data-page-node-id="rQTaabE5Cqtpst4kvCYj0C"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik03LjcyMTQ2IDEuMjczODJDNy45MjYwOSAxLjE3MTg0IDguMTczODEgMS4xODkzOSA4LjM2NDA0IDEuMzI1NThMMTQuNjk3IDUuODU5NzZDMTQuOTc3NyA2LjA2MDcgMTUuMDQyNSA2LjQ1MTE4IDE0Ljg0MTYgNi43MzE4M0MxNC42NDA2IDcuMDEyMjEgMTQuMjUwMSA3LjA3NjI0IDEzLjk2OTUgNi44NzUzOEw3Ljk5OTc4IDIuNjAwOTdMMi4wMzEwMyA2Ljg3NTM4QzEuNzUwNTMgNy4wNzYyIDEuMzYgNy4wMTIwOCAxLjE1ODk2IDYuNzMxODNDMC45NTgxNDQgNi40NTEzMiAxLjAyMjI2IDYuMDYwNzkgMS4zMDI1MiA1Ljg1OTc2TDcuNjM2NSAxLjMyNTU4TDcuNzIxNDYgMS4yNzM4MloiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjxwYXRoIGQ9Ik0yLjcwODI1IDEwLjEzMzNWNS4xNzQzMkMyLjcwODI1IDQuODI5MTQgMi45ODgwNyA0LjU0OTMyIDMuMzMzMjUgNC41NDkzMkMzLjY3ODQzIDQuNTQ5MzIgMy45NTgyNSA0LjgyOTE0IDMuOTU4MjUgNS4xNzQzMlYxMC4xMzMzQzMuOTU4MjUgMTAuNzAzNiAzLjk1ODk2IDExLjA5MzkgMy45ODM2NCAxMS4zOTZDNC4wMDc3MSAxMS42OTA2IDQuMDUxMTEgMTEuODQ2NCA0LjEwNzY3IDExLjk1NzVDNC4yMzk0OCAxMi4yMTYyIDQuNDUwNSAxMi40MjYzIDQuNzA5MjMgMTIuNTU4MUM0LjgyMDM0IDEyLjYxNDcgNC45NzU5IDEyLjY1OSA1LjI3MDc1IDEyLjY4MzFDNS41NzI4NyAxMi43MDc4IDUuOTYzMiAxMi43MDg1IDYuNTMzNDUgMTIuNzA4NUg5LjQ2NzA0QzEwLjAzNzIgMTIuNzA4NSAxMC40Mjc3IDEyLjcwNzggMTAuNzI5NyAxMi42ODMxQzExLjAyNDMgMTIuNjU5IDExLjE4MDIgMTIuNjE0NyAxMS4yOTEzIDEyLjU1ODFDMTEuNTQ5OCAxMi40MjYzIDExLjc2MDEgMTIuMjE2MSAxMS44OTE4IDExLjk1NzVDMTEuOTQ4NCAxMS44NDY0IDExLjk5MjggMTEuNjkwNyAxMi4wMTY4IDExLjM5NkMxMi4wNDE1IDExLjA5MzkgMTIuMDQxMyAxMC43MDM2IDEyLjA0MTMgMTAuMTMzM1Y1LjE3NDMyQzEyLjA0MTMgNC44MjkyNSAxMi4zMjEyIDQuNTQ5NDkgMTIuNjY2MyA0LjU0OTMyQzEzLjAxMTQgNC41NDkzMiAxMy4yOTEzIDQuODI5MTQgMTMuMjkxMyA1LjE3NDMyVjEwLjEzMzNDMTMuMjkxMyAxMC42ODI5IDEzLjI5MTggMTEuMTMyOCAxMy4yNjIgMTEuNDk3NkMxMy4yMzE2IDExLjg2OTcgMTMuMTY2NSAxMi4yMDgyIDEzLjAwNTEgMTIuNTI0OUMxMi43NTM1IDEzLjAxODggMTIuMzUyNSAxMy40MjA3IDExLjg1ODYgMTMuNjcyNEMxMS41NDIgMTMuODMzNyAxMS4yMDM0IDEzLjg5ODggMTAuODMxMyAxMy45MjkyQzEwLjQ2NjUgMTMuOTU5IDEwLjAxNjYgMTMuOTU4NSA5LjQ2NzA0IDEzLjk1ODVINi41MzM0NUM1Ljk4MzkzIDEzLjk1ODUgNS41MzM5NyAxMy45NTkgNS4xNjkxOSAxMy45MjkyQzQuNzk3MTUgMTMuODk4OCA0LjQ1ODQ2IDEzLjgzMzYgNC4xNDE4NSAxMy42NzI0QzMuNjQ3OTIgMTMuNDIwNyAzLjI0NjA2IDEzLjAxODkgMi45OTQzOSAxMi41MjQ5QzIuODMzMDggMTIuMjA4MiAyLjc2Nzk1IDExLjg2OTcgMi43Mzc1NSAxMS40OTc2QzIuNzA3NzcgMTEuMTMyOCAyLjcwODI1IDEwLjY4MjkgMi43MDgyNSAxMC4xMzMzWiIgZmlsbD0iY3VycmVudENvbG9yIi8+PHBhdGggZD0iTTguNzA4NzQgMTMuMzMzNVYxMC42NjY1QzguNzA4NTYgMTAuMjc1NCA4LjM5MDg3IDkuOTU4NSA3Ljk5OTc2IDkuOTU4NUM3LjYwODc5IDkuOTU4NjcgNy4yOTE5MiAxMC4yNzU1IDcuMjkxNzUgMTAuNjY2NVYxMy4zMzM1QzcuMjkxNzUgMTMuNjc4NyA3LjAxMTkzIDEzLjk1ODUgNi42NjY3NSAxMy45NTg1QzYuMzIxNTcgMTMuOTU4NSA2LjA0MTc1IDEzLjY3ODcgNi4wNDE3NSAxMy4zMzM1VjEwLjY2NjVDNi4wNDE5MiA5LjU4NTE4IDYuOTE4NDQgOC43MDg2NyA3Ljk5OTc2IDguNzA4NUM5LjA4MTIzIDguNzA4NSA5Ljk1ODU2IDkuNTg1MDggOS45NTg3NCAxMC42NjY1VjEzLjMzMzVDOS45NTg3NCAxMy42Nzg2IDkuNjc4NzcgMTMuOTU4MyA5LjMzMzc0IDEzLjk1ODVDOC45ODg1NiAxMy45NTg1IDguNzA4NzQgMTMuNjc4NyA4LjcwODc0IDEzLjMzMzVaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')" data-page-node-id="LaOxk3GALxAyfPBCGYUr1g"></span>概览</a>
+      <a class="nav-link" data-page-node-id="Dw3siatQilFVJwQyCf4EJb"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjExNDI2IDEuMzc1QzguNjMzNDggMS4zNzUwNSA5LjEzMTgyIDEuNTgxMTUgOS40OTkwMiAxLjk0ODI0TDEyLjcxNzggNS4xNjc5N0MxMy4wODQ5IDUuNTM1MjIgMTMuMjkxIDYuMDMzNDcgMTMuMjkxIDYuNTUyNzNWMTJDMTMuMjkxIDEzLjQ0OTggMTIuMTE1OCAxNC42MjUgMTAuNjY2IDE0LjYyNUg1LjMzMzAxQzMuODgzMzggMTQuNjI0OSAyLjcwODAxIDEzLjQ0OTcgMi43MDgwMSAxMlY0QzIuNzA4MDEgMi41NTAzNCAzLjg4MzM4IDEuMzc1MTMgNS4zMzMwMSAxLjM3NUg4LjExNDI2Wk01LjMzMzAxIDIuNjI1QzQuNTczNzMgMi42MjUxMyAzLjk1ODAxIDMuMjQwNjkgMy45NTgwMSA0VjEyQzMuOTU4MDEgMTIuNzU5MyA0LjU3MzcyIDEzLjM3NDkgNS4zMzMwMSAxMy4zNzVIMTAuNjY2QzExLjQyNTQgMTMuMzc1IDEyLjA0MSAxMi43NTk0IDEyLjA0MSAxMlY2LjYyNUgxMEM4LjkxODU3IDYuNjI0ODIgOC4wNDE5OSA1Ljc0NzQ2IDguMDQxOTkgNC42NjYwMlYyLjYyNUg1LjMzMzAxWk0xMC4zMzMgMTAuNzA4QzEwLjY3ODEgMTAuNzA4IDEwLjk1NzggMTAuOTg4IDEwLjk1OCAxMS4zMzNDMTAuOTU4IDExLjY3ODIgMTAuNjc4MiAxMS45NTggMTAuMzMzIDExLjk1OEg2QzUuNjU0ODIgMTEuOTU4IDUuMzc1IDExLjY3ODIgNS4zNzUgMTEuMzMzQzUuMzc1MiAxMC45ODggNS42NTQ5NCAxMC43MDggNiAxMC43MDhIMTAuMzMzWk04IDguMDQxOTlDOC4zNDUxOCA4LjA0MTk5IDguNjI1IDguMzIxODEgOC42MjUgOC42NjY5OUM4LjYyNDggOS4wMTIgOC4zNDUwNiA5LjI5MTk5IDggOS4yOTE5OUg2QzUuNjU0OTQgOS4yOTE5OSA1LjM3NTIgOS4wMTIgNS4zNzUgOC42NjY5OUM1LjM3NSA4LjMyMTgxIDUuNjU0ODIgOC4wNDE5OSA2IDguMDQxOTlIOFpNOS4yOTE5OSA0LjY2NjAyQzkuMjkxOTkgNS4wNTcxMiA5LjYwODkzIDUuMzc0ODIgMTAgNS4zNzVIMTEuMTU3Mkw5LjI5MTk5IDMuNTA4NzlWNC42NjYwMloiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="QeRlmAgyLKV8t7ajZC3qn7"></span>项目</a>
+      <a class="nav-link" data-page-node-id="b6aYLYreNlbmkhABgc2Js9"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xLjM3NSAxMC42NjY2VjQuNjY2NjNDMS4zNzUgMy4yMTY4OCAyLjU1MDI2IDIuMDQxNjMgNCAyLjA0MTYzSDUuOTUzMTJDNi42MDc3OSAyLjA0MTY0IDcuMjE4ODMgMi4zNjkwMSA3LjU4MjAzIDIuOTEzN0w4LjEyNDAyIDMuNzI2Mkw4LjE3NzczIDMuNzk2NTFDOC4zMTEyOSAzLjk1MTA1IDguNTA2NzEgNC4wNDE2MyA4LjcxMzg3IDQuMDQxNjNIMTJDMTMuNDQ5OCA0LjA0MTYzIDE0LjYyNSA1LjIxNjg5IDE0LjYyNSA2LjY2NjYzVjEwLjY2NjZDMTQuNjI1IDEyLjExNjQgMTMuNDQ5OCAxMy4yOTE2IDEyIDEzLjI5MTZINEMyLjU1MDI2IDEzLjI5MTYgMS4zNzUgMTIuMTE2NCAxLjM3NSAxMC42NjY2Wk0yLjYyNSAxMC42NjY2QzIuNjI1IDExLjQyNiAzLjI0MDYgMTIuMDQxNiA0IDEyLjA0MTZIMTJDMTIuNzU5NCAxMi4wNDE2IDEzLjM3NSAxMS40MjYgMTMuMzc1IDEwLjY2NjZWNi42NjY2M0MxMy4zNzUgNS45MDcyMyAxMi43NTk0IDUuMjkxNjMgMTIgNS4yOTE2M0g4LjcxMzg3QzguMDU5MTEgNS4yOTE2MyA3LjQ0NzE4IDQuOTY0NCA3LjA4Mzk4IDQuNDE5NTZMNi41NDE5OSAzLjYwNzA2QzYuNDEwNjQgMy40MTAxNCA2LjE4OTg4IDMuMjkxNjQgNS45NTMxMiAzLjI5MTYzSDRDMy4yNDA2MSAzLjI5MTYzIDIuNjI1IDMuOTA3MjQgMi42MjUgNC42NjY2M1YxMC42NjY2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="Eeyf5kxdlO2WoZo2LmcJAv"></span>文件</a>
+      <a class="nav-link" data-page-node-id="pyBtREkEPMpGbNHkmgvo9p"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC42NjcgMS4zNzVDMTEuMDEyMSAxLjM3NTEzIDExLjI5MiAxLjY1NDkgMTEuMjkyIDJWMi43MDgwMUgxMS4zMzRDMTIuNzgzNCAyLjcwODMyIDEzLjk1ODkgMy44ODM1NyAxMy45NTkgNS4zMzMwMVYxMS4zMzNDMTMuOTU5IDEyLjc4MjYgMTIuNzgzNSAxMy45NTc3IDExLjMzNCAxMy45NThINC42NjY5OUMzLjIxNzI1IDEzLjk1OCAyLjA0MTk5IDEyLjc4MjggMi4wNDE5OSAxMS4zMzNWNS4zMzMwMUMyLjA0MjEyIDMuODgzMzggMy4yMTczMyAyLjcwODAxIDQuNjY2OTkgMi43MDgwMUg0LjcwODAxVjJDNC43MDgwMSAxLjY1NDkgNC45ODc5NCAxLjM3NTEzIDUuMzMzMDEgMS4zNzVDNS42NzgxOSAxLjM3NSA1Ljk1ODAxIDEuNjU0ODIgNS45NTgwMSAyVjIuNzA4MDFIMTAuMDQyVjJDMTAuMDQyIDEuNjU0ODIgMTAuMzIxOCAxLjM3NSAxMC42NjcgMS4zNzVaTTMuMjkxOTkgMTEuMzMzQzMuMjkxOTkgMTIuMDkyNCAzLjkwNzYgMTIuNzA4IDQuNjY2OTkgMTIuNzA4SDExLjMzNEMxMi4wOTMxIDEyLjcwNzcgMTIuNzA5IDEyLjA5MjIgMTIuNzA5IDExLjMzM1Y3LjI5MTk5SDMuMjkxOTlWMTEuMzMzWk00LjY2Njk5IDMuOTU4MDFDMy45MDc2OCAzLjk1ODAxIDMuMjkyMTIgNC41NzM3MyAzLjI5MTk5IDUuMzMzMDFWNi4wNDE5OUgxMi43MDlWNS4zMzMwMUMxMi43MDg5IDQuNTczOTEgMTIuMDkzMSAzLjk1ODMyIDExLjMzNCAzLjk1ODAxSDQuNjY2OTlaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')" data-page-node-id="gS7fa60OoCI7Y9YvkY3nkV"></span>日程</a>
+      <a class="nav-link" data-page-node-id="mgtIGvAMSmZVt4r6igPAsy"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxnIGNsaXAtcGF0aD0idXJsKCNzdmdfNmYxMjg4MTdlM19fY2xpcDBfMTIzNDdfMjQ1MzEpIiBmaWxsPSJjdXJyZW50Q29sb3IiPjxwYXRoIGQ9Ik0yLjM3MzA1IDEwVjZDMi4zNzMwNSA1LjY1MzkgMi42NTM5IDUuMzczMDUgMyA1LjM3MzA1QzMuMzQ2MSA1LjM3MzA1IDMuNjI2OTUgNS42NTM5IDMuNjI2OTUgNlYxMEMzLjYyNjk1IDEwLjM0NjEgMy4zNDYxIDEwLjYyNyAzIDEwLjYyN0MyLjY1MzkgMTAuNjI3IDIuMzczMDUgMTAuMzQ2MSAyLjM3MzA1IDEwWiIvPjxwYXRoIGQ9Ik0xMi4zNzMgOC42NjY1OVY3LjMzMzI1QzEyLjM3MyA2Ljk4NzE1IDEyLjY1MzkgNi43MDYzIDEzIDYuNzA2M0MxMy4zNDYxIDYuNzA2MyAxMy42MjcgNi45ODcxNSAxMy42MjcgNy4zMzMyNVY4LjY2NjU5QzEzLjYyNyA5LjAxMjY4IDEzLjM0NjEgOS4yOTM1NCAxMyA5LjI5MzU0QzEyLjY1MzkgOS4yOTM1NCAxMi4zNzMgOS4wMTI2OCAxMi4zNzMgOC42NjY1OVoiLz48cGF0aCBkPSJNOS4wMzk3OSAxMC42NjY2VjUuMzMzMjVDOS4wMzk3OSA0Ljk4NzE1IDkuMzIwNjUgNC43MDYzIDkuNjY2NzUgNC43MDYzQzEwLjAxMjggNC43MDYzIDEwLjI5MzcgNC45ODcxNSAxMC4yOTM3IDUuMzMzMjVWMTAuNjY2NkMxMC4yOTM3IDExLjAxMjcgMTAuMDEyOCAxMS4yOTM1IDkuNjY2NzUgMTEuMjkzNUM5LjMyMDY1IDExLjI5MzUgOS4wMzk3OSAxMS4wMTI3IDkuMDM5NzkgMTAuNjY2NloiLz48cGF0aCBkPSJNNS43MDYzIDEzLjMzMzRWMi42NjY3NUM1LjcwNjMgMi4zMjA2NSA1Ljk4NzE1IDIuMDM5NzkgNi4zMzMyNSAyLjAzOTc5QzYuNjc5MzUgMi4wMzk3OSA2Ljk2MDIxIDIuMzIwNjUgNi45NjAyMSAyLjY2Njc1VjEzLjMzMzRDNi45NjAyMSAxMy42Nzk1IDYuNjc5MzUgMTMuOTYwNCA2LjMzMzI1IDEzLjk2MDRDNS45ODcxNSAxMy45NjA0IDUuNzA2MyAxMy42Nzk1IDUuNzA2MyAxMy4zMzM0WiIvPjwvZz48ZGVmcz48Y2xpcFBhdGggaWQ9InN2Z182ZjEyODgxN2UzX19jbGlwMF8xMjM0N18yNDUzMSI+PHBhdGggZmlsbD0iY3VycmVudENvbG9yIiBkPSJNMCAwSDE2VjE2SDB6Ii8+PC9jbGlwUGF0aD48L2RlZnM+PC9zdmc+')" data-page-node-id="anVbjGsqBHwajqtAFZTDZ6"></span>消息</a>
+
+      <div class="nav-group-label" data-page-node-id="3LDZy1AZ5LIk0nsEXexmkJ">分析</div>
+      <a class="nav-link" data-page-node-id="0FluyvbmvIt6KrSbGRDu2I"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xNCAxMS4zNzVDMTQuMzQ1MiAxMS4zNzUgMTQuNjI1IDExLjY1NDggMTQuNjI1IDEyQzE0LjYyNSAxMi4zNDUyIDE0LjM0NTIgMTIuNjI1IDE0IDEyLjYyNUgyQzEuNjU0ODIgMTIuNjI1IDEuMzc1IDEyLjM0NTIgMS4zNzUgMTJDMS4zNzUgMTEuNjU0OCAxLjY1NDgyIDExLjM3NSAyIDExLjM3NUgxNFpNOC42NjY5OSA3LjM3NUM5LjAxMjAyIDcuMzc1MTggOS4yOTE5OSA3LjY1NDkzIDkuMjkxOTkgOEM5LjI5MTk5IDguMzQ1MDcgOS4wMTIwMiA4LjYyNDgyIDguNjY2OTkgOC42MjVIMkMxLjY1NDgyIDguNjI1IDEuMzc1IDguMzQ1MTggMS4zNzUgOEMxLjM3NSA3LjY1NDgyIDEuNjU0ODIgNy4zNzUgMiA3LjM3NUg4LjY2Njk5Wk0xNCAzLjM3NUMxNC4zNDUyIDMuMzc1IDE0LjYyNSAzLjY1NDgyIDE0LjYyNSA0QzE0LjYyNSA0LjM0NTE4IDE0LjM0NTIgNC42MjUgMTQgNC42MjVIMkMxLjY1NDgyIDQuNjI1IDEuMzc1IDQuMzQ1MTggMS4zNzUgNEMxLjM3NSAzLjY1NDgyIDEuNjU0ODIgMy4zNzUgMiAzLjM3NUgxNFoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="H0q2asQJ49SYarFP8AbYHt"></span>统计报表</a>
+      <a class="nav-link" data-page-node-id="crqodQqXoXcXhGIu0u3KAD"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04IDEuMzc1QzEwLjU3MzcgMS4zNzUxMyAxMi42OTU3IDMuMzkzMzcgMTIuODI0MiA1Ljk2Mzg3TDEyLjkzNjUgOC4yMTU4MkMxMi45NDYgOC40MDU3OCAxMi45OTUgOC41OTIzOSAxMy4wODAxIDguNzYyN0wxMy44MzU5IDEwLjI3MzRDMTMuOTE2OCAxMC40MzUyIDEzLjk1OSAxMC42MTM2IDEzLjk1OSAxMC43OTM5QzEzLjk1OSAxMS40MzY5IDEzLjQzNjkgMTEuOTU3OSAxMi43OTM5IDExLjk1OEgxMS4yMzE0QzEwLjkzOTYgMTMuNDc3MSA5LjYwNDE2IDE0LjYyNDggOCAxNC42MjVDNi4zOTU4MSAxNC42MjQ5IDUuMDYwNTEgMTMuNDc3MSA0Ljc2ODU1IDExLjk1OEgzLjIwNjA1QzIuNTYzMTUgMTEuOTU3OSAyLjA0MTk5IDExLjQzNjkgMi4wNDE5OSAxMC43OTM5QzIuMDQyIDEwLjYxMzMgMi4wODQyIDEwLjQzNTEgMi4xNjUwNCAxMC4yNzM0TDIuOTE5OTIgOC43NjI3QzMuMDA1MDIgOC41OTI0NSAzLjA1Mzk4IDguNDA1ODQgMy4wNjM0OCA4LjIxNTgyTDMuMTc2NzYgNS45NjM4N0MzLjMwNTI5IDMuMzkzNDIgNS40MjYzNyAxLjM3NTE3IDggMS4zNzVaTTYuMDU2NjQgMTEuOTU4QzYuMzIwNjYgMTIuNzc5OSA3LjA5MDUgMTMuMzc0OSA4IDEzLjM3NUM4LjkwOTM5IDEzLjM3NDkgOS42Nzg0OCAxMi43Nzk4IDkuOTQyMzggMTEuOTU4SDYuMDU2NjRaTTggMi42MjVDNi4wOTI0NiAyLjYyNTE3IDQuNTIwMDcgNC4xMjExOCA0LjQyNDggNi4wMjYzN0w0LjMxMjUgOC4yNzgzMkM0LjI5NDM2IDguNjQxMTIgNC4yMDA0NiA4Ljk5NjQyIDQuMDM4MDkgOS4zMjEyOUwzLjM0NDczIDEwLjcwOEgxMi42NTUzTDExLjk2MTkgOS4zMjEyOUMxMS43OTk3IDguOTk2NTEgMTEuNzA2NiA4LjY0MTE0IDExLjY4ODUgOC4yNzgzMkwxMS41NzYyIDYuMDI2MzdDMTEuNDgwOSA0LjEyMTE2IDkuOTA3NTggMi42MjUxMyA4IDIuNjI1WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="8iHysVJRZNsWJFiUGCMmS4"></span>通知中心</a>
+      <a class="nav-link" data-page-node-id="LQuygtpcAXeTkn8fTDHepT"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMi4xNzg3IDkuNUMxMi45Mzc5IDkuNTAwMDcgMTMuNjI2IDkuODA4NjEgMTQuMTIzIDEwLjMwNTdDMTQuNjIwMSAxMC44MDI4IDE0LjkyODcgMTEuNDkwOCAxNC45Mjg3IDEyLjI1QzE0LjkyODcgMTMuNzY4NyAxMy42OTc0IDE0Ljk5OTkgMTIuMTc4NyAxNUMxMS40MTk1IDE1IDEwLjczMTUgMTQuNjkxNCAxMC4yMzQ0IDE0LjE5NDNDOS43MzcyNyAxMy42OTcyIDkuNDI4NzEgMTMuMDA5MyA5LjQyODcxIDEyLjI1QzkuNDI4NzEgMTAuNzMxMiAxMC42NTk5IDkuNSAxMi4xNzg3IDkuNVpNOCAxLjM3NUM4LjU4Mzg2IDEuMzc1IDkuMTI5MjkgMS42NjY2MSA5LjQ1MzEyIDIuMTUyMzRMOS43MDQxIDIuNTI5M0M5LjkzMDU2IDIuODY4ODggMTAuMzQzNCAzLjAzMjk5IDEwLjc0MTIgMi45NDE0MUwxMC45ODkzIDIuODgzNzlDMTEuNTg1IDIuNzQ2MzEgMTIuMjA5MyAyLjkyNjA4IDEyLjY0MTYgMy4zNTg0QzEzLjA3MzkgMy43OTA3IDEzLjI1MzcgNC40MTUwMSAxMy4xMTYyIDUuMDEwNzRMMTMuMDU4NiA1LjI1ODc5QzEyLjk2NyA1LjY1NjU2IDEzLjEzMTEgNi4wNjk0NiAxMy40NzA3IDYuMjk1OUwxMy44NDc3IDYuNTQ2ODhDMTQuMzMzNCA2Ljg3MDcxIDE0LjYyNSA3LjQxNjE1IDE0LjYyNSA4QzE0LjYyNSA4LjM0NTE4IDE0LjM0NTIgOC42MjUgMTQgOC42MjVDMTMuNjU0OCA4LjYyNSAxMy4zNzUgOC4zNDUxOCAxMy4zNzUgOEMxMy4zNzUgNy44MzQxMiAxMy4yOTIzIDcuNjc4OTQgMTMuMTU0MyA3LjU4NjkxTDEyLjc3NzMgNy4zMzU5NEMxMi4wMDUgNi44MjEwMSAxMS42MzIyIDUuODgxOTUgMTEuODQwOCA0Ljk3NzU0TDExLjg5NzUgNC43Mjk0OUMxMS45MzggNC41NTM3MiAxMS44ODU0IDQuMzY5NzcgMTEuNzU3OCA0LjI0MjE5QzExLjYzMDMgNC4xMTQ2MyAxMS40NDYzIDQuMDYxOTggMTEuMjcwNSA0LjEwMjU0TDExLjAyMjUgNC4xNTkxOEMxMC4xMTggNC4zNjc3OSA5LjE3ODk4IDMuOTk0OTMgOC42NjQwNiAzLjIyMjY2TDguNDEzMDkgMi44NDU3QzguMzIxMDUgMi43MDc2NyA4LjE2NTg3IDIuNjI1IDggMi42MjVDNy44MzQxMyAyLjYyNSA3LjY3ODk1IDIuNzA3NjYgNy41ODY5MSAyLjg0NTdMNy4zMzU5NCAzLjIyMjY2QzYuODIxMDIgMy45OTQ5MyA1Ljg4MTk3IDQuMzY3NzggNC45Nzc1NCA0LjE1OTE4TDQuNzI5NDkgNC4xMDI1NEM0LjU1MzcxIDQuMDYxOTcgNC4zNjk3NSA0LjExNDYzIDQuMjQyMTkgNC4yNDIxOUM0LjExNDYzIDQuMzY5NzUgNC4wNjE5NyA0LjU1MzcgNC4xMDI1NCA0LjcyOTQ5TDQuMTU5MTggNC45Nzc1NEM0LjM2Nzc4IDUuODgxOTcgMy45OTQ5MyA2LjgyMTAyIDMuMjIyNjYgNy4zMzU5NEwyLjg0NTcgNy41ODY5MUMyLjcwNzY2IDcuNjc4OTUgMi42MjUgNy44MzQxMyAyLjYyNSA4QzIuNjI1IDguMTY1ODcgMi43MDc2NiA4LjMyMTA1IDIuODQ1NyA4LjQxMzA5TDMuMjIyNjYgOC42NjQwNkMzLjk5NDkzIDkuMTc4OTggNC4zNjc3OSAxMC4xMTggNC4xNTkxOCAxMS4wMjI1TDQuMTAyNTQgMTEuMjcwNUM0LjA2MTk4IDExLjQ0NjMgNC4xMTQ2MyAxMS42MzAzIDQuMjQyMTkgMTEuNzU3OEM0LjM2OTc3IDExLjg4NTQgNC41NTM3MSAxMS45MzggNC43Mjk0OSAxMS44OTc1TDQuOTc3NTQgMTEuODQwOEM1Ljg4MTk1IDExLjYzMjIgNi44MjEwMSAxMi4wMDUgNy4zMzU5NCAxMi43NzczTDcuNTg2OTEgMTMuMTU0M0M3LjY3ODk0IDEzLjI5MjMgNy44MzQxMiAxMy4zNzUgOCAxMy4zNzVDOC4zNDUxOCAxMy4zNzUgOC42MjUgMTMuNjU0OCA4LjYyNSAxNEM4LjYyNSAxNC4zNDUyIDguMzQ1MTggMTQuNjI1IDggMTQuNjI1QzcuNDE2MTUgMTQuNjI1IDYuODcwNzEgMTQuMzMzNCA2LjU0Njg4IDEzLjg0NzdMNi4yOTU5IDEzLjQ3MDdDNi4wNjk0NiAxMy4xMzExIDUuNjU2NTYgMTIuOTY3IDUuMjU4NzkgMTMuMDU4Nkw1LjAxMDc0IDEzLjExNjJDNC40MTUwMSAxMy4yNTM3IDMuNzkwNyAxMy4wNzM5IDMuMzU4NCAxMi42NDE2QzIuOTI2MDggMTIuMjA5MyAyLjc0NjMxIDExLjU4NSAyLjg4Mzc5IDEwLjk4OTNMMi45NDE0MSAxMC43NDEyQzMuMDMyOTkgMTAuMzQzNCAyLjg2ODg4IDkuOTMwNTYgMi41MjkzIDkuNzA0MUwyLjE1MjM0IDkuNDUzMTJDMS42NjY2IDkuMTI5MjkgMS4zNzUgOC41ODM4NiAxLjM3NSA4QzEuMzc1IDcuNDE2MTQgMS42NjY2IDYuODcwNzEgMi4xNTIzNCA2LjU0Njg4TDIuNTI5MyA2LjI5NTlDMi44Njg4NyA2LjA2OTQ1IDMuMDMyOTkgNS42NTY1NSAyLjk0MTQxIDUuMjU4NzlMMi44ODM3OSA1LjAxMDc0QzIuNzQ2MzEgNC40MTUwMSAyLjkyNjA4IDMuNzkwNzIgMy4zNTg0IDMuMzU4NEMzLjc5MDcyIDIuOTI2MDggNC40MTUwMiAyLjc0NjMxIDUuMDEwNzQgMi44ODM3OUw1LjI1ODc5IDIuOTQxNDFDNS42NTY1NSAzLjAzMjk5IDYuMDY5NDUgMi44Njg4NyA2LjI5NTkgMi41MjkzTDYuNTQ2ODggMi4xNTIzNEM2Ljg3MDcxIDEuNjY2NiA3LjQxNjE0IDEuMzc1IDggMS4zNzVaTTExLjM0NTcgMTMuNzg5MUMxMS41OTM0IDEzLjkyMzQgMTEuODc3IDE0IDEyLjE3ODcgMTRDMTMuMTQ1MSAxMy45OTk5IDEzLjkyODcgMTMuMjE2NCAxMy45Mjg3IDEyLjI1QzEzLjkyODcgMTEuOTQ4MiAxMy44NTIyIDExLjY2NDcgMTMuNzE3OCAxMS40MTdMMTEuMzQ1NyAxMy43ODkxWk0xMi4xNzg3IDEwLjVDMTEuMjEyMiAxMC41IDEwLjQyODcgMTEuMjgzNSAxMC40Mjg3IDEyLjI1QzEwLjQyODcgMTIuNTUxMyAxMC41MDQ2IDEyLjgzNDYgMTAuNjM4NyAxMy4wODJMMTMuMDEwNyAxMC43MUMxMi43NjM0IDEwLjU3NiAxMi40OCAxMC41IDEyLjE3ODcgMTAuNVpNOCA1LjM3NUM5LjQ0OTc4IDUuMzc1IDEwLjYyNSA2LjU1MDIyIDEwLjYyNSA4QzEwLjYyNSA5LjQ0OTc4IDkuNDQ5NzggMTAuNjI1IDggMTAuNjI1QzYuNTUwMjIgMTAuNjI1IDUuMzc1IDkuNDQ5NzggNS4zNzUgOEM1LjM3NSA2LjU1MDIyIDYuNTUwMjIgNS4zNzUgOCA1LjM3NVpNOCA2LjYyNUM3LjI0MDU4IDYuNjI1IDYuNjI1IDcuMjQwNTggNi42MjUgOEM2LjYyNSA4Ljc1OTQyIDcuMjQwNTggOS4zNzUgOCA5LjM3NUM4Ljc1OTQyIDkuMzc1IDkuMzc1IDguNzU5NDIgOS4zNzUgOEM5LjM3NSA3LjI0MDU4IDguNzU5NDIgNi42MjUgOCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="eiXqAAFBCpB4KZ5hQAl2qH"></span>设置</a>
+
+      <div class="sidebar__foot" data-page-node-id="w7xO0v5zAYwQSXubg41Zak">
+        <div class="user-chip" data-page-node-id="RyV7Kj7JKekmCPLrSgDGF8">
+          <span class="ds-avatar" style="background:var(--brand-50);color:var(--brand-600);" data-page-node-id="A7DmskJBvW9tTBTW0lFCAo">ZW</span>
+          <div style="min-width:0;" data-page-node-id="r8ejbAa7OLAfS4EIbfHBIv">
+            <div style="color:var(--text-default);font-weight:var(--font-weight-medium);font-size:var(--body-base-font-size);" data-page-node-id="8Uof2WfAmU5fenO7kQEknF">张伟</div>
+            <div class="text-tertiary" style="font-size:var(--body-xs-font-size);" data-page-node-id="vIbCWbdHYrMzcOehcIQhN1">admin@traework.app</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ════════ 右侧主区 ════════ -->
+    <div class="main" data-page-node-id="VUG5VTc5Ow6uwki5EU6vJn">
+
+      <!-- 顶部栏 -->
+      <header class="topbar" data-page-node-id="nOD3wmfBW5FJhyA9jZ4Enk">
+        <div class="topbar__title" data-page-node-id="ub0e69yZI3ugPSAhRT62xh">项目概览</div>
+        <div class="topbar__search" data-page-node-id="aNPXlAq1EQftL2PtHGveEO">
+          <label class="ds-input" data-page-node-id="Rp5b4Udv7MJhaAqHkqBVUi">
+            <span class="ds-input__icon" data-page-node-id="kSOLsvlnN2fqCNIEYPIjPc"><img class="icon-img" src="assets/icons/Search.svg" alt="" aria-hidden="true" data-page-node-id="hJ6XoAbCK7Sn06EY64jubC" /></span>
+            <input type="search" placeholder="搜索项目、成员或文件…" aria-label="全局搜索" data-page-node-id="ouQNKZaUyMcEt5QyGtB6C7" />
+          </label>
+        </div>
+        <button class="icon-btn" aria-label="通知" data-page-node-id="4MaEwzpFLDaxvUPCv0htXF"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04IDEuMzc1QzEwLjU3MzcgMS4zNzUxMyAxMi42OTU3IDMuMzkzMzcgMTIuODI0MiA1Ljk2Mzg3TDEyLjkzNjUgOC4yMTU4MkMxMi45NDYgOC40MDU3OCAxMi45OTUgOC41OTIzOSAxMy4wODAxIDguNzYyN0wxMy44MzU5IDEwLjI3MzRDMTMuOTE2OCAxMC40MzUyIDEzLjk1OSAxMC42MTM2IDEzLjk1OSAxMC43OTM5QzEzLjk1OSAxMS40MzY5IDEzLjQzNjkgMTEuOTU3OSAxMi43OTM5IDExLjk1OEgxMS4yMzE0QzEwLjkzOTYgMTMuNDc3MSA5LjYwNDE2IDE0LjYyNDggOCAxNC42MjVDNi4zOTU4MSAxNC42MjQ5IDUuMDYwNTEgMTMuNDc3MSA0Ljc2ODU1IDExLjk1OEgzLjIwNjA1QzIuNTYzMTUgMTEuOTU3OSAyLjA0MTk5IDExLjQzNjkgMi4wNDE5OSAxMC43OTM5QzIuMDQyIDEwLjYxMzMgMi4wODQyIDEwLjQzNTEgMi4xNjUwNCAxMC4yNzM0TDIuOTE5OTIgOC43NjI3QzMuMDA1MDIgOC41OTI0NSAzLjA1Mzk4IDguNDA1ODQgMy4wNjM0OCA4LjIxNTgyTDMuMTc2NzYgNS45NjM4N0MzLjMwNTI5IDMuMzkzNDIgNS40MjYzNyAxLjM3NTE3IDggMS4zNzVaTTYuMDU2NjQgMTEuOTU4QzYuMzIwNjYgMTIuNzc5OSA3LjA5MDUgMTMuMzc0OSA4IDEzLjM3NUM4LjkwOTM5IDEzLjM3NDkgOS42Nzg0OCAxMi43Nzk4IDkuOTQyMzggMTEuOTU4SDYuMDU2NjRaTTggMi42MjVDNi4wOTI0NiAyLjYyNTE3IDQuNTIwMDcgNC4xMjExOCA0LjQyNDggNi4wMjYzN0w0LjMxMjUgOC4yNzgzMkM0LjI5NDM2IDguNjQxMTIgNC4yMDA0NiA4Ljk5NjQyIDQuMDM4MDkgOS4zMjEyOUwzLjM0NDczIDEwLjcwOEgxMi42NTUzTDExLjk2MTkgOS4zMjEyOUMxMS43OTk3IDguOTk2NTEgMTEuNzA2NiA4LjY0MTE0IDExLjY4ODUgOC4yNzgzMkwxMS41NzYyIDYuMDI2MzdDMTEuNDgwOSA0LjEyMTE2IDkuOTA3NTggMi42MjUxMyA4IDIuNjI1WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="PMusJ8jovGMAg3tA6wHIID"></span></button>
+                <button class="ds-btn ds-btn--ghost ds-btn--md theme-toggle" id="themeToggle" aria-label="切换主题" data-page-node-id="themeToggleBtn">
+          <svg class="tt-icon tt-icon--moon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-page-node-id="ttMoon"><path d="M6.03906 4.66605C6.03912 4.04038 6.1508 3.44055 6.35059 2.88285C4.1893 3.57859 2.625 5.60633 2.625 7.99906C2.62523 10.9667 5.03134 13.3721 7.99902 13.3721C10.3919 13.372 12.4178 11.8071 13.1133 9.64554C12.5557 9.8452 11.9566 9.958 11.3311 9.95804C8.40854 9.95804 6.03906 7.58852 6.03906 4.66605ZM7.28906 4.66605C7.28906 6.89818 9.09891 8.70804 11.3311 8.70804C12.1823 8.70798 12.9704 8.44562 13.6211 7.9971C13.8201 7.85991 14.081 7.84938 14.29 7.97074C14.499 8.09212 14.619 8.32367 14.5986 8.56449C14.3112 11.958 11.4665 14.622 7.99902 14.6221C4.34099 14.6221 1.37523 11.657 1.375 7.99906C1.375 4.53147 4.03908 1.68607 7.43262 1.39847C7.6735 1.37806 7.905 1.49896 8.02637 1.70804C8.14751 1.91704 8.13707 2.17708 8 2.37601C7.55154 3.02668 7.28916 3.81486 7.28906 4.66605Z"/></svg>
+          <svg class="tt-icon tt-icon--sun" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-page-node-id="ttSun"><g clip-path="url(#svg_ef6572e4cd__svg_bb447a2b06__clip0_11077_235)"><path d="M7.37524 14.6663V14.0002C7.37524 13.6551 7.65507 13.3752 8.00024 13.3752C8.34527 13.3754 8.62524 13.6552 8.62524 14.0002V14.6663C8.62524 15.0113 8.34527 15.2911 8.00024 15.2913C7.65507 15.2913 7.37524 15.0114 7.37524 14.6663ZM3.31763 11.7981C3.5617 11.554 3.95832 11.554 4.20239 11.7981C4.44613 12.0421 4.44618 12.4379 4.20239 12.6819L3.72876 13.1555C3.48476 13.3994 3.08904 13.3993 2.84497 13.1555C2.60093 12.9115 2.60099 12.5158 2.84497 12.2717L3.31763 11.7981ZM11.7981 11.7981C12.0422 11.5541 12.4378 11.554 12.6819 11.7981L13.1555 12.2717C13.3991 12.5158 13.3994 12.9116 13.1555 13.1555C12.9114 13.3996 12.5148 13.3996 12.2708 13.1555L11.7981 12.6819C11.554 12.4378 11.554 12.0422 11.7981 11.7981ZM5.20142 5.20142C6.74724 3.6556 9.25326 3.65559 10.7991 5.20142C12.3446 6.74727 12.3448 9.25337 10.7991 10.7991C9.25337 12.3448 6.74727 12.3446 5.20142 10.7991C3.65559 9.25326 3.6556 6.74724 5.20142 5.20142ZM9.91528 6.08521C8.85763 5.02754 7.14288 5.02753 6.08521 6.08521C5.02753 7.14288 5.02754 8.85763 6.08521 9.91528C7.14291 10.9727 8.85774 10.9729 9.91528 9.91528C10.9729 8.85774 10.9727 7.14291 9.91528 6.08521ZM2.00024 7.37524C2.34527 7.37542 2.62524 7.65518 2.62524 8.00024C2.62507 8.34516 2.34516 8.62507 2.00024 8.62524H1.33325C0.988183 8.62524 0.708428 8.34527 0.708252 8.00024C0.708252 7.65507 0.988074 7.37524 1.33325 7.37524H2.00024ZM14.6663 7.37524C15.0114 7.37524 15.2913 7.65507 15.2913 8.00024C15.2911 8.34527 15.0113 8.62524 14.6663 8.62524H14.0002C13.6552 8.62524 13.3754 8.34527 13.3752 8.00024C13.3752 7.65507 13.6551 7.37524 14.0002 7.37524H14.6663ZM2.84497 2.84497C3.08905 2.60089 3.48468 2.60089 3.72876 2.84497L4.20239 3.31763C4.4463 3.56156 4.44601 3.95731 4.20239 4.20142C3.95831 4.44549 3.5617 4.44549 3.31763 4.20142L2.84497 3.72876C2.60091 3.48469 2.60093 3.08905 2.84497 2.84497ZM12.2708 2.84497C12.5148 2.60089 12.9114 2.60089 13.1555 2.84497C13.3992 3.08904 13.3993 3.4848 13.1555 3.72876L12.6819 4.20142C12.4378 4.44549 12.0422 4.44549 11.7981 4.20142C11.5541 3.95733 11.5541 3.56167 11.7981 3.31763L12.2708 2.84497ZM7.37524 2.00024V1.33325C7.37524 0.988074 7.65507 0.708252 8.00024 0.708252C8.34527 0.708428 8.62524 0.988183 8.62524 1.33325V2.00024C8.62507 2.34516 8.34516 2.62507 8.00024 2.62524C7.65518 2.62524 7.37542 2.34527 7.37524 2.00024Z"/></g><defs><clipPath id="svg_ef6572e4cd__svg_bb447a2b06__clip0_11077_235"><path fill="currentColor" d="M0 0H16V16H0z"/></clipPath></defs></svg>
+          <span class="theme-toggle__label"></span>
+        </button>
+<span class="ds-avatar" style="background:var(--brand-50);color:var(--brand-600);" data-page-node-id="25BGwKjR0zBneniheUoYvD">ZW</span>
+      </header>
+
+      <!-- 内容滚动区 -->
+      <div class="content scroll-area" data-page-node-id="7fuiGckhDV4JcypaJzXgA4">
+
+        <!-- 提示条 -->
+        <div class="ds-alert ds-alert--info" role="status" data-page-node-id="zQtE5C8DEThuzSnE6EQhu8">
+          <span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMy4zOTU4IDguMTI1QzEzLjM5NTggNS4xNTY0NyAxMC45ODkzIDIuNzUgOC4wMjA3NSAyLjc1QzUuMDUyMjIgMi43NSAyLjY0NTc1IDUuMTU2NDcgMi42NDU3NSA4LjEyNUMyLjY0NTc1IDExLjA5MzYgNS4wNTIyMiAxMy41IDguMDIwNzUgMTMuNUMxMC45ODkzIDEzLjUgMTMuMzk1OCAxMS4wOTM2IDEzLjM5NTggOC4xMjVaTTcuMzk1NzUgMTAuNzkyVjguMDgzMDFINy4zNTM3NkM3LjAwODczIDguMDgyODMgNi43Mjg3NiA3LjgwMzA4IDYuNzI4NzYgNy40NTgwMUM2LjcyODk0IDcuMTEzMDkgNy4wMDg4NCA2LjgzMzE4IDcuMzUzNzYgNi44MzMwMUg4LjAyMDc1QzguMzY1ODIgNi44MzMwMSA4LjY0NTU4IDcuMTEyOTggOC42NDU3NSA3LjQ1ODAxVjEwLjc5MkM4LjY0NTU4IDExLjEzNyA4LjM2NTgyIDExLjQxNyA4LjAyMDc1IDExLjQxN0M3LjY3NTY4IDExLjQxNyA3LjM5NTkzIDExLjEzNyA3LjM5NTc1IDEwLjc5MlpNMTQuNjQ1OCA4LjEyNUMxNC42NDU4IDExLjc4MzkgMTEuNjc5NyAxNC43NSA4LjAyMDc1IDE0Ljc1QzQuMzYxODcgMTQuNzUgMS4zOTU3NSAxMS43ODM5IDEuMzk1NzUgOC4xMjVDMS4zOTU3NSA0LjQ2NjEyIDQuMzYxODcgMS41IDguMDIwNzUgMS41QzExLjY3OTcgMS41IDE0LjY0NTggNC40NjYxMiAxNC42NDU4IDguMTI1WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PHBhdGggZD0iTTggNC45NTgzM0M3LjcyMzg3IDQuOTU4MzMgNy41IDUuMTgyMTkgNy41IDUuNDU4MzNDNy41IDUuNzM0NDcgNy43MjM4NyA1Ljk1ODMzIDggNS45NTgzM0M4LjI3NjEzIDUuOTU4MzMgOC41IDUuNzM0NDcgOC41IDUuNDU4MzNDOC41IDUuMTgyMTkgOC4yNzYxMyA0Ljk1ODMzIDggNC45NTgzM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjxwYXRoIGQ9Ik04LjMwMDA1IDUuNDU4MzNDOC4zMDAwNSA1LjI3NDI0IDguMTUxMTMgNS4xMjUzMiA3Ljk2NzA0IDUuMTI1MzJDNy43ODI5NSA1LjEyNTMyIDcuNjM0MDMgNS4yNzQyNCA3LjYzNDAzIDUuNDU4MzNDNy42MzQwMyA1LjY0MjQyIDcuNzgyOTUgNS43OTEzNCA3Ljk2NzA0IDUuNzkxMzRDOC4xNTExMyA1Ljc5MTM0IDguMzAwMDUgNS42NDI0MiA4LjMwMDA1IDUuNDU4MzNaTTguNjM0MDMgNS40NTgzM0M4LjYzNDAzIDUuODI2NTIgOC4zMzUyMiA2LjEyNTMyIDcuOTY3MDQgNi4xMjUzMkM3LjU5ODg2IDYuMTI1MzIgNy4zMDAwNSA1LjgyNjUyIDcuMzAwMDUgNS40NTgzM0M3LjMwMDA1IDUuMDkwMTQgNy41OTg4NiA0Ljc5MTM0IDcuOTY3MDQgNC43OTEzNEM4LjMzNTIyIDQuNzkxMzQgOC42MzQwMyA1LjA5MDE0IDguNjM0MDMgNS40NTgzM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="6TB34eYYZQ0WT0n3CEH3EF"></span>
+          <span data-page-node-id="k99BkwFdMDrElPJVCy3tPN">本月有 3 个项目临近交付节点，请关注进度与风险。</span>
+        </div>
+
+        <!-- 统计卡片（含图标） -->
+        <section data-page-node-id="A1onlLZqOcvpF2mIabPqMD">
+          <div class="stat-grid" data-page-node-id="OdWpPTCxeZlAFFCQXAB1Ro">
+            <div class="ds-card stat">
+              <div class="stat__icon" style="background:var(--brand-50);color:var(--brand-600);"><span class="ico ico-24" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xLjM3NSAxMC42NjY2VjQuNjY2NjNDMS4zNzUgMy4yMTY4OCAyLjU1MDI2IDIuMDQxNjMgNCAyLjA0MTYzSDUuOTUzMTJDNi42MDc3OSAyLjA0MTY0IDcuMjE4ODMgMi4zNjkwMSA3LjU4MjAzIDIuOTEzN0w4LjEyNDAyIDMuNzI2Mkw4LjE3NzczIDMuNzk2NTFDOC4zMTEyOSAzLjk1MTA1IDguNTA2NzEgNC4wNDE2MyA4LjcxMzg3IDQuMDQxNjNIMTJDMTMuNDQ5OCA0LjA0MTYzIDE0LjYyNSA1LjIxNjg5IDE0LjYyNSA2LjY2NjYzVjEwLjY2NjZDMTQuNjI1IDEyLjExNjQgMTMuNDQ5OCAxMy4yOTE2IDEyIDEzLjI5MTZINEMyLjU1MDI2IDEzLjI5MTYgMS4zNzUgMTIuMTE2NCAxLjM3NSAxMC42NjY2Wk0yLjYyNSAxMC42NjY2QzIuNjI1IDExLjQyNiAzLjI0MDYgMTIuMDQxNiA0IDEyLjA0MTZIMTJDMTIuNzU5NCAxMi4wNDE2IDEzLjM3NSAxMS40MjYgMTMuMzc1IDEwLjY2NjZWNi42NjY2M0MxMy4zNzUgNS45MDcyMyAxMi43NTk0IDUuMjkxNjMgMTIgNS4yOTE2M0g4LjcxMzg3QzguMDU5MTEgNS4yOTE2MyA3LjQ0NzE4IDQuOTY0NCA3LjA4Mzk4IDQuNDE5NTZMNi41NDE5OSAzLjYwNzA2QzYuNDEwNjQgMy40MTAxNCA2LjE4OTg4IDMuMjkxNjQgNS45NTMxMiAzLjI5MTYzSDRDMy4yNDA2MSAzLjI5MTYzIDIuNjI1IDMuOTA3MjQgMi42MjUgNC42NjY2M1YxMC42NjY2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')"></span></div>
+              <div class="stat__body"><div class="stat__label">项目总数</div><div class="stat__value">128</div><div class="stat__delta delta-up"><span class="ico ico-12" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik03LjY1NTc2IDIuMTQ0MjNDNy44OTgyNyAxLjk4NDMxIDguMjI4NDEgMi4wMTA5NyA4LjQ0MTg5IDIuMjI0M0wxMi40NDE5IDYuMjI0M0MxMi42ODYgNi40NjgzOCAxMi42ODYgNi44NjQ5OSAxMi40NDE5IDcuMTA5MDdDMTIuMTk3OCA3LjM1Mjk4IDExLjgwMTIgNy4zNTMwOSAxMS41NTcxIDcuMTA5MDdMOC42MjQ1MSA0LjE3NjQ1VjEzLjMzMzdDOC42MjQzNCAxMy42Nzg3IDguMzQ0NTggMTMuOTU4NyA3Ljk5OTUxIDEzLjk1ODdDNy42NTQ2MSAxMy45NTg1IDcuMzc0NjkgMTMuNjc4NiA3LjM3NDUxIDEzLjMzMzdWNC4xNzY0NUw0LjQ0MTg5IDcuMTA5MDdDNC4xOTc4IDcuMzUyOTggMy44MDExNSA3LjM1MzA5IDMuNTU3MTMgNy4xMDkwN0MzLjMxMzI2IDYuODY1MDQgMy4zMTMyNyA2LjQ2ODM0IDMuNTU3MTMgNi4yMjQzTDcuNTU3MTMgMi4yMjQzTDcuNjU1NzYgMi4xNDQyM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')"></span>12 较上月</div></div>
+            </div>
+
+            <div class="ds-card stat">
+              <div class="stat__icon" style="background:var(--status-warning-surface-l1);color:var(--status-warning-default);"><span class="ico ico-24" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjExNDI2IDEuMzc1QzguNjMzNDggMS4zNzUwNSA5LjEzMTgyIDEuNTgxMTUgOS40OTkwMiAxLjk0ODI0TDEyLjcxNzggNS4xNjc5N0MxMy4wODQ5IDUuNTM1MjIgMTMuMjkxIDYuMDMzNDcgMTMuMjkxIDYuNTUyNzNWMTJDMTMuMjkxIDEzLjQ0OTggMTIuMTE1OCAxNC42MjUgMTAuNjY2IDE0LjYyNUg1LjMzMzAxQzMuODgzMzggMTQuNjI0OSAyLjcwODAxIDEzLjQ0OTcgMi43MDgwMSAxMlY0QzIuNzA4MDEgMi41NTAzNCAzLjg4MzM4IDEuMzc1MTMgNS4zMzMwMSAxLjM3NUg4LjExNDI2Wk01LjMzMzAxIDIuNjI1QzQuNTczNzMgMi42MjUxMyAzLjk1ODAxIDMuMjQwNjkgMy45NTgwMSA0VjEyQzMuOTU4MDEgMTIuNzU5MyA0LjU3MzcyIDEzLjM3NDkgNS4zMzMwMSAxMy4zNzVIMTAuNjY2QzExLjQyNTQgMTMuMzc1IDEyLjA0MSAxMi43NTk0IDEyLjA0MSAxMlY2LjYyNUgxMEM4LjkxODU3IDYuNjI0ODIgOC4wNDE5OSA1Ljc0NzQ2IDguMDQxOTkgNC42NjYwMlYyLjYyNUg1LjMzMzAxWk0xMC4zMzMgMTAuNzA4QzEwLjY3ODEgMTAuNzA4IDEwLjk1NzggMTAuOTg4IDEwLjk1OCAxMS4zMzNDMTAuOTU4IDExLjY3ODIgMTAuNjc4MiAxMS45NTggMTAuMzMzIDExLjk1OEg2QzUuNjU0ODIgMTEuOTU4IDUuMzc1IDExLjY3ODIgNS4zNzUgMTEuMzMzQzUuMzc1MiAxMC45ODggNS42NTQ5NCAxMC43MDggNiAxMC43MDhIMTAuMzMzWk04IDguMDQxOTlDOC4zNDUxOCA4LjA0MTk5IDguNjI1IDguMzIxODEgOC42MjUgOC42NjY5OUM4LjYyNDggOS4wMTIgOC4zNDUwNiA5LjI5MTk5IDggOS4yOTE5OUg2QzUuNjU0OTQgOS4yOTE5OSA1LjM3NTIgOS4wMTIgNS4zNzUgOC42NjY5OUM1LjM3NSA4LjMyMTgxIDUuNjU0ODIgOC4wNDE5OSA2IDguMDQxOTlIOFpNOS4yOTE5OSA0LjY2NjAyQzkuMjkxOTkgNS4wNTcxMiA5LjYwODkzIDUuMzc0ODIgMTAgNS4zNzVIMTEuMTU3Mkw5LjI5MTk5IDMuNTA4NzlWNC42NjYwMloiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')"></span></div>
+              <div class="stat__body"><div class="stat__label">进行中</div><div class="stat__value">42</div><div class="stat__delta delta-up"><span class="ico ico-12" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik03LjY1NTc2IDIuMTQ0MjNDNy44OTgyNyAxLjk4NDMxIDguMjI4NDEgMi4wMTA5NyA4LjQ0MTg5IDIuMjI0M0wxMi40NDE5IDYuMjI0M0MxMi42ODYgNi40NjgzOCAxMi42ODYgNi44NjQ5OSAxMi40NDE5IDcuMTA5MDdDMTIuMTk3OCA3LjM1Mjk4IDExLjgwMTIgNy4zNTMwOSAxMS41NTcxIDcuMTA5MDdMOC42MjQ1MSA0LjE3NjQ1VjEzLjMzMzdDOC42MjQzNCAxMy42Nzg3IDguMzQ0NTggMTMuOTU4NyA3Ljk5OTUxIDEzLjk1ODdDNy42NTQ2MSAxMy45NTg1IDcuMzc0NjkgMTMuNjc4NiA3LjM3NDUxIDEzLjMzMzdWNC4xNzY0NUw0LjQ0MTg5IDcuMTA5MDdDNC4xOTc4IDcuMzUyOTggMy44MDExNSA3LjM1MzA5IDMuNTU3MTMgNy4xMDkwN0MzLjMxMzI2IDYuODY1MDQgMy4zMTMyNyA2LjQ2ODM0IDMuNTU3MTMgNi4yMjQzTDcuNTU3MTMgMi4yMjQzTDcuNjU1NzYgMi4xNDQyM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')"></span>5 较上月</div></div>
+            </div>
+
+            <div class="ds-card stat">
+              <div class="stat__icon" style="background:var(--bg-overlay-l2);color:var(--icon-secondary);"><span class="ico ico-24" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMy4xMjY1IDkuMDE4NTVDMTMuMzAwMyA4LjcyMDYyIDEzLjY4MjkgOC42MTk1OCAxMy45ODEgOC43OTI5N0MxNC4yNzkxIDguOTY2ODcgMTQuMzc5NCA5LjM0OTMyIDE0LjIwNTYgOS42NDc0NkwxMS44NzI2IDEzLjY0NzVDMTEuNzc1IDEzLjgxNDcgMTEuNjA1NiAxMy45MjgxIDExLjQxMzYgMTMuOTUzMUMxMS4yMjE2IDEzLjk3NzkgMTEuMDI4MSAxMy45MTIxIDEwLjg5MTEgMTMuNzc1NEw5LjU1ODExIDEyLjQ0NTNDOS4zMTQyMyAxMi4yMDE2IDkuMzEzNzEgMTEuODA1OCA5LjU1NzEzIDExLjU2MTVDOS44MDA4MSAxMS4zMTczIDEwLjE5NjUgMTEuMzE3MSAxMC40NDA5IDExLjU2MDVMMTEuMjAwNyAxMi4zMTg0TDEzLjEyNjUgOS4wMTg1NVpNNy45OTk1MSAxLjcwODAxQzkuOTA5MzEgMS43MDgwMSAxMS40NTgyIDMuMjU2MjkgMTEuNDU4NSA1LjE2NjAyQzExLjQ1ODUgNy4wNzYgOS45MDk1IDguNjI1IDcuOTk5NTEgOC42MjVDNS45MzI3OCA4LjYyNTE2IDQuNjA2NjEgOS44NzAwMSA0LjA2Mjk5IDExLjU1NTdDMy45Njk2OCAxMS44NDUgNC4wNDMwNiAxMi4xMDg1IDQuMjM3NzkgMTIuMzIyM0M0LjQ0Mjk3IDEyLjU0NzUgNC43ODIyOCAxMi43MDggNS4xNjY1IDEyLjcwOEg3LjMzMzVDNy42Nzg0NSAxMi43MDgxIDcuOTU4MzIgMTIuOTg4MSA3Ljk1ODUgMTMuMzMzQzcuOTU4NSAxMy42NzgxIDcuNjc4NTYgMTMuOTU3OSA3LjMzMzUgMTMuOTU4SDUuMTY2NUM0LjQ0NjIzIDEzLjk1OCAzLjc2NjM1IDEzLjY2MDYgMy4zMTM5NiAxMy4xNjQxQzIuODUxMzIgMTIuNjU2MiAyLjYyODE0IDExLjkzNDUgMi44NzM1NCAxMS4xNzI5QzMuMzQ1NTcgOS43MDg5OSA0LjMyODE0IDguNDUzNTcgNS43ODA3NiA3LjgxODM2QzUuMDIzNTMgNy4xODM3OSA0LjU0MTUgNi4yMzExNCA0LjU0MTUgNS4xNjYwMkM0LjU0MTgxIDMuMjU2NDQgNi4wODk5MiAxLjcwODI1IDcuOTk5NTEgMS43MDgwMVpNNy45OTk1MSAyLjk1ODAxQzYuNzgwMjggMi45NTgyNSA1Ljc5MTgxIDMuOTQ2OCA1Ljc5MTUgNS4xNjYwMkM1Ljc5MTUgNi4zODU0OSA2Ljc4MDA5IDcuMzc0NzYgNy45OTk1MSA3LjM3NUM5LjIxOTE0IDcuMzc1IDEwLjIwODUgNi4zODU2NCAxMC4yMDg1IDUuMTY2MDJDMTAuMjA4MiAzLjk0NjY1IDkuMjE4OTUgMi45NTgwMSA3Ljk5OTUxIDIuOTU4MDFaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')"></span></div>
+              <div class="stat__body"><div class="stat__label">团队成员</div><div class="stat__value">36</div><div class="stat__delta delta-flat"><span class="ico ico-12" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04Ljg5MDYyIDMuNTU3MjJDOS4xMzQ2MSAzLjMxMzM1IDkuNTMxMzIgMy4zMTM0OCA5Ljc3NTM5IDMuNTU3MjJMMTMuNzc1NCA3LjU1NzIyQzE0LjAxOTQgNy44MDEyNiAxNC4wMTk0IDguMTk3OSAxMy43NzU0IDguNDQxOTlMOS43NzUzOSAxMi40NDJDOS41MzEzMSAxMi42ODYxIDkuMTM0NyAxMi42ODYxIDguODkwNjIgMTIuNDQyQzguNjQ2ODUgMTIuMTk3OSA4LjY0NjY1IDExLjgwMTIgOC44OTA2MiAxMS41NTcyTDExLjgyMzIgOC42MjQ2SDIuNjY2OTlDMi4zMjE4MSA4LjYyNDYgMi4wNDE5OSA4LjM0NDc4IDIuMDQxOTkgNy45OTk2QzIuMDQyMiA3LjY1NDYgMi4zMjE5NCA3LjM3NDYgMi42NjY5OSA3LjM3NDZIMTEuODIzMkw4Ljg5MDYyIDQuNDQxOTlDOC42NDY4NSA0LjE5Nzg4IDguNjQ2NjUgMy44MDEyIDguODkwNjIgMy41NTcyMloiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')"></span>持平</div></div>
+            </div>
+
+            <div class="ds-card stat">
+              <div class="stat__icon" style="background:var(--status-success-surface-l1);color:var(--status-success-default);"><span class="ico ico-24" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMy43MTE3IDIuOTA4MjRDMTMuOTQ3MiAyLjY1NiAxNC4zNDMyIDIuNjQyNDggMTQuNTk1NSAyLjg3Nzk3QzE0Ljg0NzcgMy4xMTM1IDE0Ljg2MTIgMy41MDk0NSAxNC42MjU3IDMuNzYxNzZMNi4zODU1MSAxMi41OTA5QzYuMDYxNTggMTIuOTM3OSA1LjUxNzAxIDEyLjk1NTYgNS4xNzA2NyAxMi42MzA5TDEuNzQwOTggOS40MTYwNkMxLjQ4OTI1IDkuMTc5OTYgMS40NzY2MSA4Ljc4NDA1IDEuNzEyNjYgOC41MzIyN0MxLjk0ODc1IDguMjgwNTQgMi4zNDQ2NiA4LjI2NzkgMi41OTY0NSA4LjUwMzk1TDUuNzM5MDMgMTEuNDUwMkwxMy43MTE3IDIuOTA4MjRaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')"></span></div>
+              <div class="stat__body"><div class="stat__label">本月完成</div><div class="stat__value">19</div><div class="stat__delta delta-down"><span class="ico ico-12" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDQ5IDIuMDQxNjZDOC4zNDU0NCAyLjA0MTkyIDguNjI1NDkgMi4zMjE2NCA4LjYyNTQ5IDIuNjY2NjZWMTEuODIyOUwxMS41NTcxIDguODkxMjdDMTEuODAxMiA4LjY0NzIxIDEyLjE5NzggOC42NDcyNiAxMi40NDE5IDguODkxMjdDMTIuNjg2IDkuMTM1MzQgMTIuNjg2IDkuNTMxOTUgMTIuNDQxOSA5Ljc3NjAzTDguNDQxODkgMTMuNzc2QzguMTk3NzkgMTQuMDE5NyA3LjgwMTA4IDE0LjAyIDcuNTU3MTMgMTMuNzc2TDMuNTU3MTMgOS43NzYwM0MzLjMxMzI1IDkuNTMyMDcgMy4zMTM0NCA5LjEzNTM1IDMuNTU3MTMgOC44OTEyN0MzLjgwMTE4IDguNjQ3MjEgNC4xOTc4MSA4LjY0NzI2IDQuNDQxODkgOC44OTEyN0w3LjM3NTQ5IDExLjgyNDlWMi42NjY2NkM3LjM3NTQ5IDIuMzIxNDggNy42NTUzMSAyLjA0MTY2IDguMDAwNDkgMi4wNDE2NloiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')"></span>2 较上月</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 查询条件 -->
+        <section class="ds-card" data-page-node-id="sOsqBCXjPDutGMyPEvt88y">
+          <div class="filter-bar" data-page-node-id="zp5rwTUHuQ4C6rWrGiLxJm">
+            <div class="field" data-page-node-id="sXevUVvvxVJ9etUH4ZwY0D">
+              <span class="field__label" data-page-node-id="eYIjchFrgTvlKfV8mmxcjY">关键字</span>
+              <label class="ds-input" data-page-node-id="WasSpoAREWlvAkLgLtym7Q">
+                <input type="text" data-page-node-id="3Glj3iXbRugzCd18Y3zjp3" />
+              </label>
+            </div>
+            <div class="field" data-page-node-id="v5qCsWRLDyaQqXl8aIHhEC">
+              <span class="field__label" data-page-node-id="EgM2frcxCbjrpbQIQBULKm">状态</span>
+              <div class="ds-select-wrap" data-page-node-id="iNwbJKgWXLMGfYWlT0xTGS">
+                <select class="ds-select" aria-label="状态" data-page-node-id="jClmk5RnoKCaOTF5DO2AfV">
+                  <option data-page-node-id="KXnv2BFKudlriBh2rLO3Kt">进行中</option>
+                  <option data-page-node-id="HLVj8gs3gr30bvFEPhSfST">待审核</option>
+                  <option data-page-node-id="DZv0uivLcMP8JZBH6gyLms">已完成</option>
+                  <option data-page-node-id="Yvnp7NtMdeCr7lHHkM1DIN">已延期</option>
+                </select>
+                <svg class="caret" viewBox="0 0 16 16" fill="none" aria-hidden="true" data-page-node-id="w49FBuKOCWDRtGcQ3BppaQ"><path d="M4 6.5L8 10.5L12 6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+            </div>
+            <div class="field" data-page-node-id="AzNGeL9BRPktAQRtlKJuDL">
+              <span class="field__label" data-page-node-id="Z6XEBEAYOGkK7KUBJTCLQy">分类</span>
+              <div class="ds-select-wrap" data-page-node-id="RS0jB5ecG0zMNfFgN6O16X">
+                <select class="ds-select" aria-label="分类" data-page-node-id="lHr8PA2z9vgYammpFOBpWU">
+                  <option data-page-node-id="eAzHQ7S82c9cRcNAxFfD6y">产品研发</option>
+                  <option data-page-node-id="i0rCwQvCIEkiI6GT48JCv5">市场运营</option>
+                  <option data-page-node-id="18VTNNg12R50lWl9yI2K7h">客户交付</option>
+                </select>
+                <svg class="caret" viewBox="0 0 16 16" fill="none" aria-hidden="true" data-page-node-id="w0H6AavQFlaCMUDhBu79TM"><path d="M4 6.5L8 10.5L12 6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+            </div>
+            <div class="field" data-page-node-id="ErhBtlsrZanKa2v8FCaNen">
+              <span class="field__label" data-page-node-id="EWwNBIRQWzxLDb1HLNUhe4">负责人</span>
+              <div class="ds-select-wrap" data-page-node-id="npjq4VOlLaMAV2lF7e72vz">
+                <select class="ds-select" aria-label="负责人" data-page-node-id="PGxpEzEKS1Lzqy7ivA4VjJ">
+                  <option data-page-node-id="J1TdwFqj9vVm2JYlYGRRJT">张伟</option>
+                  <option data-page-node-id="lch3O4GBO96S3gfbcf0T2J">李娜</option>
+                  <option data-page-node-id="vPH2ZCGK5ed1ZIso8GALc8">王强</option>
+                </select>
+                <svg class="caret" viewBox="0 0 16 16" fill="none" aria-hidden="true" data-page-node-id="h5fcfPXnFq6NmbEwBGLGut"><path d="M4 6.5L8 10.5L12 6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+            </div>
+            <div class="filter-actions" data-page-node-id="tb4TuerYuZdU6krhHiiOin">
+              <button class="ds-btn ds-btn--ghost ds-btn--md" data-page-node-id="vpsiLKtLXqidurj3SSFk4R">
+                <span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0yLjAyMjgzIDcuOTk5NjNDMi4wMjMgNC43MDkyIDQuNjkwMzkgMi4wNDE4MSA3Ljk4MDgzIDIuMDQxNjNDOS43MDU5MyAyLjA0MTYzIDEwLjk0ODUgMi42Nzg1OCAxMi4wNDE0IDMuNzEzNVYyLjY2NjYzQzEyLjA0MTQgMi4zMjE1NiAxMi4zMjE0IDIuMDQxOCAxMi42NjY0IDIuMDQxNjNDMTMuMDExNiAyLjA0MTYzIDEzLjI5MTQgMi4zMjE0NSAxMy4yOTE0IDIuNjY2NjNWNC42NjY2M0MxMy4yOTE0IDUuMzc5ODcgMTIuNzEzNiA1Ljk1ODQ0IDEyLjAwMDQgNS45NTg2MkgxMC4wMDA0QzkuNjU1MyA1Ljk1ODYyIDkuMzc1NTQgNS42Nzg2NSA5LjM3NTM3IDUuMzMzNjJDOS4zNzUzNyA0Ljk4ODQ0IDkuNjU1MTkgNC43MDg2MiAxMC4wMDA0IDQuNzA4NjJIMTEuMjc0OEMxMC4zMjM0IDMuNzc1ODggOS4zNDU4MSAzLjI5MTYzIDcuOTgwODMgMy4yOTE2M0MNS4zODA3NCAzLjI5MTgxIDMuMjczIDUuMzk5NTUgMy4yNzI4MyA3Ljk5OTYzQzMuMjcyODMgMTAuNTk5OSA1LjM4MDYzIDEyLjcwODQgNy45ODA4MyAxMi43MDg2QzEwLjAyOTggMTIuNzA4NiAxMS43NzU1IDExLjM5OTMgMTIuNDIyMiA5LjU2OTk1QzEyLjUzNzIgOS4yNDQ2MSAxMi44OTM4IDkuMDczMjkgMTMuMjE5MSA5LjE4ODExQzEzLjU0NDYgOS4zMDMxNSAxMy43MTUgOS42NjA1MiAxMy42IDkuOTg1OTZDMTIuNzgyMyAxMi4yOTkyIDEwLjU3NjEgMTMuOTU4NiA3Ljk4MDgzIDEzLjk1ODZDNC42OTAyOCAxMy45NTg0IDIuMDIyODMgMTEuMjkwMiAyLjAyMjgzIDcuOTk5NjNaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')"></span>重置
+              </button>
+              <button class="ds-btn ds-btn--primary ds-btn--md" data-page-node-id="T3TbHVdKunbuP3udEAeLno">
+                <span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik03LjMzMzk4IDIuMDQxOTlDMTAuMjU2MiAyLjA0MjMgMTIuNjI1IDQuNDExNjcgMTIuNjI1IDcuMzMzOThDMTIuNjI0OCA4LjU2OTcgMTIuMTk5MiA5LjcwNTAyIDExLjQ4OTMgMTAuNjA1NUwxMy43NzU0IDEyLjg5MTZDMTQuMDE5MiAxMy4xMzU3IDE0LjAxOTMgMTMuNTMxNCAxMy43NzU0IDEzLjc3NTRDMTMuNTMxNCAxNC4wMTk0IDEzLjEzNTcgMTQuMDE5MiAxMi44OTE2IDEzLjc3NTRMMTAuNjA0NSAxMS40ODkzQzkuNzA0MTMgMTIuMTk4OSA4LjU2OTQxIDEyLjYyNDkgNy4zMzM5OCAxMi42MjVDNC40MTE3IDEyLjYyNSAyLjA0MjM1IDEwLjI1NjIgMi4wNDE5OSA3LjMzMzk4QzIuMDQxOTkgNC40MTE0OCA0LjQxMTQ4IDIuMDQxOTkgNy4zMzM5OCAyLjA0MTk5Wk03LjMzMzk4IDMuMjkxOTlDNS4xMDE4NCAzLjI5MTk5IDMuMjkxOTkgNS4xMDE4NCAzLjI5MTk5IDcuMzMzOThDMy4yOTIzNSA5LjU2NTgzIDUuMTAyMDYgMTEuMzc1IDcuMzMzOTggMTEuMzc1QzkuNTY1NjYgMTEuMzc0NyAxMS4zNzQ2IDkuNTY1NjUgMTEuMzc1IDcuMzMzOThDMTEuMzc1IDUuMTAyMDMgOS41NjU4OCAzLjI5MjMgNy4zMzM5OCAzLjI5MTk5WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="uQO2cDrSAgH4VSX7wlI79T"></span>查询
+              </button>
+              <button class="ds-btn ds-btn--primary ds-btn--md" data-page-node-id="7mSjhcCnQ64gdW7gpoCLEL">
+                <span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMy4zNzUgOEMxMy4zNzUgNS4wMzE0NyAxMC45Njg2IDIuNjI1IDggMi42MjVDNS4wMzE0NyAyLjYyNSAyLjYyNSA1LjAzMTQ3IDIuNjI1IDhDMi42MjUgMTAuOTY4NiA1LjAzMTQ3IDEzLjM3NSA4IDEzLjM3NUMxMC45Njg2IDEzLjM3NSAxMy4zNzUgMTAuOTY4NiAxMy4zNzUgOFpNNy4zNzUgMTAuNjY3VjguNjI1SDUuMzMzMDFDNC45ODc5OSA4LjYyNDgyIDQuNzA4MDIgOC4zNDUwNiA0LjcwODAxIDhDNC43MDgwNCA3LjY1NDk2IDQuOTg4IDcuMzc1MTggNS4zMzMwMSA3LjM3NUg3LjM3NVY1LjMzMzAxQzcuMzc1MjIgNC45ODgwMiA3LjY1NDk2IDQuNzA4MDEgOCA0LjcwODAxQzguMzQ1MDQgNC43MDgwMSA4LjYyNDc4IDQuOTg4MDIgOC42MjUgNS4zMzMwMVY3LjM3NUgxMC42NjdDMTEuMDEyIDcuMzc1MTggMTEuMjkyIDcuNjU0OTQgMTEuMjkyIDhDMTEuMjkyIDguMzQ1MDQgMTEuMDEyIDguNjI0ODIgMTAuNjY3IDguNjI1SDguNjI1VjEwLjY2N0M4LjYyNDgyIDExLjAxMiA4LjM0NTA3IDExLjI5MiA4IDExLjI5MkM3LjY1NDkzIDExLjI5MiA3LjM3NTE4IDExLjAxMiA3LjM3NSAxMC42NjdaTTE0LjYyNSA4QzE0LjYyNSAxMS42NTg5IDExLjY1ODkgMTQuNjI1IDggMTQuNjI1QzQuMzQxMTIgMTQuNjI1IDEuMzc1IDExLjY1ODkgMS4zNzUgOEMxLjM3NSA0LjM0MTEyIDQuMzQxMTIgMS4zNzUgOCAxLjM3NUMxMS42NTg5IDEuMzc1IDE0LjYyNSA0LjM0MTEyIDE0LjYyNSA4WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="MIzeAWHkBNRhmnRy9MhpU9"></span>新建项目
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 表格 -->
+        <section class="ds-card ds-table-card" data-page-node-id="ifT8NJQKuvlRCkYfhpAhst">
+          <div class="scroll-area" style="max-height:420px;" data-page-node-id="8ehl5rHQp2BuhUH6BkwTVD">
+            <table class="ds-table" data-page-node-id="E5LYQ7FzCxefdQbibXRmRE">
+              <thead data-page-node-id="SvuHNCtA4sFuWHzQwtBLai">
+                <tr data-page-node-id="QyzkBlc7hTFoCMiqtvqqJG">
+                  <th data-page-node-id="nnqxpoLe1cH3fqew8hkCtE">项目</th>
+                  <th data-page-node-id="G1TFyiY1rqyJzKB0CwF0So">负责人</th>
+                  <th data-page-node-id="IZAKDEgghPk5vF9j2f98bH">状态</th>
+                  <th data-page-node-id="eFoUFBUzUANNExliJo2aYw">进度</th>
+                  <th data-page-node-id="NachoSG1sgw03AVOof7oIg">更新时间</th>
+                  <th style="text-align:right;" data-page-node-id="z8uQIfBsgCpOjWz6wYoUH1">操作</th>
+                </tr>
+              </thead>
+              <tbody data-page-node-id="cXVnzalHnaGE5JTOpkZJkJ">
+                <tr data-page-node-id="8OMPNFnCXjmCxJE9MhGNlP">
+                  <td data-page-node-id="CC4D0Y9mxyyRHQifADlFGn">
+                    <div class="ds-table__member" data-page-node-id="uEdud3dLCkYLYTbeKi8tDY">
+                      <span class="ds-avatar" style="background:var(--brand-50);color:var(--brand-600);" data-page-node-id="sPfHkb9r5cHJ3BJKdW8iLy">AI</span>
+                      <div class="ds-table__member-meta" data-page-node-id="us4zvIwHrfoWO8ByEuwwV0">
+                        <span class="ds-table__member-name" data-page-node-id="doFhmMiVo144HuMiuiMUDz">AI 工作台重构</span>
+                        <span class="ds-table__member-email" data-page-node-id="oIpYfVSAextoItKKRs0o9s">PRJ-2026-014</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-page-node-id="9A2JnHBn7QCUWNb00RCUXG">张伟</td>
+                  <td data-page-node-id="JTekCt1DbGUV7zoZnaiQ8v"><span class="ds-tag ds-tag--brand" data-page-node-id="pa2O1LoBpWiqdEuFwQK4CE">待审核</span></td>
+                  <td data-page-node-id="Z3F2hrW7IFia48WkBLezhB">
+                    <div class="progress-wrap" data-page-node-id="nLyDbVp6xC93kFuTR8Y9XJ">
+                      <div class="progress" data-page-node-id="eUBRtJoJUIKXtDAyDqtFfO"><div class="progress__fill" style="width:72%" data-page-node-id="IGll5wAlF8haiPU81JQ7Sc"></div></div>
+                      <span class="progress-pct" data-page-node-id="TRQYXfFCJfvL492T9bVjvU">72%</span>
+                    </div>
+                  </td>
+                  <td data-page-node-id="Odu4e6pGnTyWBDFvG9pmYb">2026-10-09 09:24</td>
+                  <td style="text-align:right;" data-page-node-id="SHO1MFhu8xV4e8XI3wF6Yk">
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="查看" data-page-node-id="i0WZ8z0240k02ZNcNOp2uq"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDI0IDIuNzA4MDFDMTAuNTE5MyAyLjcwODE1IDEyLjk3NTcgNC4xMDM1OCAxNC42NzYgNi43NjQ2NUMxNS4xNTY0IDcuNTE2NDkgMTUuMTU2MyA4LjQ4MjQ5IDE0LjY3NiA5LjIzNDM4QzEyLjk3NTcgMTEuODk1NiAxMC41MTk0IDEzLjI5MDggOC4wMDAyNCAxMy4yOTFDNS40ODA5NyAxMy4yOTEgMy4wMjM5MSAxMS44OTU3IDEuMzIzNDkgOS4yMzQzOEMwLjg0MzM2MSA4LjQ4MjUyIDAuODQzMTUyIDcuNTE2NDEgMS4zMjM0OSA2Ljc2NDY1QzMuMDIzOTEgNC4xMDMzOCA1LjQ4MTAxIDIuNzA4MDkgOC4wMDAyNCAyLjcwODAxWk04LjAwMDI0IDMuOTU4MDFDNS45NzUxNSAzLjk1ODA5IDMuODg2OCA1LjA3NTA2IDIuMzc3MiA3LjQzNzVDMi4xNTkwMiA3Ljc3ODk2IDIuMTU5MTMgOC4yMjAwMiAyLjM3NzIgOC41NjE1MkMzLjg4NjgyIDEwLjkyNDIgNS45NzUwNSAxMi4wNDEgOC4wMDAyNCAxMi4wNDFDMTAuMDI1NCAxMi4wNDA4IDEyLjExMzcgMTAuOTI0MSAxMy42MjMzIDguNTYxNTJDMTMuODQxMyA4LjIyMDA3IDEzLjg0MTQgNy43Nzg5IDEzLjYyMzMgNy40Mzc1QzEyLjExMzcgNS4wNzUwNSAxMC4wMjUzIDMuOTU4MTUgOC4wMDAyNCAzLjk1ODAxWk04LjAwMDI0IDUuMzc1QzkuNDQ5OTMgNS4zNzUxMSAxMC42MjUyIDYuNTUwMjkgMTAuNjI1MiA4QzEwLjYyNTIgOS40NDk3MSA5LjQ0OTkzIDEwLjYyNDkgOC4wMDAyNCAxMC42MjVDNi41NTA0NyAxMC42MjUgNS4zNzUyNCA5LjQ0OTc4IDUuMzc1MjQgOEM1LjM3NTI0IDYuNTUwMjIgNi41NTA0NyA1LjM3NSA4LjAwMDI0IDUuMzc1Wk04LjAwMDI0IDYuNjI1QzcuMjQwODIgNi42MjUgNi42MjUyNCA3LjI0MDU4IDYuNjI1MjQgOEM2LjYyNTI0IDguNzU5NDIgNy4yNDA4MiA5LjM3NSA4LjAwMDI0IDkuMzc1QzguNzU5NTcgOS4zNzQ4OSA5LjM3NTI0IDguNzU5MzUgOS4zNzUyNCA4QzkuMzc1MjQgNy4yNDA2NSA4Ljc1OTU3IDYuNjI1MTEgOC4wMDAyNCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="GJBuETJWfwHpgbnMQeYcTG"></span></button><span class="ds-tooltip" role="tooltip">查看</span></span>
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="编辑" data-page-node-id="9p4bK2VRdc0SA3y9EHNDQg"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC44OTA2IDMuNTU3ODZDMTEuODcxIDIuNTc3NTEgMTMuNDYwOSAyLjU3NzcgMTQuNDQxNCAzLjU1Nzg2QzE1LjQyMTkgNC41MzgzMiAxNS40MjE5IDYuMTI4MTYgMTQuNDQxNCA3LjEwODY0TDkuMDI3MzQgMTIuNTIyN0M4LjUzNTA5IDEzLjAxNDkgNy44NjcwMSAxMy4yOTEzIDcuMTcwOSAxMy4yOTEzSDUuMzMzMDFDNC45ODc5NCAxMy4yOTExIDQuNzA4MDEgMTMuMDExNCA0LjcwODAxIDEyLjY2NjNWMTAuODI4NEM0LjcwODA1IDEwLjEzMjIgNC45ODQzOSA5LjQ2NDE1IDUuNDc2NTYgOC45NzE5MkwxMC44OTA2IDMuNTU3ODZaTTEzLjU1NzYgNC40NDE2NUMxMy4wNjU0IDMuOTQ5NzMgMTIuMjY3NiAzLjk0OTcxIDExLjc3NTQgNC40NDE2NUw2LjM2MDM1IDkuODU1NzFDNi4xMDI1OSAxMC4xMTM1IDUuOTU4MDUgMTAuNDYzOCA1Ljk1ODAxIDEwLjgyODRWMTIuMDQxM0g3LjE3MDlDNy41MzU0NyAxMi4wNDEzIDcuODg1NyAxMS44OTY3IDguMTQzNTUgMTEuNjM4OUwxMy41NTc2IDYuMjI0ODVDMTQuMDQ5OSA1LjczMjUyIDE0LjA0OTkgNC45MzM5NSAxMy41NTc2IDQuNDQxNjVaTTQgNi4wNDEyNkM0LjM0NDg4IDYuMDQxNDQgNC42MjQ3NSA2LjMyMTQgNC42MjUgNi42NjYyNkM0LjYyNSA3LjAxMTMzIDQuMzQ1MDMgNy4yOTEwOCA0IDcuMjkxMjZIMS4zMzMwMUMwLjk4Nzk0MiA3LjI5MTEzIDAuNzA4MDA4IDcuMDExMzYgMC43MDgwMDggNi42NjYyNkMwLjcwODI1NSA2LjMyMTM3IDAuOTg4MDk0IDYuMDQxMzkgMS4zMzMwMSA2LjA0MTI2SDRaTTYgMy4zNzUyNEM2LjM0NTAzIDMuMzc1NDIgNi42MjUgMy42NTUxNyA2LjYyNSA0LjAwMDI0QzYuNjI0ODUgNC4zNDUxOSA2LjM0NDk0IDQuNjI1MDcgNiA0LjYyNTI0SDEuMzMzMDFDMC45ODgwMzQgNC42MjUxMSAwLjcwODE1NiA0LjM0NTIxIDAuNzA4MDA4IDQuMDAwMjRDMC43MDgwMDggMy42NTUxNSAwLjk4Nzk0MiAzLjM3NTM4IDEuMzMzMDEgMy4zNzUyNEg2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="eEX4VKSva49SIhpuBCDmhT"></span></button><span class="ds-tooltip" role="tooltip">编辑</span></span>
+                  </td>
+                </tr>
+                <tr data-page-node-id="OIsIdeSbnPdDWMfWmEKtVE">
+                  <td data-page-node-id="Afc8qkpMbR90vS1coIemSQ">
+                    <div class="ds-table__member" data-page-node-id="cIjDTsQL2RESFaVBWQOlQX">
+                      <span class="ds-avatar" style="background:var(--status-success-surface-l1);color:var(--status-success-default);" data-page-node-id="2FgIAuehBNaungaHvP9vgc">DC</span>
+                      <div class="ds-table__member-meta" data-page-node-id="b6Uqx8ybYKswiLkKW6sAl0">
+                        <span class="ds-table__member-name" data-page-node-id="DKTGndP91FwQQK5bEvRGuJ">设计系统落地</span>
+                        <span class="ds-table__member-email" data-page-node-id="aqqgL7pPvTmFtCx6bmQJHg">PRJ-2026-011</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-page-node-id="Io0hGMJkyVdJnzf0sYnXLv">李娜</td>
+                  <td data-page-node-id="JE2vNhJ9xpU9wRrHwSaSGF"><span class="ds-tag ds-tag--success" data-page-node-id="AdRrQGB44SJxZfYFa1leBC">已完成</span></td>
+                  <td data-page-node-id="ilmBhSNhdrOjRJeXH3icn3">
+                    <div class="progress-wrap" data-page-node-id="3Po3rMWVPHAPWkSYehmPDk">
+                      <div class="progress" data-page-node-id="BpgEXOfzYOBHlAuLqJyCQD"><div class="progress__fill" style="width:100%;background:var(--status-success-default);" data-page-node-id="RPGLVfeA2SNWHK2bcHLX6z"></div></div>
+                      <span class="progress-pct" data-page-node-id="yU2HsIhg1uLSLJUta0Lf3X">100%</span>
+                    </div>
+                  </td>
+                  <td data-page-node-id="p51BsLt86ihUNLc1buM5vj">2026-10-08 17:10</td>
+                  <td style="text-align:right;" data-page-node-id="m64nZl5SzFegGbUGBQHfQ2">
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="查看" data-page-node-id="rWtTU8FHV1WEiHpj4aOjGi"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDI0IDIuNzA4MDFDMTAuNTE5MyAyLjcwODE1IDEyLjk3NTcgNC4xMDM1OCAxNC42NzYgNi43NjQ2NUMxNS4xNTY0IDcuNTE2NDkgMTUuMTU2MyA4LjQ4MjQ5IDE0LjY3NiA5LjIzNDM4QzEyLjk3NTcgMTEuODk1NiAxMC41MTk0IDEzLjI5MDggOC4wMDAyNCAxMy4yOTFDNS40ODA5NyAxMy4yOTEgMy4wMjM5MSAxMS44OTU3IDEuMzIzNDkgOS4yMzQzOEMwLjg0MzM2MSA4LjQ4MjUyIDAuODQzMTUyIDcuNTE2NDEgMS4zMjM0OSA2Ljc2NDY1QzMuMDIzOTEgNC4xMDMzOCA1LjQ4MTAxIDIuNzA4MDkgOC4wMDAyNCAyLjcwODAxWk04LjAwMDI0IDMuOTU4MDFDNS45NzUxNSAzLjk1ODA5IDMuODg2OCA1LjA3NTA2IDIuMzc3MiA3LjQzNzVDMi4xNTkwMiA3Ljc3ODk2IDIuMTU5MTMgOC4yMjAwMiAyLjM3NzIgOC41NjE1MkMzLjg4NjgyIDEwLjkyNDIgNS45NzUwNSAxMi4wNDEgOC4wMDAyNCAxMi4wNDFDMTAuMDI1NCAxMi4wNDA4IDEyLjExMzcgMTAuOTI0MSAxMy42MjMzIDguNTYxNTJDMTMuODQxMyA4LjIyMDA3IDEzLjg0MTQgNy43Nzg5IDEzLjYyMzMgNy40Mzc1QzEyLjExMzcgNS4wNzUwNSAxMC4wMjUzIDMuOTU4MTUgOC4wMDAyNCAzLjk1ODAxWk04LjAwMDI0IDUuMzc1QzkuNDQ5OTMgNS4zNzUxMSAxMC42MjUyIDYuNTUwMjkgMTAuNjI1MiA4QzEwLjYyNTIgOS40NDk3MSA5LjQ0OTkzIDEwLjYyNDkgOC4wMDAyNCAxMC42MjVDNi41NTA0NyAxMC42MjUgNS4zNzUyNCA5LjQ0OTc4IDUuMzc1MjQgOEM1LjM3NTI0IDYuNTUwMjIgNi41NTA0NyA1LjM3NSA4LjAwMDI0IDUuMzc1Wk04LjAwMDI0IDYuNjI1QzcuMjQwODIgNi42MjUgNi42MjUyNCA3LjI0MDU4IDYuNjI1MjQgOEM2LjYyNTI0IDguNzU5NDIgNy4yNDA4MiA5LjM3NSA4LjAwMDI0IDkuMzc1QzguNzU5NTcgOS4zNzQ4OSA5LjM3NTI0IDguNzU5MzUgOS4zNzUyNCA4QzkuMzc1MjQgNy4yNDA2NSA4Ljc1OTU3IDYuNjI1MTEgOC4wMDAyNCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="9RsYeOvdIkGjxrA8oSfTG4"></span></button><span class="ds-tooltip" role="tooltip">查看</span></span>
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="编辑" data-page-node-id="8hDWFM5s1kb1aZY6PbEFRV"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC44OTA2IDMuNTU3ODZDMTEuODcxIDIuNTc3NTEgMTMuNDYwOSAyLjU3NzcgMTQuNDQxNCAzLjU1Nzg2QzE1LjQyMTkgNC41MzgzMiAxNS40MjE5IDYuMTI4MTYgMTQuNDQxNCA3LjEwODY0TDkuMDI3MzQgMTIuNTIyN0M4LjUzNTA5IDEzLjAxNDkgNy44NjcwMSAxMy4yOTEzIDcuMTcwOSAxMy4yOTEzSDUuMzMzMDFDNC45ODc5NCAxMy4yOTExIDQuNzA4MDEgMTMuMDExNCA0LjcwODAxIDEyLjY2NjNWMTAuODI4NEM0LjcwODA1IDEwLjEzMjIgNC45ODQzOSA5LjQ2NDE1IDUuNDc2NTYgOC45NzE5MkwxMC44OTA2IDMuNTU3ODZaTTEzLjU1NzYgNC40NDE2NUMxMy4wNjU0IDMuOTQ5NzMgMTIuMjY3NiAzLjk0OTcxIDExLjc3NTQgNC40NDE2NUw2LjM2MDM1IDkuODU1NzFDNi4xMDI1OSAxMC4xMTM1IDUuOTU4MDUgMTAuNDYzOCA1Ljk1ODAxIDEwLjgyODRWMTIuMDQxM0g3LjE3MDlDNy41MzU0NyAxMi4wNDEzIDcuODg1NyAxMS44OTY3IDguMTQzNTUgMTEuNjM4OUwxMy41NTc2IDYuMjI0ODVDMTQuMDQ5OSA1LjczMjUyIDE0LjA0OTkgNC45MzM5NSAxMy41NTc2IDQuNDQxNjVaTTQgNi4wNDEyNkM0LjM0NDg4IDYuMDQxNDQgNC42MjQ3NSA2LjMyMTQgNC42MjUgNi42NjYyNkM0LjYyNSA3LjAxMTMzIDQuMzQ1MDMgNy4yOTEwOCA0IDcuMjkxMjZIMS4zMzMwMUMwLjk4Nzk0MiA3LjI5MTEzIDAuNzA4MDA4IDcuMDExMzYgMC43MDgwMDggNi42NjYyNkMwLjcwODI1NSA2LjMyMTM3IDAuOTg4MDk0IDYuMDQxMzkgMS4zMzMwMSA2LjA0MTI2SDRaTTYgMy4zNzUyNEM2LjM0NTAzIDMuMzc1NDIgNi42MjUgMy42NTUxNyA2LjYyNSA0LjAwMDI0QzYuNjI0ODUgNC4zNDUxOSA2LjM0NDk0IDQuNjI1MDcgNiA0LjYyNTI0SDEuMzMzMDFDMC45ODgwMzQgNC42MjUxMSAwLjcwODE1NiA0LjM0NTIxIDAuNzA4MDA4IDQuMDAwMjRDMC43MDgwMDggMy42NTUxNSAwLjk4Nzk0MiAzLjM3NTM4IDEuMzMzMDEgMy4zNzUyNEg2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="hBw6tSC6TyvKgLd3IFaCZv"></span></button><span class="ds-tooltip" role="tooltip">编辑</span></span>
+                  </td>
+                </tr>
+                <tr data-page-node-id="AwaojCsr0JDlmoiWCO1QGH">
+                  <td data-page-node-id="C93P6Sxu1MY6uLufEtQ7gs">
+                    <div class="ds-table__member" data-page-node-id="ySdhdNDnmpjxwL7n2F1yhk">
+                      <span class="ds-avatar" style="background:var(--status-warning-surface-l1);color:var(--status-warning-default);" data-page-node-id="HBzhD1vOd1Uj3Tz9qRHIK1">OP</span>
+                      <div class="ds-table__member-meta" data-page-node-id="acBC7JWookNRvRyuxxqSKN">
+                        <span class="ds-table__member-name" data-page-node-id="QJFn3N4YfwmAl7A87XJZXS">Q4 市场推广</span>
+                        <span class="ds-table__member-email" data-page-node-id="ZcSvG0LNoThRHXh1Jv8Fqo">PRJ-2026-009</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-page-node-id="kNzsfQhH6ZPhcphetfswjF">王强</td>
+                  <td data-page-node-id="c2MQ1NNbMwG6hZRKPGXqkU"><span class="ds-tag ds-tag--warning" data-page-node-id="t2K6v86F8U7cHtDm0u7Pvg">进行中</span></td>
+                  <td data-page-node-id="0H8jDq7bD508GXVIUqZUzB">
+                    <div class="progress-wrap" data-page-node-id="qtmDzFKgkUNOCCHHGPTtNn">
+                      <div class="progress" data-page-node-id="tDduCBXALiYLxn3wWMBBnn"><div class="progress__fill" style="width:48%" data-page-node-id="HWBz3Fl7jF9IktjjmXC24V"></div></div>
+                      <span class="progress-pct" data-page-node-id="MkkFJ2F9TLdyo9f5KnSdIY">48%</span>
+                    </div>
+                  </td>
+                  <td data-page-node-id="OfqEVOSgISK4j01PX4M1dF">2026-10-07 11:42</td>
+                  <td style="text-align:right;" data-page-node-id="dUUZLuynoMm7boPyTN4Kj6">
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="查看" data-page-node-id="7RbBI4aQe7GUGGNYQ5ggJy"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDI0IDIuNzA4MDFDMTAuNTE5MyAyLjcwODE1IDEyLjk3NTcgNC4xMDM1OCAxNC42NzYgNi43NjQ2NUMxNS4xNTY0IDcuNTE2NDkgMTUuMTU2MyA4LjQ4MjQ5IDE0LjY3NiA5LjIzNDM4QzEyLjk3NTcgMTEuODk1NiAxMC41MTk0IDEzLjI5MDggOC4wMDAyNCAxMy4yOTFDNS40ODA5NyAxMy4yOTEgMy4wMjM5MSAxMS44OTU3IDEuMzIzNDkgOS4yMzQzOEMwLjg0MzM2MSA4LjQ4MjUyIDAuODQzMTUyIDcuNTE2NDEgMS4zMjM0OSA2Ljc2NDY1QzMuMDIzOTEgNC4xMDMzOCA1LjQ4MTAxIDIuNzA4MDkgOC4wMDAyNCAyLjcwODAxWk04LjAwMDI0IDMuOTU4MDFDNS45NzUxNSAzLjk1ODA5IDMuODg2OCA1LjA3NTA2IDIuMzc3MiA3LjQzNzVDMi4xNTkwMiA3Ljc3ODk2IDIuMTU5MTMgOC4yMjAwMiAyLjM3NzIgOC41NjE1MkMzLjg4NjgyIDEwLjkyNDIgNS45NzUwNSAxMi4wNDEgOC4wMDAyNCAxMi4wNDFDMTAuMDI1NCAxMi4wNDA4IDEyLjExMzcgMTAuOTI0MSAxMy42MjMzIDguNTYxNTJDMTMuODQxMyA4LjIyMDA3IDEzLjg0MTQgNy43Nzg5IDEzLjYyMzMgNy40Mzc1QzEyLjExMzcgNS4wNzUwNSAxMC4wMjUzIDMuOTU4MTUgOC4wMDAyNCAzLjk1ODAxWk04LjAwMDI0IDUuMzc1QzkuNDQ5OTMgNS4zNzUxMSAxMC42MjUyIDYuNTUwMjkgMTAuNjI1MiA4QzEwLjYyNTIgOS40NDk3MSA5LjQ0OTkzIDEwLjYyNDkgOC4wMDAyNCAxMC42MjVDNi41NTA0NyAxMC42MjUgNS4zNzUyNCA5LjQ0OTc4IDUuMzc1MjQgOEM1LjM3NTI0IDYuNTUwMjIgNi41NTA0NyA1LjM3NSA4LjAwMDI0IDUuMzc1Wk04LjAwMDI0IDYuNjI1QzcuMjQwODIgNi42MjUgNi42MjUyNCA3LjI0MDU4IDYuNjI1MjQgOEM2LjYyNTI0IDguNzU5NDIgNy4yNDA4MiA5LjM3NSA4LjAwMDI0IDkuMzc1QzguNzU5NTcgOS4zNzQ4OSA5LjM3NTI0IDguNzU5MzUgOS4zNzUyNCA4QzkuMzc1MjQgNy4yNDA2NSA4Ljc1OTU3IDYuNjI1MTEgOC4wMDAyNCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="lFhAH6LuWOIe1aucNczviU"></span></button><span class="ds-tooltip" role="tooltip">查看</span></span>
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="编辑" data-page-node-id="udvTCU1YU24PJA76MzWyKL"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC44OTA2IDMuNTU3ODZDMTEuODcxIDIuNTc3NTEgMTMuNDYwOSAyLjU3NzcgMTQuNDQxNCAzLjU1Nzg2QzE1LjQyMTkgNC41MzgzMiAxNS40MjE5IDYuMTI4MTYgMTQuNDQxNCA3LjEwODY0TDkuMDI3MzQgMTIuNTIyN0M4LjUzNTA5IDEzLjAxNDkgNy44NjcwMSAxMy4yOTEzIDcuMTcwOSAxMy4yOTEzSDUuMzMzMDFDNC45ODc5NCAxMy4yOTExIDQuNzA4MDEgMTMuMDExNCA0LjcwODAxIDEyLjY2NjNWMTAuODI4NEM0LjcwODA1IDEwLjEzMjIgNC45ODQzOSA5LjQ2NDE1IDUuNDc2NTYgOC45NzE5MkwxMC44OTA2IDMuNTU3ODZaTTEzLjU1NzYgNC40NDE2NUMxMy4wNjU0IDMuOTQ5NzMgMTIuMjY3NiAzLjk0OTcxIDExLjc3NTQgNC40NDE2NUw2LjM2MDM1IDkuODU1NzFDNi4xMDI1OSAxMC4xMTM1IDUuOTU4MDUgMTAuNDYzOCA1Ljk1ODAxIDEwLjgyODRWMTIuMDQxM0g3LjE3MDlDNy41MzU0NyAxMi4wNDEzIDcuODg1NyAxMS44OTY3IDguMTQzNTUgMTEuNjM4OUwxMy41NTc2IDYuMjI0ODVDMTQuMDQ5OSA1LjczMjUyIDE0LjA0OTkgNC45MzM5NSAxMy41NTc2IDQuNDQxNjVaTTQgNi4wNDEyNkM0LjM0NDg4IDYuMDQxNDQgNC42MjQ3NSA2LjMyMTQgNC42MjUgNi42NjYyNkM0LjYyNSA3LjAxMTMzIDQuMzQ1MDMgNy4yOTEwOCA0IDcuMjkxMjZIMS4zMzMwMUMwLjk4Nzk0MiA3LjI5MTEzIDAuNzA4MDA4IDcuMDExMzYgMC43MDgwMDggNi42NjYyNkMwLjcwODI1NSA2LjMyMTM3IDAuOTg4MDk0IDYuMDQxMzkgMS4zMzMwMSA2LjA0MTI2SDRaTTYgMy4zNzUyNEM2LjM0NTAzIDMuMzc1NDIgNi42MjUgMy42NTUxNyA2LjYyNSA0LjAwMDI0QzYuNjI0ODUgNC4zNDUxOSA2LjM0NDk0IDQuNjI1MDcgNiA0LjYyNTI0SDEuMzMzMDFDMC45ODgwMzQgNC42MjUxMSAwLjcwODE1NiA0LjM0NTIxIDAuNzA4MDA4IDQuMDAwMjRDMC43MDgwMDggMy42NTUxNSAwLjk4Nzk0MiAzLjM3NTM4IDEuMzMzMDEgMy4zNzUyNEg2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="Wck5D0sbCO3PCQB6BkDpPn"></span></button><span class="ds-tooltip" role="tooltip">编辑</span></span>
+                  </td>
+                </tr>
+                <tr data-page-node-id="6qeErdBbVzWcnZXBmJB1iE">
+                  <td data-page-node-id="yJ2rlhC3isDY76dcFQGUj5">
+                    <div class="ds-table__member" data-page-node-id="YhfAlaMjdGFJUpn1WCz7EG">
+                      <span class="ds-avatar" style="background:var(--status-error-surface-l1, var(--bg-overlay-l2));color:var(--status-error-default);" data-page-node-id="MdZ7O03z7puGcnT7wmjdHl">CL</span>
+                      <div class="ds-table__member-meta" data-page-node-id="H9jlkmhsGnnK8Shd7F3wKe">
+                        <span class="ds-table__member-name" data-page-node-id="7LmXp1TDY90lftgNu6G3KV">客户交付 v2</span>
+                        <span class="ds-table__member-email" data-page-node-id="VL2kxwJ7UvWQFXuFd6S1nt">PRJ-2026-006</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-page-node-id="JIvzE93fuSLIP1cq1Ajvw8">张伟</td>
+                  <td data-page-node-id="IhEp0N8SxZamOC2t3HcMue"><span class="ds-tag ds-tag--danger" data-page-node-id="fljsy6P7gbmlSdCMul3SO7">已延期</span></td>
+                  <td data-page-node-id="aWQPG1h8iFuAqQUJVXtfeq">
+                    <div class="progress-wrap" data-page-node-id="GWZOBFL13D58et4JlgRYZR">
+                      <div class="progress" data-page-node-id="oISRXuX96cXEPsg0lTHCF2"><div class="progress__fill" style="width:35%;background:var(--status-error-default);" data-page-node-id="S0VKwABSIzbP8jpY72Xc7a"></div></div>
+                      <span class="progress-pct" data-page-node-id="tLKrJKvNFFW2hNF6mHvGtw">35%</span>
+                    </div>
+                  </td>
+                  <td data-page-node-id="sT8umDkwROO3eSzIPw5gkr">2026-10-05 15:03</td>
+                  <td style="text-align:right;" data-page-node-id="e4zW7WVro9AZZAVKhDzBTt">
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="查看" data-page-node-id="7EnH1aPC42MbacjaaRuBqm"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDI0IDIuNzA4MDFDMTAuNTE5MyAyLjcwODE1IDEyLjk3NTcgNC4xMDM1OCAxNC42NzYgNi43NjQ2NUMxNS4xNTY0IDcuNTE2NDkgMTUuMTU2MyA4LjQ4MjQ5IDE0LjY3NiA5LjIzNDM4QzEyLjk3NTcgMTEuODk1NiAxMC41MTk0IDEzLjI5MDggOC4wMDAyNCAxMy4yOTFDNS40ODA5NyAxMy4yOTEgMy4wMjM5MSAxMS44OTU3IDEuMzIzNDkgOS4yMzQzOEMwLjg0MzM2MSA4LjQ4MjUyIDAuODQzMTUyIDcuNTE2NDEgMS4zMjM0OSA2Ljc2NDY1QzMuMDIzOTEgNC4xMDMzOCA1LjQ4MTAxIDIuNzA4MDkgOC4wMDAyNCAyLjcwODAxWk04LjAwMDI0IDMuOTU4MDFDNS45NzUxNSAzLjk1ODA5IDMuODg2OCA1LjA3NTA2IDIuMzc3MiA3LjQzNzVDMi4xNTkwMiA3Ljc3ODk2IDIuMTU5MTMgOC4yMjAwMiAyLjM3NzIgOC41NjE1MkMzLjg4NjgyIDEwLjkyNDIgNS45NzUwNSAxMi4wNDEgOC4wMDAyNCAxMi4wNDFDMTAuMDI1NCAxMi4wNDA4IDEyLjExMzcgMTAuOTI0MSAxMy42MjMzIDguNTYxNTJDMTMuODQxMyA4LjIyMDA3IDEzLjg0MTQgNy43Nzg5IDEzLjYyMzMgNy40Mzc1QzEyLjExMzcgNS4wNzUwNSAxMC4wMjUzIDMuOTU4MTUgOC4wMDAyNCAzLjk1ODAxWk04LjAwMDI0IDUuMzc1QzkuNDQ5OTMgNS4zNzUxMSAxMC42MjUyIDYuNTUwMjkgMTAuNjI1MiA4QzEwLjYyNTIgOS40NDk3MSA5LjQ0OTkzIDEwLjYyNDkgOC4wMDAyNCAxMC42MjVDNi41NTA0NyAxMC42MjUgNS4zNzUyNCA5LjQ0OTc4IDUuMzc1MjQgOEM1LjM3NTI0IDYuNTUwMjIgNi41NTA0NyA1LjM3NSA4LjAwMDI0IDUuMzc1Wk04LjAwMDI0IDYuNjI1QzcuMjQwODIgNi42MjUgNi42MjUyNCA3LjI0MDU4IDYuNjI1MjQgOEM2LjYyNTI0IDguNzU5NDIgNy4yNDA4MiA5LjM3NSA4LjAwMDI0IDkuMzc1QzguNzU5NTcgOS4zNzQ4OSA5LjM3NTI0IDguNzU5MzUgOS4zNzUyNCA4QzkuMzc1MjQgNy4yNDA2NSA4Ljc1OTU3IDYuNjI1MTEgOC4wMDAyNCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="BTwvFHt7pYtHA0wPBWV7bb"></span></button><span class="ds-tooltip" role="tooltip">查看</span></span>
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="编辑" data-page-node-id="HgtOBcZjfqSwp22TYEZ9hf"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC44OTA2IDMuNTU3ODZDMTEuODcxIDIuNTc3NTEgMTMuNDYwOSAyLjU3NzcgMTQuNDQxNCAzLjU1Nzg2QzE1LjQyMTkgNC41MzgzMiAxNS40MjE5IDYuMTI4MTYgMTQuNDQxNCA3LjEwODY0TDkuMDI3MzQgMTIuNTIyN0M4LjUzNTA5IDEzLjAxNDkgNy44NjcwMSAxMy4yOTEzIDcuMTcwOSAxMy4yOTEzSDUuMzMzMDFDNC45ODc5NCAxMy4yOTExIDQuNzA4MDEgMTMuMDExNCA0LjcwODAxIDEyLjY2NjNWMTAuODI4NEM0LjcwODA1IDEwLjEzMjIgNC45ODQzOSA5LjQ2NDE1IDUuNDc2NTYgOC45NzE5MkwxMC44OTA2IDMuNTU3ODZaTTEzLjU1NzYgNC40NDE2NUMxMy4wNjU0IDMuOTQ5NzMgMTIuMjY3NiAzLjk0OTcxIDExLjc3NTQgNC40NDE2NUw2LjM2MDM1IDkuODU1NzFDNi4xMDI1OSAxMC4xMTM1IDUuOTU4MDUgMTAuNDYzOCA1Ljk1ODAxIDEwLjgyODRWMTIuMDQxM0g3LjE3MDlDNy41MzU0NyAxMi4wNDEzIDcuODg1NyAxMS44OTY3IDguMTQzNTUgMTEuNjM4OUwxMy41NTc2IDYuMjI0ODVDMTQuMDQ5OSA1LjczMjUyIDE0LjA0OTkgNC45MzM5NSAxMy41NTc2IDQuNDQxNjVaTTQgNi4wNDEyNkM0LjM0NDg4IDYuMDQxNDQgNC42MjQ3NSA2LjMyMTQgNC42MjUgNi42NjYyNkM0LjYyNSA3LjAxMTMzIDQuMzQ1MDMgNy4yOTEwOCA0IDcuMjkxMjZIMS4zMzMwMUMwLjk4Nzk0MiA3LjI5MTEzIDAuNzA4MDA4IDcuMDExMzYgMC43MDgwMDggNi42NjYyNkMwLjcwODI1NSA2LjMyMTM3IDAuOTg4MDk0IDYuMDQxMzkgMS4zMzMwMSA2LjA0MTI2SDRaTTYgMy4zNzUyNEM2LjM0NTAzIDMuMzc1NDIgNi42MjUgMy42NTUxNyA2LjYyNSA0LjAwMDI0QzYuNjI0ODUgNC4zNDUxOSA2LjM0NDk0IDQuNjI1MDcgNiA0LjYyNTI0SDEuMzMzMDFDMC45ODgwMzQgNC42MjUxMSAwLjcwODE1NiA0LjM0NTIxIDAuNzA4MDA4IDQuMDAwMjRDMC43MDgwMDggMy42NTUxNSAwLjk4Nzk0MiAzLjM3NTM4IDEuMzMzMDEgMy4zNzUyNEg2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="0c122hJjC11NdA1GQJBLQH"></span></button><span class="ds-tooltip" role="tooltip">编辑</span></span>
+                  </td>
+                </tr>
+                <tr data-page-node-id="85qKdQx3z2BwaftXvdHEeS">
+                  <td data-page-node-id="jm1B3dVvh28UVnMTCBDlBT">
+                    <div class="ds-table__member" data-page-node-id="jAzxMhcM4FI2VE7piW3B1m">
+                      <span class="ds-avatar" style="background:var(--brand-50);color:var(--brand-600);" data-page-node-id="nG3CsTHe8pMLIifEo45Ubk">RW</span>
+                      <div class="ds-table__member-meta" data-page-node-id="jhvejDEtFojJEo1S7KpPL7">
+                        <span class="ds-table__member-name" data-page-node-id="22DASAVWWz2DzJg10Dt1p8">知识库迁移</span>
+                        <span class="ds-table__member-email" data-page-node-id="znv1xDSwuQw8L5tyBVzna9">PRJ-2026-003</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-page-node-id="HrPOCIHgPbtZrnn8Eq2PQq">李娜</td>
+                  <td data-page-node-id="febnrVwbAQulzeLrGnJTjI"><span class="ds-tag ds-tag--brand" data-page-node-id="JPZS2MX0kVAajcgk5wv1ey">待审核</span></td>
+                  <td data-page-node-id="ZD5uhHEoLQJJvzXjEoUxFC">
+                    <div class="progress-wrap" data-page-node-id="r5z6OtYP2KR8WW7YBVmkz5">
+                      <div class="progress" data-page-node-id="FrkBVhvNXFpy7sEVF0FLwU"><div class="progress__fill" style="width:60%" data-page-node-id="HZTiTR9onflAUPRxsCaRIR"></div></div>
+                      <span class="progress-pct" data-page-node-id="2kcoOALRYa9MVtY8YPk1aG">60%</span>
+                    </div>
+                  </td>
+                  <td data-page-node-id="YdDWcStgJsTj7knq5T8VIO">2026-10-04 10:18</td>
+                  <td style="text-align:right;" data-page-node-id="siIrhGo9HEVcSBDsttgK4z">
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="查看" data-page-node-id="7Y6j3noabsCI9VcCd9MMRX"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDI0IDIuNzA4MDFDMTAuNTE5MyAyLjcwODE1IDEyLjk3NTcgNC4xMDM1OCAxNC42NzYgNi43NjQ2NUMxNS4xNTY0IDcuNTE2NDkgMTUuMTU2MyA4LjQ4MjQ5IDE0LjY3NiA5LjIzNDM4QzEyLjk3NTcgMTEuODk1NiAxMC41MTk0IDEzLjI5MDggOC4wMDAyNCAxMy4yOTFDNS40ODA5NyAxMy4yOTEgMy4wMjM5MSAxMS44OTU3IDEuMzIzNDkgOS4yMzQzOEMwLjg0MzM2MSA4LjQ4MjUyIDAuODQzMTUyIDcuNTE2NDEgMS4zMjM0OSA2Ljc2NDY1QzMuMDIzOTEgNC4xMDMzOCA1LjQ4MTAxIDIuNzA4MDkgOC4wMDAyNCAyLjcwODAxWk04LjAwMDI0IDMuOTU4MDFDNS45NzUxNSAzLjk1ODA5IDMuODg2OCA1LjA3NTA2IDIuMzc3MiA3LjQzNzVDMi4xNTkwMiA3Ljc3ODk2IDIuMTU5MTMgOC4yMjAwMiAyLjM3NzIgOC41NjE1MkMzLjg4NjgyIDEwLjkyNDIgNS45NzUwNSAxMi4wNDEgOC4wMDAyNCAxMi4wNDFDMTAuMDI1NCAxMi4wNDA4IDEyLjExMzcgMTAuOTI0MSAxMy42MjMzIDguNTYxNTJDMTMuODQxMyA4LjIyMDA3IDEzLjg0MTQgNy43Nzg5IDEzLjYyMzMgNy40Mzc1QzEyLjExMzcgNS4wNzUwNSAxMC4wMjUzIDMuOTU4MTUgOC4wMDAyNCAzLjk1ODAxWk04LjAwMDI0IDUuMzc1QzkuNDQ5OTMgNS4zNzUxMSAxMC42MjUyIDYuNTUwMjkgMTAuNjI1MiA4QzEwLjYyNTIgOS40NDk3MSA5LjQ0OTkzIDEwLjYyNDkgOC4wMDAyNCAxMC42MjVDNi41NTA0NyAxMC42MjUgNS4zNzUyNCA5LjQ0OTc4IDUuMzc1MjQgOEM1LjM3NTI0IDYuNTUwMjIgNi41NTA0NyA1LjM3NSA4LjAwMDI0IDUuMzc1Wk04LjAwMDI0IDYuNjI1QzcuMjQwODIgNi42MjUgNi42MjUyNCA3LjI0MDU4IDYuNjI1MjQgOEM2LjYyNTI0IDguNzU5NDIgNy4yNDA4MiA5LjM3NSA4LjAwMDI0IDkuMzc1QzguNzU5NTcgOS4zNzQ4OSA5LjM3NTI0IDguNzU5MzUgOS4zNzUyNCA4QzkuMzc1MjQgNy4yNDA2NSA4Ljc1OTU3IDYuNjI1MTEgOC4wMDAyNCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="OMJrNEDQ0iXTAuz0eYNX0D"></span></button><span class="ds-tooltip" role="tooltip">查看</span></span>
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="编辑" data-page-node-id="khtWMsdrnCb5Gz3ogCtFrz"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC44OTA2IDMuNTU3ODZDMTEuODcxIDIuNTc3NTEgMTMuNDYwOSAyLjU3NzcgMTQuNDQxNCAzLjU1Nzg2QzE1LjQyMTkgNC41MzgzMiAxNS40MjE5IDYuMTI4MTYgMTQuNDQxNCA3LjEwODY0TDkuMDI3MzQgMTIuNTIyN0M4LjUzNTA5IDEzLjAxNDkgNy44NjcwMSAxMy4yOTEzIDcuMTcwOSAxMy4yOTEzSDUuMzMzMDFDNC45ODc5NCAxMy4yOTExIDQuNzA4MDEgMTMuMDExNCA0LjcwODAxIDEyLjY2NjNWMTAuODI4NEM0LjcwODA1IDEwLjEzMjIgNC45ODQzOSA5LjQ2NDE1IDUuNDc2NTYgOC45NzE5MkwxMC44OTA2IDMuNTU3ODZaTTEzLjU1NzYgNC40NDE2NUMxMy4wNjU0IDMuOTQ5NzMgMTIuMjY3NiAzLjk0OTcxIDExLjc3NTQgNC40NDE2NUw2LjM2MDM1IDkuODU1NzFDNi4xMDI1OSAxMC4xMTM1IDUuOTU4MDUgMTAuNDYzOCA1Ljk1ODAxIDEwLjgyODRWMTIuMDQxM0g3LjE3MDlDNy41MzU0NyAxMi4wNDEzIDcuODg1NyAxMS44OTY3IDguMTQzNTUgMTEuNjM4OUwxMy41NTc2IDYuMjI0ODVDMTQuMDQ5OSA1LjczMjUyIDE0LjA0OTkgNC45MzM5NSAxMy41NTc2IDQuNDQxNjVaTTQgNi4wNDEyNkM0LjM0NDg4IDYuMDQxNDQgNC42MjQ3NSA2LjMyMTQgNC42MjUgNi42NjYyNkM0LjYyNSA3LjAxMTMzIDQuMzQ1MDMgNy4yOTEwOCA0IDcuMjkxMjZIMS4zMzMwMUMwLjk4Nzk0MiA3LjI5MTEzIDAuNzA4MDA4IDcuMDExMzYgMC43MDgwMDggNi42NjYyNkMwLjcwODI1NSA2LjMyMTM3IDAuOTg4MDk0IDYuMDQxMzkgMS4zMzMwMSA2LjA0MTI2SDRaTTYgMy4zNzUyNEM2LjM0NTAzIDMuMzc1NDIgNi42MjUgMy42NTUxNyA2LjYyNSA0LjAwMDI0QzYuNjI0ODUgNC4zNDUxOSA2LjM0NDk0IDQuNjI1MDcgNiA0LjYyNTI0SDEuMzMzMDFDMC45ODgwMzQgNC42MjUxMSAwLjcwODE1NiA0LjM0NTIxIDAuNzA4MDA4IDQuMDAwMjRDMC43MDgwMDggMy42NTUxNSAwLjk4Nzk0MiAzLjM3NTM4IDEuMzMzMDEgMy4zNzUyNEg2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="8CryRhSVXruFhe0rphqSh9"></span></button><span class="ds-tooltip" role="tooltip">编辑</span></span>
+                  </td>
+                </tr>
+                <tr data-page-node-id="NKRpVJ2vHG6bykZhX0mncW">
+                  <td data-page-node-id="9zbSSjMwSZCq3YayqC1VXV">
+                    <div class="ds-table__member" data-page-node-id="sLN7P6JVDwMNYTIRHJvZIm">
+                      <span class="ds-avatar" style="background:var(--status-success-surface-l1);color:var(--status-success-default);" data-page-node-id="s9EJrG9vzfrbDF39BZWM1H">API</span>
+                      <div class="ds-table__member-meta" data-page-node-id="j0bbd1W4LlE2tD3Xs16fAP">
+                        <span class="ds-table__member-name" data-page-node-id="33HLuuFB1HNxMlyF11TbkR">开放接口治理</span>
+                        <span class="ds-table__member-email" data-page-node-id="2TjrRS2121ouoaiBUSILPo">PRJ-2026-001</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-page-node-id="VAZvAMKszb6jBY6Tr8DPyp">王强</td>
+                  <td data-page-node-id="HlLBsd4CY317bDTBsEe0Gy"><span class="ds-tag ds-tag--success" data-page-node-id="p46i9zGbMEAXUDDw0MiPnm">已完成</span></td>
+                  <td data-page-node-id="u90mgFymd5gkZWAeyyOdHp">
+                    <div class="progress-wrap" data-page-node-id="0QWCvB3GmDMGZwrHkt63ui">
+                      <div class="progress" data-page-node-id="nuLzcOMFEocbSgO0DXAOO2"><div class="progress__fill" style="width:100%;background:var(--status-success-default);" data-page-node-id="BrqscOqd3SUcBissjEABvz"></div></div>
+                      <span class="progress-pct" data-page-node-id="WhFQwdlHBtfXkpZCDSLDUa">100%</span>
+                    </div>
+                  </td>
+                  <td data-page-node-id="qwEIF7JxdnjqiWL0iy1CMe">2026-10-01 09:00</td>
+                  <td style="text-align:right;" data-page-node-id="8WmcVqm15iwOwiPfYQOiXZ">
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="查看" data-page-node-id="mdGVFOMpVHO5Iq6oTPUspJ"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik04LjAwMDI0IDIuNzA4MDFDMTAuNTE5MyAyLjcwODE1IDEyLjk3NTcgNC4xMDM1OCAxNC42NzYgNi43NjQ2NUMxNS4xNTY0IDcuNTE2NDkgMTUuMTU2MyA4LjQ4MjQ5IDE0LjY3NiA5LjIzNDM4QzEyLjk3NTcgMTEuODk1NiAxMC41MTk0IDEzLjI5MDggOC4wMDAyNCAxMy4yOTFDNS40ODA5NyAxMy4yOTEgMy4wMjM5MSAxMS44OTU3IDEuMzIzNDkgOS4yMzQzOEMwLjg0MzM2MSA4LjQ4MjUyIDAuODQzMTUyIDcuNTE2NDEgMS4zMjM0OSA2Ljc2NDY1QzMuMDIzOTEgNC4xMDMzOCA1LjQ4MTAxIDIuNzA4MDkgOC4wMDAyNCAyLjcwODAxWk04LjAwMDI0IDMuOTU4MDFDNS45NzUxNSAzLjk1ODA5IDMuODg2OCA1LjA3NTA2IDIuMzc3MiA3LjQzNzVDMi4xNTkwMiA3Ljc3ODk2IDIuMTU5MTMgOC4yMjAwMiAyLjM3NzIgOC41NjE1MkMzLjg4NjgyIDEwLjkyNDIgNS45NzUwNSAxMi4wNDEgOC4wMDAyNCAxMi4wNDFDMTAuMDI1NCAxMi4wNDA4IDEyLjExMzcgMTAuOTI0MSAxMy42MjMzIDguNTYxNTJDMTMuODQxMyA4LjIyMDA3IDEzLjg0MTQgNy43Nzg5IDEzLjYyMzMgNy40Mzc1QzEyLjExMzcgNS4wNzUwNSAxMC4wMjUzIDMuOTU4MTUgOC4wMDAyNCAzLjk1ODAxWk04LjAwMDI0IDUuMzc1QzkuNDQ5OTMgNS4zNzUxMSAxMC42MjUyIDYuNTUwMjkgMTAuNjI1MiA4QzEwLjYyNTIgOS40NDk3MSA5LjQ0OTkzIDEwLjYyNDkgOC4wMDAyNCAxMC42MjVDNi41NTA0NyAxMC42MjUgNS4zNzUyNCA5LjQ0OTc4IDUuMzc1MjQgOEM1LjM3NTI0IDYuNTUwMjIgNi41NTA0NyA1LjM3NSA4LjAwMDI0IDUuMzc1Wk04LjAwMDI0IDYuNjI1QzcuMjQwODIgNi42MjUgNi42MjUyNCA3LjI0MDU4IDYuNjI1MjQgOEM2LjYyNTI0IDguNzU5NDIgNy4yNDA4MiA5LjM3NSA4LjAwMDI0IDkuMzc1QzguNzU5NTcgOS4zNzQ4OSA5LjM3NTI0IDguNzU5MzUgOS4zNzUyNCA4QzkuMzc1MjQgNy4yNDA2NSA4Ljc1OTU3IDYuNjI1MTEgOC4wMDAyNCA2LjYyNVoiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvc3ZnPg==')" data-page-node-id="fM2IPWaNFzya4Sg9PtLQOv"></span></button><span class="ds-tooltip" role="tooltip">查看</span></span>
+                    <span class="tip"><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="编辑" data-page-node-id="HEqvhPFhs26BvM7MtvcXPn"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0xMC44OTA2IDMuNTU3ODZDMTEuODcxIDIuNTc3NTEgMTMuNDYwOSAyLjU3NzcgMTQuNDQxNCAzLjU1Nzg2QzE1LjQyMTkgNC41MzgzMiAxNS40MjE5IDYuMTI4MTYgMTQuNDQxNCA3LjEwODY0TDkuMDI3MzQgMTIuNTIyN0M4LjUzNTA5IDEzLjAxNDkgNy44NjcwMSAxMy4yOTEzIDcuMTcwOSAxMy4yOTEzSDUuMzMzMDFDNC45ODc5NCAxMy4yOTExIDQuNzA4MDEgMTMuMDExNCA0LjcwODAxIDEyLjY2NjNWMTAuODI4NEM0LjcwODA1IDEwLjEzMjIgNC45ODQzOSA5LjQ2NDE1IDUuNDc2NTYgOC45NzE5MkwxMC44OTA2IDMuNTU3ODZaTTEzLjU1NzYgNC40NDE2NUMxMy4wNjU0IDMuOTQ5NzMgMTIuMjY3NiAzLjk0OTcxIDExLjc3NTQgNC40NDE2NUw2LjM2MDM1IDkuODU1NzFDNi4xMDI1OSAxMC4xMTM1IDUuOTU4MDUgMTAuNDYzOCA1Ljk1ODAxIDEwLjgyODRWMTIuMDQxM0g3LjE3MDlDNy41MzU0NyAxMi4wNDEzIDcuODg1NyAxMS44OTY3IDguMTQzNTUgMTEuNjM4OUwxMy41NTc2IDYuMjI0ODVDMTQuMDQ5OSA1LjczMjUyIDE0LjA0OTkgNC45MzM5NSAxMy41NTc2IDQuNDQxNjVaTTQgNi4wNDEyNkM0LjM0NDg4IDYuMDQxNDQgNC42MjQ3NSA2LjMyMTQgNC42MjUgNi42NjYyNkM0LjYyNSA3LjAxMTMzIDQuMzQ1MDMgNy4yOTEwOCA0IDcuMjkxMjZIMS4zMzMwMUMwLjk4Nzk0MiA3LjI5MTEzIDAuNzA4MDA4IDcuMDExMzYgMC43MDgwMDggNi42NjYyNkMwLjcwODI1NSA2LjMyMTM3IDAuOTg4MDk0IDYuMDQxMzkgMS4zMzMwMSA2LjA0MTI2SDRaTTYgMy4zNzUyNEM2LjM0NTAzIDMuMzc1NDIgNi42MjUgMy42NTUxNyA2LjYyNSA0LjAwMDI0QzYuNjI0ODUgNC4zNDUxOSA2LjM0NDk0IDQuNjI1MDcgNiA0LjYyNTI0SDEuMzMzMDFDMC45ODgwMzQgNC42MjUxMSAwLjcwODE1NiA0LjM0NTIxIDAuNzA4MDA4IDQuMDAwMjRDMC43MDgwMDggMy42NTUxNSAwLjk4Nzk0MiAzLjM3NTM4IDEuMzMzMDEgMy4zNzUyNEg2WiIgZmlsbD0iY3VycmVudENvbG9yIi8+PC9zdmc+')" data-page-node-id="zwzY3jOJUHWzyW5P0iuE34"></span></button><span class="ds-tooltip" role="tooltip">编辑</span></span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-foot" data-page-node-id="mJwVbSdGkTbWmMQVFmnONu">
+            <span class="pg-total" data-page-node-id="CUO1BkHBARGyQa0sYHxuQu">共 128 条</span>
+            <div class="pg" data-page-node-id="CzgQLSXhvSW3FTcdTMiJmC">
+              <button class="pg-item" aria-label="上一页" data-page-node-id="9tiybb5tPxdIidsNu2rNnc"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik05LjIyNDMyIDMuNTU3NjNDOS40Njg0IDMuMzEzNTUgOS44NjUwMSAzLjMxMzU1IDEwLjEwOTEgMy41NTc2M0MxMC4zNTMyIDMuODAxNzEgMTAuMzUzMiA0LjE5ODMyIDEwLjEwOTEgNC40NDI0TDYuNTUxNDcgOC4wMDAwMUwxMC4xMDkxIDExLjU1NzZDMTAuMzUzMiAxMS44MDE3IDEwLjM1MzIgMTIuMTk4MyAxMC4xMDkxIDEyLjQ0MjRDOS44NjUwMSAxMi42ODY1IDkuNDY4NCAxMi42ODY1IDkuMjI0MzIgMTIuNDQyNEw1LjIyNDMyIDguNDQyNEM0Ljk4MDI0IDguMTk4MzIgNC45ODAyNCA3LjgwMTcxIDUuMjI0MzIgNy41NTc2M0w5LjIyNDMyIDMuNTU3NjNaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')" data-page-node-id="43gC3CSkOnreFJJtuJxGCJ"></span></button>
+              <button class="pg-item" data-page-node-id="ozZ8V0udkIGaA7U7e90lq1">1</button>
+              <button class="pg-item is-active" data-page-node-id="kDeODUFILmKfedp8Uyv2s0">2</button>
+              <button class="pg-item" data-page-node-id="XGZjiqH5V630d1yEw1ZvFC">3</button>
+              <button class="pg-item pg-ellipsis" aria-label="展开更多页" data-page-node-id="4kdUcmnIL071MqxS3HWjyN">•••</button>
+              <button class="pg-item" data-page-node-id="jDxXvH9U8YdshGUMDDNJaP">22</button>
+              <button class="pg-item" aria-label="下一页" data-page-node-id="sCAYFiRyGVZhuHygmJ1nx7"><span class="ico" style="--u:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0iY3VycmVudENvbG9yIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik01Ljg5MDgyIDMuNTU3NjNDNi4xMzQ5IDMuMzEzNTUgNi41MzE1MSAzLjMxMzU1IDYuNzc1NTkgMy41NTc2M0wxMC43NzU2IDcuNTU3NjNDMTEuMDE5NyA3LjgwMTcxIDExLjAxOTcgOC4xOTgzMiAxMC43NzU2IDguNDQyNEw2Ljc3NTU5IDEyLjQ0MjRDNi41MzE1MSAxMi42ODY1IDYuMTM0OSAxMi42ODY1IDUuODkwODIgMTIuNDQyNEM1LjY0Njc0IDEyLjE5ODMgNS42NDY3NCAxMS44MDE3IDUuODkwODIgMTEuNTU3Nkw5LjQ0ODQ0IDguMDAwMDFMNS44OTA4MiA0LjQ0MjRDNS42NDY3NCA0LjE5ODMyIDUuNjQ2NzQgMy44MDE3MSA1Ljg5MDgyIDMuNTU3NjNaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=')" data-page-node-id="eiVG9SfrLwl2vcAWx9apMD"></span></button>
+              <span class="pg-size" data-page-node-id="a11nTq0mQvB2eG8rYcL1pP">
+                <select aria-label="每页条数" data-page-node-id="b22oUr1nRwC3fH9sZdM2qQ">
+                  <option data-page-node-id="c33pVs2oSxD4gI0tAeN3rR">10 条/页</option>
+                  <option data-page-node-id="d44qWt3pTyE5hJ1uBfO4sS">20 条/页</option>
+                  <option data-page-node-id="e55rXu4qUzF6iK2vCgP5tT">50 条/页</option>
+                </select>
+                <img class="icon-img" src="assets/icons/arrow_down.svg" alt="" aria-hidden="true" data-page-node-id="f66sYv5rVaG7jL3wDhQ6uU" />
+              </span>
+              <span class="pg-jumper" data-page-node-id="g77tZw6sWbH8kM4xEiR7vV">跳至 <input type="text" value="2" aria-label="跳至某页" data-page-node-id="h88uX7txcI9lN5yFjS8wW" /> 页</span>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // 读取持久化主题：localStorage 优先，其次跟随系统的暗色偏好
+      var stored = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (stored === 'dark' || (stored === null && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+
+      var btn = document.getElementById('themeToggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) {
+            document.documentElement.removeAttribute('data-theme');
+            localStorage.setItem('theme', 'light');
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            localStorage.setItem('theme', 'dark');
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

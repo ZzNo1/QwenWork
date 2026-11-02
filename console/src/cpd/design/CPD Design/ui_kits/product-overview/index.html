@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="en" data-page-node-id="Jh6q97qimmBDd9QVWVxDWo">
+  <head data-page-node-id="1AFae8D1QMil77PTdHeu9d">
+    <meta charset="utf-8" data-page-node-id="SWPkRnSfSNARcI8DXeSY0s">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="xTyGcjJ1UNEE7ldW5yoG8s">
+    <title>TraeWork Product Overview</title>
+    <meta
+      name="description"
+      content="A TraeWork product overview page built with the TraeWork design system." data-page-node-id="DvdAUxRBFKo4oDS1nv6W6y"
+    >
+    <link rel="icon" href="data:," data-page-node-id="vCOJGWaFH6mbVzgT9rmhMi">
+  <link rel="stylesheet" href="./colors_and_type.css" data-page-node-id="5vHVvM6ZGhDYBGK0YH445Y">
+  <link rel="stylesheet" href="./components.css" data-page-node-id="qozAyXGneJxVeaLyC6pZob">
+    <!-- Assumption: product-overview uses the repository-wide Light-only Colors and Type token sheet so product parsing resolves canonical token names. -->
+    <style>
+      :root {
+        color-scheme: light;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        min-width: 320px;
+        margin: var(--spacer-0);
+        background: var(--bg-base-default);
+        color: var(--text-default);
+        font-family: var(--body-base-font-family);
+        font-size: var(--body-base-font-size);
+        font-weight: var(--body-base-font-weight);
+        line-height: var(--body-base-line-height);
+        letter-spacing: var(--body-base-letter-spacing);
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        border: 0;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--border-brand);
+        outline-offset: var(--spacer-2);
+      }
+
+      .mono,
+      .num,
+      code {
+        font-family: var(--code-editor-font-family);
+        font-variant-numeric: tabular-nums;
+        font-feature-settings: "tnum" 1, "lnum" 1;
+      }
+
+      .icon {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        flex: 0 0 auto;
+        object-fit: contain;
+        vertical-align: middle;
+      }
+
+      .icon--16 {
+        width: var(--spacer-16);
+        height: var(--spacer-16);
+      }
+
+      .icon--20 {
+        width: var(--spacer-20);
+        height: var(--spacer-20);
+      }
+
+      .icon--24 {
+        width: var(--spacer-24);
+        height: var(--spacer-24);
+      }
+
+
+      .label-row {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--spacer-6);
+        line-height: var(--body-base-line-height);
+      }
+
+      .page-wrapper {
+        width: min(calc(100% - var(--spacer-40)), 1272px);
+        margin: var(--spacer-0) auto;
+      }
+
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: var(--bg-menu);
+      }
+
+      .header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: var(--spacer-64);
+        gap: var(--spacer-24);
+      }
+
+      .wordmark {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--spacer-8);
+        color: var(--text-default);
+        font-family: var(--font-family-heading);
+        font-size: var(--heading-sm-font-size);
+        line-height: var(--heading-sm-line-height);
+        font-weight: var(--font-weight-strong);
+        letter-spacing: var(--body-md-letter-spacing);
+        text-transform: uppercase;
+      }
+
+      .top-nav {
+        display: flex;
+        align-items: center;
+        gap: var(--spacer-4);
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--spacer-8);
+      }
+
+      .top-nav a,
+      .top-nav button {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--spacer-6);
+        min-height: var(--spacer-32);
+        border-radius: var(--radius-8);
+        padding: 0 var(--spacer-12);
+        background: transparent;
+        color: var(--text-secondary);
+      }
+
+      .top-nav a:hover,
+      .top-nav button:hover {
+        background: var(--bg-overlay-l1);
+        color: var(--text-default);
+      }
+
+      .ds-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--spacer-32);
+        gap: var(--spacer-8);
+        border-radius: var(--radius-8);
+        padding: 0 var(--spacer-16);
+        font-weight: var(--font-weight-medium);
+      }
+
+      .hero-section {
+        padding: calc(var(--spacer-64) + var(--spacer-32)) var(--spacer-0) var(--spacer-48);
+      }
+
+      .two-column {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: var(--spacer-24);
+      }
+
+      .hero-title {
+        grid-column: 1 / span 6;
+      }
+
+      .hero-body {
+        grid-column: 7 / span 6;
+        max-width: 620px;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        margin-bottom: 0;
+        color: var(--text-default);
+        font-family: var(--font-family-heading);
+        font-size: var(--heading-3xl-font-size);
+        line-height: var(--heading-3xl-line-height);
+        font-weight: var(--font-weight-strong);
+        letter-spacing: var(--body-md-letter-spacing);
+      }
+
+      .hero-body p,
+      .feature-copy p,
+      .split-body p,
+      .impact-intro {
+        color: var(--text-secondary);
+        font-size: var(--heading-sm-font-size);
+        line-height: var(--heading-sm-line-height);
+      }
+
+      .hero-body p {
+        margin-bottom: var(--spacer-24);
+      }
+
+      .feature-section {
+        padding-bottom: calc(var(--spacer-64) + var(--spacer-32));
+      }
+
+      .feature-card {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        align-items: stretch;
+        min-height: 512px;
+        gap: var(--spacer-24);
+        border-radius: var(--radius-16);
+        background: var(--bg-base-secondary);
+        padding: var(--spacer-32);
+      }
+
+      .feature-copy {
+        grid-column: 1 / span 4;
+        display: flex;
+        align-self: stretch;
+        min-height: 448px;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: var(--spacer-8) 0 var(--spacer-0);
+      }
+
+      .feature-copy h2,
+      .section-heading {
+        margin-bottom: 0;
+        color: var(--text-default);
+        font-family: var(--font-family-heading);
+        font-size: var(--heading-3xl-font-size);
+        line-height: var(--heading-3xl-line-height);
+        font-weight: var(--font-weight-strong);
+        letter-spacing: var(--body-md-letter-spacing);
+      }
+
+      .feature-copy__body {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--spacer-16);
+        margin-bottom: var(--spacer-64);
+      }
+
+      .feature-copy__body p {
+        max-width: 310px;
+        margin-bottom: var(--spacer-0);
+      }
+
+      .media-frame {
+        grid-column: 5 / span 8;
+        display: flex;
+        align-self: stretch;
+        min-height: 448px;
+        overflow: hidden;
+        border-radius: var(--radius-12);
+        background:
+          linear-gradient(135deg, var(--bg-brand-popup), transparent 52%),
+          var(--bg-overlay-l1);
+        padding: var(--spacer-40);
+      }
+
+      .product-shot {
+        position: relative;
+        flex: 1 1 auto;
+        height: 100%;
+        min-height: 368px;
+        overflow: hidden;
+        border: 1px solid var(--border-neutral-l2);
+        border-radius: var(--radius-12);
+        background: var(--bg-invert-active);
+        color: var(--text-white);
+      }
+
+      .shot-rail {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 27%;
+        border-right: 1px solid var(--border-neutral-l3);
+        background: var(--bg-invert);
+        color: var(--text-white);
+        padding: var(--spacer-20);
+      }
+
+      .shot-rail .rail-line,
+      .code-line {
+        height: var(--spacer-10);
+        border-radius: var(--radius-4);
+        background: currentColor;
+        opacity: 0.16;
+      }
+
+      .shot-rail .rail-line + .rail-line {
+        margin-top: var(--spacer-16);
+      }
+
+      .shot-rail .rail-line:nth-child(1) {
+        width: 64%;
+      }
+
+      .shot-rail .rail-line:nth-child(2) {
+        width: 42%;
+      }
+
+      .shot-rail .rail-line:nth-child(3) {
+        width: 78%;
+      }
+
+      .shot-rail .rail-line:nth-child(4) {
+        width: 56%;
+      }
+
+      .shot-rail .rail-line:nth-child(5) {
+        width: 70%;
+      }
+
+      .shot-main {
+        position: absolute;
+        inset: 0 0 0 27%;
+        display: grid;
+        grid-template-rows: var(--spacer-48) 1fr;
+      }
+
+      .shot-top {
+        display: flex;
+        align-items: center;
+        gap: var(--spacer-12);
+        border-bottom: 1px solid var(--border-neutral-l3);
+        padding: 0 var(--spacer-20);
+        color: var(--text-white);
+      }
+
+      .shot-chip {
+        min-height: calc(var(--spacer-20) + var(--spacer-2));
+        border-radius: var(--radius-8);
+        background: var(--bg-brand);
+        padding: var(--spacer-2) var(--spacer-8);
+        color: var(--text-onbrand);
+        font-size: var(--body-sm-font-size);
+        line-height: var(--body-sm-line-height);
+      }
+
+      .shot-code {
+        display: grid;
+        align-content: start;
+        gap: var(--spacer-12);
+        padding: var(--spacer-24);
+      }
+
+      .code-line:nth-child(2),
+      .code-line:nth-child(5),
+      .code-line:nth-child(8) {
+        width: 72%;
+      }
+
+      .code-line:nth-child(3),
+      .code-line:nth-child(6) {
+        width: 46%;
+      }
+
+      .code-line:nth-child(4),
+      .code-line:nth-child(7) {
+        width: 88%;
+      }
+
+      .split-section {
+        border-top: 1px solid var(--border-neutral-l1);
+        padding: var(--spacer-48) var(--spacer-0) calc(var(--spacer-64) + var(--spacer-32));
+      }
+
+      .split-heading {
+        grid-column: 1 / span 5;
+      }
+
+      .split-body {
+        grid-column: 7 / span 6;
+        display: grid;
+        gap: var(--spacer-24);
+      }
+
+      .split-body p {
+        margin-bottom: 0;
+      }
+
+      .body-link {
+        width: fit-content;
+        border-bottom: 1px solid currentColor;
+        color: var(--text-brand);
+      }
+
+      .use-case-grid,
+      .impact-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--spacer-32) var(--spacer-48);
+      }
+
+      .use-case,
+      .impact-item {
+        display: grid;
+        gap: var(--spacer-12);
+      }
+
+      .case-index {
+        color: var(--text-default);
+        font-family: var(--font-family-mono);
+        font-size: var(--body-md-font-size);
+        line-height: var(--body-md-line-height);
+        font-weight: var(--font-weight-code);
+      }
+
+      .use-case h3,
+      .impact-item h3,
+      .faq-question {
+        margin-bottom: 0;
+        color: var(--text-default);
+        font-size: var(--heading-xl-font-size);
+        line-height: var(--heading-xl-line-height);
+        font-weight: var(--font-weight-strong);
+        letter-spacing: var(--body-md-letter-spacing);
+      }
+
+      .use-case p,
+      .impact-item p,
+      .faq-answer {
+        margin-bottom: 0;
+        color: var(--text-secondary);
+        font-size: var(--body-base-font-size);
+        line-height: var(--body-base-line-height);
+      }
+
+      .impact-body {
+        display: grid;
+        gap: var(--spacer-32);
+      }
+
+      .faq-list {
+        display: grid;
+        border-top: 1px solid var(--border-neutral-l1);
+      }
+
+      details {
+        border-bottom: 1px solid var(--border-neutral-l1);
+        padding: var(--spacer-20) 0;
+      }
+
+      summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacer-24);
+        cursor: pointer;
+        list-style: none;
+      }
+
+      summary::-webkit-details-marker {
+        display: none;
+      }
+
+      summary .icon {
+        color: var(--icon-default);
+        transition: transform 160ms ease;
+      }
+
+      details[open] summary .icon {
+        transform: rotate(45deg);
+      }
+
+      .faq-answer {
+        max-width: 640px;
+        margin-top: var(--spacer-16);
+      }
+
+      .prefooter {
+        background: var(--bg-invert-active);
+        color: var(--text-white);
+      }
+
+      .prefooter-cta {
+        display: grid;
+        justify-items: center;
+        gap: var(--spacer-24);
+        min-height: 368px;
+        padding: calc(var(--spacer-64) + var(--spacer-48)) var(--spacer-0) calc(var(--spacer-64) + var(--spacer-32));
+        text-align: center;
+      }
+
+      .prefooter-cta h2 {
+        margin-bottom: 0;
+        color: inherit;
+        font-family: var(--font-family-heading);
+        font-size: var(--heading-3xl-font-size);
+        line-height: var(--heading-3xl-line-height);
+        font-weight: var(--font-weight-strong);
+        letter-spacing: var(--body-md-letter-spacing);
+      }
+
+      .prefooter-cta p {
+        max-width: 620px;
+        margin-bottom: 0;
+        color: currentColor;
+        opacity: 0.72;
+        font-size: var(--heading-sm-font-size);
+        line-height: var(--heading-sm-line-height);
+      }
+
+      .prefooter .ds-btn--secondary {
+        background: var(--bg-base-default);
+        color: var(--text-default);
+      }
+
+      .site-footer {
+        border-top: 1px solid var(--border-neutral-l3);
+        background: var(--bg-invert-active);
+        color: var(--text-white);
+      }
+
+      .footer-grid {
+        display: grid;
+        grid-template-columns: 1.2fr repeat(4, minmax(120px, 1fr));
+        gap: var(--spacer-48);
+        padding: var(--spacer-64) 0;
+      }
+
+      .footer-brand {
+        align-content: start;
+      }
+
+      .footer-col {
+        display: grid;
+        align-content: start;
+        gap: var(--spacer-12);
+      }
+
+      .footer-col h3 {
+        margin-bottom: var(--spacer-8);
+        color: inherit;
+        font-size: var(--body-base-font-size);
+        line-height: var(--body-base-line-height);
+        font-weight: var(--font-weight-medium);
+      }
+
+      .footer-col a {
+        color: currentColor;
+        opacity: 0.68;
+      }
+
+      .footer-col a:hover {
+        opacity: 1;
+      }
+
+      .footer-bottom {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--spacer-16);
+        border-top: 1px solid var(--border-neutral-l3);
+        padding: var(--spacer-20) 0;
+        color: currentColor;
+        font-size: var(--body-sm-font-size);
+        line-height: var(--body-sm-line-height);
+        opacity: 0.72;
+      }
+
+      @media (max-width: 1024px) {
+        .page-wrapper {
+          width: min(calc(100% - var(--spacer-32)), 900px);
+        }
+
+        .top-nav,
+        .header-actions .ds-btn {
+          display: none;
+        }
+
+        .hero-section {
+          padding: var(--spacer-64) var(--spacer-0) var(--spacer-40);
+        }
+
+        .two-column,
+        .feature-card {
+          grid-template-columns: 1fr;
+        }
+
+        .hero-title,
+        .hero-body,
+        .feature-copy,
+        .media-frame,
+        .split-heading,
+        .split-body {
+          grid-column: auto;
+        }
+
+        .feature-card {
+          min-height: 0;
+          padding: var(--spacer-24);
+        }
+
+        .feature-copy {
+          min-height: 0;
+          gap: var(--spacer-32);
+        }
+
+        .feature-copy__body {
+          margin-bottom: var(--spacer-0);
+        }
+
+        .media-frame {
+          min-height: 360px;
+          padding: var(--spacer-24);
+        }
+
+        .split-section {
+          padding-bottom: calc(var(--spacer-64) + var(--spacer-8));
+        }
+
+        .split-heading {
+          margin-bottom: var(--spacer-32);
+        }
+
+        .footer-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 720px) {
+        .page-wrapper {
+          width: min(calc(100% - var(--spacer-32)), 560px);
+        }
+
+        .header-inner {
+          min-height: var(--spacer-64);
+        }
+
+        h1 {
+          font-size: var(--heading-2xl-font-size);
+          line-height: var(--heading-2xl-line-height);
+        }
+
+        .hero-body p,
+        .feature-copy p,
+        .split-body p,
+        .impact-intro,
+        .prefooter-cta p {
+          font-size: var(--body-base-font-size);
+          line-height: var(--body-base-line-height);
+        }
+
+        .feature-copy h2,
+        .section-heading {
+          font-size: var(--heading-2xl-font-size);
+          line-height: var(--heading-2xl-line-height);
+        }
+
+      .feature-section {
+          padding-bottom: calc(var(--spacer-64) + var(--spacer-8));
+        }
+
+        .feature-card {
+          border-radius: var(--radius-12);
+          padding: var(--spacer-20);
+        }
+
+        .media-frame {
+          min-height: 280px;
+          padding: var(--spacer-16);
+        }
+
+        .product-shot {
+          min-height: 240px;
+        }
+
+        .shot-rail {
+          width: 34%;
+          padding: var(--spacer-16);
+        }
+
+        .shot-main {
+          left: 34%;
+        }
+
+        .use-case-grid,
+        .impact-grid {
+          grid-template-columns: 1fr;
+          gap: var(--spacer-32);
+        }
+
+        .use-case h3,
+        .impact-item h3,
+        .faq-question {
+          font-size: var(--heading-lg-font-size);
+          line-height: var(--heading-lg-line-height);
+        }
+
+        .prefooter-cta {
+          min-height: 320px;
+          padding: calc(var(--spacer-64) + var(--spacer-24)) var(--spacer-0) calc(var(--spacer-64) + var(--spacer-8));
+        }
+
+        .prefooter-cta h2 {
+          font-size: var(--heading-2xl-font-size);
+          line-height: var(--heading-2xl-line-height);
+        }
+
+        .footer-grid {
+          grid-template-columns: 1fr;
+          gap: var(--spacer-32);
+          padding: var(--spacer-48) 0;
+        }
+
+        .footer-bottom {
+          flex-direction: column;
+        }
+      }
+
+      /* Inline asset icon normalization: keep uploaded HTML independent from external SVG styling. */
+      [data-asset-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent !important;
+        -webkit-mask: none !important;
+        mask: none !important;
+      }
+
+      [data-asset-icon] > svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        flex: 0 0 auto;
+      }
+
+      .asset-inline-icon {
+        width: 16px;
+        height: 16px;
+        flex: 0 0 auto;
+      }
+    
+
+    /* design-library-creator layout guard */
+    .uikit-shell { width: 100%; max-width: 1184px; margin: 0 auto; overflow: hidden; display: block; }
+    .uikit-sidebar { min-width: 0; overflow: hidden; max-width: 100%; }
+    .uikit-main { min-width: 0; }
+    .uikit-toolbar { min-width: 0; display: flex; align-items: center; gap: var(--spacer-8); }
+    .uikit-responsive-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacer-16); }
+    .uikit-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+    .uikit-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .uikit-nowrap { white-space: nowrap; flex-shrink: 0; }
+    .uikit-action-cell { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 160px; overflow: hidden; }
+    .uikit-action { min-width: 0; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    [data-component] { min-width: 0; max-width: 100%; overflow: hidden; }
+    @media (max-width: 900px) { .uikit-shell { grid-template-columns: minmax(0, 1fr); } .uikit-responsive-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .uikit-toolbar { flex-direction: column; align-items: stretch; } .uikit-responsive-grid { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  </head>
+  <body data-layout-guard="uikit-v1" data-page-node-id="IdR24YToETt2rHWFPMXIyT">
+    <header class="site-header" data-page-node-id="F7SPA5pHjGFikmCSBHfQxT">
+      <div class="page-wrapper header-inner" data-page-node-id="dAEwZc1PRDnyZkz1hY6CeW">
+        <a class="wordmark" href="#top" aria-label="TraeWork home" data-page-node-id="iuXQKzAOuRJuBUpaRzrqF6">
+          <span data-page-node-id="zB0RaWBPSA5VlIIbIqxn4U">TraeWork</span>
+        </a>
+
+        <nav class="top-nav" aria-label="Primary navigation" data-page-node-id="LIEeBAifIhLNnKDzjtjgJx">
+          <a href="#narrative" data-page-node-id="tFM6NIT2wPrlpTdYRphfJX">Research</a>
+          <a href="#safety" data-page-node-id="aiPozw4LSCAyB74LOra8GD">Policy</a>
+          <button type="button" data-page-node-id="UVPf9TSQwHKhTcZ8qZVyEo">
+            Commitments
+            <span class="icon icon--16 icon--down" aria-hidden="true" data-asset-icon="../../assets/icons/Down.svg" data-page-node-id="tt9e5n78imqY3gXQiUlyva"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="9qCxnDr7qaEVjuS4uUTm7e" style="color:var(--icon-secondary)"><path d="M10.2249 6.22429C10.469 5.98059 10.8647 5.98048 11.1087 6.22429C11.3528 6.46837 11.3528 6.86498 11.1087 7.10905L9.14876 9.06804C8.51414 9.70255 7.48548 9.70261 6.8509 9.06804L4.89094 7.10905C4.64687 6.86498 4.64687 6.46837 4.89094 6.22429C5.13502 5.98021 5.53163 5.98021 5.77571 6.22429L7.73469 8.18425C7.88112 8.33067 8.1185 8.3306 8.26497 8.18425L10.2249 6.22429Z" fill="currentColor" data-page-node-id="hAf1rOCimwzGxMBhpINixo"/></svg></span>
+          </button>
+          <button type="button" data-page-node-id="oBHFl0Fxqevtt2IPwxoYwS">
+            Learn
+            <span class="icon icon--16 icon--down" aria-hidden="true" data-asset-icon="../../assets/icons/Down.svg" data-page-node-id="gAfWpCPbEYd4ki4dPrtReQ"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="cGRPOfCx0hsMzavEgp6t0I" style="color:var(--icon-secondary)"><path d="M10.2249 6.22429C10.469 5.98059 10.8647 5.98048 11.1087 6.22429C11.3528 6.46837 11.3528 6.86498 11.1087 7.10905L9.14876 9.06804C8.51414 9.70255 7.48548 9.70261 6.8509 9.06804L4.89094 7.10905C4.64687 6.86498 4.64687 6.46837 4.89094 6.22429C5.13502 5.98021 5.53163 5.98021 5.77571 6.22429L7.73469 8.18425C7.88112 8.33067 8.1185 8.3306 8.26497 8.18425L10.2249 6.22429Z" fill="currentColor" data-page-node-id="Zs1TAZUyCpjqHAudpWz3rh"/></svg></span>
+          </button>
+          <a href="#impact" data-page-node-id="oVMBhOHn0b16ryTxyYNhrP">News</a>
+        </nav>
+
+        <div class="header-actions" data-page-node-id="YGjPsoyhXDLHSKykn5TGtw">
+          <a class="ds-btn ds-btn--secondary" href="#use-cases" data-page-node-id="uJVYcANPeI32CYK8Wdbciq">See use cases</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" data-page-node-id="4rCpyJtvnbK4jrrUBuICwm">
+      <article data-page-node-id="CEkvb8n95rzo3x7vcBrngH">
+        <section class="hero-section" data-page-node-id="aABiizF19gku7WeJnoRWv2">
+          <div class="page-wrapper two-column" data-page-node-id="8kGfTeNbN4Yf8OiFwu2uHS">
+            <div class="hero-title" data-page-node-id="aW61UY48EMuFSpNuiBpTqa">
+              <h1 data-page-node-id="OPvVLtFZP5M6Gh3qUWpNZ9">TraeWork for Teams</h1>
+            </div>
+            <div class="hero-body" data-page-node-id="FFCzSdef6ZekbjfZOzXGlk">
+              <p data-page-node-id="KsTF4sg8b4vPactlt3gtFO">
+                TraeWork is a calm workspace for planning, documenting, assigning, and reviewing work across teams. It keeps decisions, owners, deadlines, and AI-assisted workflows in one readable system.
+              </p>
+              <a class="ds-btn ds-btn--primary" href="#try" data-page-node-id="H1q80zSVFAZ7SmlqpRGXKl">Get started</a>
+            </div>
+          </div>
+        </section>
+
+        <section class="feature-section" data-page-node-id="F014fpc0TXtIjYJve8H2jx">
+          <div class="page-wrapper" data-page-node-id="uUCd5jyanZEOW2SJXpIFqM">
+            <div class="feature-card" data-page-node-id="qBGRZUmd9ndWmp80SzCd4m">
+              <div class="feature-copy" data-page-node-id="JjWlJD2Zw5vTbZ9wOuMtVk">
+                <h2 data-page-node-id="PGBzCK8mzYE6fGg9LJCuTz">Structured work, not scattered updates</h2>
+                <div class="feature-copy__body" data-page-node-id="EgtMapQ8eaeQECJNStrtwR">
+                  <p data-page-node-id="oM8sSTuA4mSstPKJIbKzm5">Describe a goal, attach the right context, and turn it into tracked work with owners, checkpoints, and reviewable outcomes.</p>
+                  <a class="ds-btn ds-btn--secondary" href="#use-cases" data-page-node-id="Q6c5b6AfHDBGrokP1cPe4T">
+                    Explore TraeWork
+                    <span class="icon icon--16 icon--arrow-right" aria-hidden="true" data-asset-icon="../../assets/icons/arrow-right.svg" data-page-node-id="Lxp23N2DEPCufLvilMiTB5"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="5taw3GRbcKHaKhFsaD9fjn" style="color:var(--icon-default-hover)"><path d="M8.89062 3.55722C9.13461 3.31335 9.53132 3.31348 9.77539 3.55722L13.7754 7.55722C14.0194 7.80126 14.0194 8.1979 13.7754 8.44199L9.77539 12.442C9.53131 12.6861 9.1347 12.6861 8.89062 12.442C8.64685 12.1979 8.64665 11.8012 8.89062 11.5572L11.8232 8.6246H2.66699C2.32181 8.6246 2.04199 8.34478 2.04199 7.9996C2.0422 7.6546 2.32194 7.3746 2.66699 7.3746H11.8232L8.89062 4.44199C8.64685 4.19788 8.64665 3.8012 8.89062 3.55722Z" fill="currentColor" data-page-node-id="5gLCDaoCzCv0IJVzosP7ko"/></svg></span>
+                  </a>
+                </div>
+              </div>
+
+              <figure class="media-frame" aria-label="Product workflow preview" data-page-node-id="vleMUfKcDlpnP2pQZq9vrr">
+                <div class="product-shot" data-page-node-id="rtPtBbOT595cJmyz2P4Cv5">
+                  <div class="shot-rail" aria-hidden="true" data-page-node-id="JdsfEAJJREsKsiBcnjEcNq">
+                    <div class="rail-line" data-page-node-id="85Eon8qCI7cQOhHcNyGECr"></div>
+                    <div class="rail-line" data-page-node-id="rW2Lv10AozDMqddACzv1Rn"></div>
+                    <div class="rail-line" data-page-node-id="dqv6pUcQzTk7EVJ7Ftg7wD"></div>
+                    <div class="rail-line" data-page-node-id="suXjztVa2iJiFHyNItNkA4"></div>
+                    <div class="rail-line" data-page-node-id="8gFhAfs9RgJF1AQ4hO5Xvt"></div>
+                  </div>
+                  <div class="shot-main" aria-hidden="true" data-page-node-id="cmTMWUDCgWgGw00YY7Fnix">
+                    <div class="shot-top" data-page-node-id="y2wA6nxj1w6iRCpF7aRfds">
+                      <span class="shot-chip" data-page-node-id="9qkfzNWQgMg9SBRa2IXRVn">Plan</span>
+                      <span class="mono" data-page-node-id="E05hNl5rA9vRXiuXfl1uFv">launch-readiness-plan</span>
+                    </div>
+                    <div class="shot-code" data-page-node-id="rcp9JfpX6gjsf4x78fksSB">
+                      <div class="code-line" data-page-node-id="24rEWiRkEYdr0p7K1hiZuZ"></div>
+                      <div class="code-line" data-page-node-id="hSRwxc4kZTuYNM7UMQxRhS"></div>
+                      <div class="code-line" data-page-node-id="0qJnZgGfjgts3JHHAZiT1q"></div>
+                      <div class="code-line" data-page-node-id="WFhzzbblWgnmGPb46reJ5Q"></div>
+                      <div class="code-line" data-page-node-id="BZFS8DK0ZgdCw6i29hnxp5"></div>
+                      <div class="code-line" data-page-node-id="AEyElAbBI7aD5iNFnmGNbv"></div>
+                      <div class="code-line" data-page-node-id="J8yWiVX4RvvxYqgRQuGzUm"></div>
+                      <div class="code-line" data-page-node-id="Muldqjl7NmsoO9fuZjajr3"></div>
+                    </div>
+                  </div>
+                </div>
+              </figure>
+            </div>
+          </div>
+        </section>
+
+        <section id="narrative" class="split-section" data-page-node-id="j7nM1CgpnxAwBJ1HdcfUkF">
+          <div class="page-wrapper two-column" data-page-node-id="4nLznL1uGPqEWhs6E4ebJq">
+            <div class="split-heading" data-page-node-id="N70EOUAH5pB4fOfxVZoP16">
+              <h2 class="section-heading" data-page-node-id="xQKZDagVFXD7kVbeUsVIr0">From context to coordinated action</h2>
+            </div>
+            <div class="split-body" data-page-node-id="P5rdS1DemG44IUcq2zBtBF">
+              <p data-page-node-id="ZHLdBce2CN6dgy4b4L4JYZ">
+                Team work often gets split across chat threads, documents, spreadsheets, tasks, and meetings. TraeWork brings those fragments together so a project can move from discussion to decision without losing the reasoning behind it.
+              </p>
+              <p data-page-node-id="Y3F7Af4ySWxw3QEQpgNb6X">
+                Product, operations, design, engineering, and leadership can all work from the same shared page: what changed, who owns it, what is blocked, and what needs to happen next.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="use-cases" class="split-section" data-page-node-id="woDNRlcfldnaVFaATMXZME">
+          <div class="page-wrapper two-column" data-page-node-id="bO6ULXw1OF5VkpcK0Sr323">
+            <div class="split-heading" data-page-node-id="JWx7dfDADGN8LrPUxoctWd">
+              <h2 class="section-heading" data-page-node-id="WTSuIkUhXgDGY1uoIIz0if">Common use cases for TraeWork</h2>
+            </div>
+            <div class="split-body use-case-grid" data-page-node-id="ZGNdQXh2KvRoEaG4AJd1bN">
+              <div class="use-case" data-page-node-id="Brw3fIyrXTgs50CUrqeBUY">
+                <span class="case-index" data-page-node-id="KJWvUYDCHPQVgoP1T9Kqwc">01</span>
+                <h3 data-page-node-id="p25vc7EA85uCuRBKcNLImE">Run product reviews</h3>
+                <p data-page-node-id="lS71ND2w8D1BiBAsSQxryo">Collect scope, evidence, metrics, decisions, and owner notes in one review surface before a roadmap call.</p>
+              </div>
+              <div class="use-case" data-page-node-id="AZABlG7YWnUwArrvFMKteM">
+                <span class="case-index" data-page-node-id="AErQRosCzp4QrThLgtM3Ye">02</span>
+                <h3 data-page-node-id="AElh7Qn22ZYaMx8wDWOFQj">Coordinate launch work</h3>
+                <p data-page-node-id="YAaVKiF1HDxsEzIfMVKLw5">Break launch plans into tracks for product, design, engineering, legal, marketing, and support without losing the shared timeline.</p>
+              </div>
+              <div class="use-case" data-page-node-id="JAZ6O197Qj4VoosNbJpSVr">
+                <span class="case-index" data-page-node-id="EpILOZoJ2KYGm0c1dfRFpa">03</span>
+                <h3 data-page-node-id="l7ezQ7Dl6iWswaXn1DaQEl">Turn meetings into plans</h3>
+                <p data-page-node-id="XGkxbsOD9WnTN9IsgJ4vny">Convert meeting notes into decisions, tasks, risks, and follow-ups that remain connected to the original discussion.</p>
+              </div>
+              <div class="use-case" data-page-node-id="sEGoij9EIDsTncah3mici4">
+                <span class="case-index" data-page-node-id="uGrTJEnRBn5s2Q5uhq9Wzl">04</span>
+                <h3 data-page-node-id="BHCehD6ONOnInyLWA8pHfW">Track cross-team risks</h3>
+                <p data-page-node-id="DO3aHMQ8upZVRZBQ8EW6iP">Surface dependencies, overdue decisions, missing approvals, and unclear ownership before they become release blockers.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="split-section" data-page-node-id="LDwkeKjvURkEMehbaRcfCv">
+          <div class="page-wrapper two-column" data-page-node-id="v8r0sasDBbE3AXuwO30153">
+            <div class="split-heading" data-page-node-id="3pnaPIqHcg5gwAIwErTdZq">
+              <h2 class="section-heading" data-page-node-id="xhOS7TrXlKQaPYuen3t4Oz">Making complex work easier to read</h2>
+            </div>
+            <div class="split-body" data-page-node-id="pTfA1JCAP0HnsqDzNmp6kY">
+              <p data-page-node-id="FBXuhHhRUvxfnKRdjKlBXY">
+                TraeWork is designed for teams that need a shared operating layer. Instead of forcing every update into a ticket or every decision into a meeting, it gives each project a living workspace that is structured enough to act on and light enough to keep current.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="impact" class="split-section" data-page-node-id="uBzsykL4ocZEQYcPzCNpYW">
+          <div class="page-wrapper two-column" data-page-node-id="hmKEleuyvhswaCn14Gt2F8">
+            <div class="split-heading" data-page-node-id="YUIEG3V8A3pTKDMve80XfQ">
+              <h2 class="section-heading" data-page-node-id="iqRh6OrXv22Zts4s3slYoE">How TraeWork impacts teams</h2>
+            </div>
+            <div class="split-body impact-body" data-page-node-id="ECzIG9EvvdFsoQ4vpYYloX">
+              <p class="impact-intro" data-page-node-id="quhF3pBBnFEgMutShH2iOI">
+                Teams use TraeWork to reduce status drift, shorten handoffs, and make project state easier to inspect. The value is not more dashboards; it is fewer missing links between context and action.
+              </p>
+              <div class="impact-grid" data-page-node-id="RaC0qH54OxXKqxIU3BXMPb">
+                <div class="impact-item" data-page-node-id="MHhMBxbXkuaanVJuv6ED5m">
+                  <h3 data-page-node-id="t3A3PHctho73DMBC5sjGnw">Clearer leadership reviews</h3>
+                  <p data-page-node-id="BncOKbLpA5hAfT6EbkICJp"><strong data-page-node-id="FnM3OuyRykScJ330UfacEE">Northstar Product</strong> replaced scattered weekly updates with one review page that combines decisions, metrics, risks, and owners.</p>
+                </div>
+                <div class="impact-item" data-page-node-id="nZBrWW3C6l5ENQnCH7hkzU">
+                  <h3 data-page-node-id="ZpoqcxTSQ7nFJ1q6q6BOxQ">Shorter handoff cycles</h3>
+                  <p data-page-node-id="sWCq2Q5TrV8kQgW1gx4H9j"><strong data-page-node-id="gGPoPdu6ciC6cFqOMyWQib">FieldOps Studio</strong> moved launch handoffs into TraeWork so design, sales, and support could see the same readiness checklist.</p>
+                </div>
+                <div class="impact-item" data-page-node-id="p9B1EFH1ar8TIRUoHcGfWY">
+                  <h3 data-page-node-id="e8Le03tP61LOPHWppkNDR9">More durable decisions</h3>
+                  <p data-page-node-id="b4huQe8qwQyKcHjoZUGAH6"><strong data-page-node-id="aQMAVOXFYsmdi8R38h8Agd">Atlas Cloud</strong> linked decision records to tasks and milestones, making it easier for new teammates to understand why priorities changed.</p>
+                </div>
+                <div class="impact-item" data-page-node-id="kkLHfYeAT9QAzT7yw66bWq">
+                  <h3 data-page-node-id="zQHizNYDHXNDae10ex7dca">Fewer hidden blockers</h3>
+                  <p data-page-node-id="OYGOQFJh42LWf8sQAjrDDM"><strong data-page-node-id="MBNSUdMIussi9HsMoRUK0N">Riverline AI</strong> used dependency views to catch missing approvals before a rollout, keeping the team aligned without extra meetings.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="safety" class="split-section" data-page-node-id="yhvhJa2zef7KBZ0HPfdS6Q">
+          <div class="page-wrapper two-column" data-page-node-id="YqqKmvKvmbnh6Zm3RjtXtE">
+            <div class="split-heading" data-page-node-id="qMkvsxzaPENSaOmRCFvkBG">
+              <h2 class="section-heading" data-page-node-id="6usHQHvkAyIUOdKlfkwNfi">Control and trust</h2>
+            </div>
+            <div class="split-body" data-page-node-id="fCsFe2ePG9u57ixrAmTzPh">
+              <p data-page-node-id="aAdehVUmxZehwcemnBW8YD">
+                TraeWork keeps permission and ownership visible. Teams decide who can create plans, approve changes, assign work, publish updates, and archive completed project context.
+              </p>
+              <p data-page-node-id="Vfc7vbM1xyThSvLyqvX9RW">
+                Every workspace can show what changed, who changed it, and which decision or project goal it belongs to. That makes AI-assisted summaries useful without turning them into hidden authority.
+              </p>
+              <a class="body-link" href="#faq" data-page-node-id="auJ6VIhOjWau18nOwguB2d">
+                Read how TraeWork handles team control
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section id="faq" class="split-section" data-page-node-id="QeujIFTcOIK9HBCwXkWKHg">
+          <div class="page-wrapper two-column" data-page-node-id="u9IAUHHSvsjzZ3HtIND1u0">
+            <div class="split-heading" data-page-node-id="6E0XP4B7bs1GfO1CWSp6Xs">
+              <h2 class="section-heading" data-page-node-id="t8yCUuC2YVoGxufd4gnKoW">FAQ</h2>
+            </div>
+            <div class="split-body" data-page-node-id="yPpRTE28EfabpTHBQeLCwZ">
+              <div class="faq-list" data-page-node-id="13en8EGFpl6jjdjjLsQW1z">
+                <details data-page-node-id="apwsAAR4Xy2LawdgNAsd28">
+                  <summary data-page-node-id="xZNMAuxMTTe8VGHCmWaDcR">
+                    <span class="faq-question" data-page-node-id="sVAYyrIjeWa0U0fkDVYPnf">What is TraeWork?</span>
+                    <span class="icon icon--20 icon--plus" aria-hidden="true" data-asset-icon="../../assets/icons/Plus.svg" data-page-node-id="71Of9UbYBzKMMyGlIJvIEI"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="OPsoV890ho43kkJq5qr079" style="color:var(--icon-default)"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 4C8.3682 4 8.66667 4.29848 8.66667 4.66667V7.33333H11.3333C11.7015 7.33333 12 7.6318 12 8C12 8.3682 11.7015 8.66667 11.3333 8.66667H8.66667V11.3333C8.66667 11.7015 8.3682 12 8 12C7.6318 12 7.33333 11.7015 7.33333 11.3333V8.66667H4.66667C4.29848 8.66667 4 8.3682 4 8C4 7.6318 4.29848 7.33333 4.66667 7.33333H7.33333V4.66667C7.33333 4.29848 7.6318 4 8 4Z" fill="currentColor" data-page-node-id="85tBJ36jelIUKAZFvChnZH"/></svg></span>
+                  </summary>
+                  <p class="faq-answer" data-page-node-id="WGGvEixZvgjq8HVxvlq7Kt">
+                    TraeWork is a structured work hub for teams. It combines planning, documentation, task ownership, decision records, and AI-assisted summaries into one product workspace.
+                  </p>
+                </details>
+                <details data-page-node-id="0dbZMB3LLsdR5SVRIjEGkz">
+                  <summary data-page-node-id="4ZZP9yIF4hziyF5WgSslLl">
+                    <span class="faq-question" data-page-node-id="h1G0SBvnTi4jYbJ4wEOYhO">Who should use TraeWork?</span>
+                    <span class="icon icon--20 icon--plus" aria-hidden="true" data-asset-icon="../../assets/icons/Plus.svg" data-page-node-id="rSyKdoZi4tX9RoV4yxvmnh"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="20veBnWbwmLdmxSs6hsVnl" style="color:var(--icon-default)"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 4C8.3682 4 8.66667 4.29848 8.66667 4.66667V7.33333H11.3333C11.7015 7.33333 12 7.6318 12 8C12 8.3682 11.7015 8.66667 11.3333 8.66667H8.66667V11.3333C8.66667 11.7015 8.3682 12 8 12C7.6318 12 7.33333 11.7015 7.33333 11.3333V8.66667H4.66667C4.29848 8.66667 4 8.3682 4 8C4 7.6318 4.29848 7.33333 4.66667 7.33333H7.33333V4.66667C7.33333 4.29848 7.6318 4 8 4Z" fill="currentColor" data-page-node-id="KnPbIHG1KBfsLVjZU0kiL5"/></svg></span>
+                  </summary>
+                  <p class="faq-answer" data-page-node-id="f6rCDoAi1D13etiyZ2UxHO">
+                    Product teams, operations teams, design groups, engineering leads, founders, and cross-functional project owners can use it to keep work readable and accountable.
+                  </p>
+                </details>
+                <details data-page-node-id="KsWQhWCfQBHrKZmECKOkBS">
+                  <summary data-page-node-id="cbpQeE1CGFSdDdtxpopPpn">
+                    <span class="faq-question" data-page-node-id="w9spvPljakDrAQy86l6o2C">How does TraeWork use AI?</span>
+                    <span class="icon icon--20 icon--plus" aria-hidden="true" data-asset-icon="../../assets/icons/Plus.svg" data-page-node-id="cn77Czfr3fw5RKVpJuISvr"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="E5ESrqp7pftc1CCjX1lNRN" style="color:var(--icon-default)"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 4C8.3682 4 8.66667 4.29848 8.66667 4.66667V7.33333H11.3333C11.7015 7.33333 12 7.6318 12 8C12 8.3682 11.7015 8.66667 11.3333 8.66667H8.66667V11.3333C8.66667 11.7015 8.3682 12 8 12C7.6318 12 7.33333 11.7015 7.33333 11.3333V8.66667H4.66667C4.29848 8.66667 4 8.3682 4 8C4 7.6318 4.29848 7.33333 4.66667 7.33333H7.33333V4.66667C7.33333 4.29848 7.6318 4 8 4Z" fill="currentColor" data-page-node-id="Jhvi949xiOT9JGujzAnzJU"/></svg></span>
+                  </summary>
+                  <p class="faq-answer" data-page-node-id="UvtXD9lvOhwTjfhEOZCmuE">
+                    AI helps summarize meetings, draft plans, extract risks, propose follow-ups, and keep project updates current. Human owners still approve decisions and accountable work.
+                  </p>
+                </details>
+                <details data-page-node-id="pb0zfStPjnsElBxwIUQvBB">
+                  <summary data-page-node-id="4dGrozPmyRIxADCU16pBgN">
+                    <span class="faq-question" data-page-node-id="7TdVnurSqzvbe2tM07Adb5">How does TraeWork keep work controlled?</span>
+                    <span class="icon icon--20 icon--plus" aria-hidden="true" data-asset-icon="../../assets/icons/Plus.svg" data-page-node-id="L33tQJa6t4zvuANfX2m1Sw"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="It2vjBjQxPMANxztP1atax" style="color:var(--icon-default)"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 4C8.3682 4 8.66667 4.29848 8.66667 4.66667V7.33333H11.3333C11.7015 7.33333 12 7.6318 12 8C12 8.3682 11.7015 8.66667 11.3333 8.66667H8.66667V11.3333C8.66667 11.7015 8.3682 12 8 12C7.6318 12 7.33333 11.7015 7.33333 11.3333V8.66667H4.66667C4.29848 8.66667 4 8.3682 4 8C4 7.6318 4.29848 7.33333 4.66667 7.33333H7.33333V4.66667C7.33333 4.29848 7.6318 4 8 4Z" fill="currentColor" data-page-node-id="UQVp6sfsnszxLSrPzfpzBQ"/></svg></span>
+                  </summary>
+                  <p class="faq-answer" data-page-node-id="Qpvb60RPuo0gXKnfyOEECm">
+                    It keeps permissions, ownership, decision history, and project status visible. Teams can separate drafts from approved plans and keep sensitive spaces limited to the right people.
+                  </p>
+                </details>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="try" class="prefooter" data-page-node-id="g5ouo6FJnGFMmbUuT0A7r4">
+          <div class="page-wrapper" data-page-node-id="HcgYYsYIGVyHa6HK5ACnP8">
+            <div class="prefooter-cta" data-page-node-id="NCdaB24PSqsVXVMK7JxLwd">
+              <h2 data-page-node-id="njaxaPGhOSnkUO0zgukj1v">Try TraeWork</h2>
+              <p data-page-node-id="meFCmBLPtB3s1dD42T3768">Create a project workspace, turn scattered context into a readable plan, and keep every team moving from the same source of truth.</p>
+              <a class="ds-btn ds-btn--secondary" href="#top" data-page-node-id="AGCxxDNLBNKPoFwIbhIGfg">
+                Get started
+                <span class="icon icon--16 icon--arrow-right" aria-hidden="true" data-asset-icon="../../assets/icons/arrow-right.svg" data-page-node-id="7kb1ZF2GKMYYJx4HnMpYhX"><svg focusable="false" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" data-page-node-id="FuBi9Mr5quqpAnQnRFrOEd" style="color:var(--icon-default-hover)"><path d="M8.89062 3.55722C9.13461 3.31335 9.53132 3.31348 9.77539 3.55722L13.7754 7.55722C14.0194 7.80126 14.0194 8.1979 13.7754 8.44199L9.77539 12.442C9.53131 12.6861 9.1347 12.6861 8.89062 12.442C8.64685 12.1979 8.64665 11.8012 8.89062 11.5572L11.8232 8.6246H2.66699C2.32181 8.6246 2.04199 8.34478 2.04199 7.9996C2.0422 7.6546 2.32194 7.3746 2.66699 7.3746H11.8232L8.89062 4.44199C8.64685 4.19788 8.64665 3.8012 8.89062 3.55722Z" fill="currentColor" data-page-node-id="ufrhZV5jQ2KzjRdiqwRN19"/></svg></span>
+              </a>
+            </div>
+          </div>
+        </section>
+      </article>
+    </main>
+
+    <footer class="site-footer" data-page-node-id="0VTwa3LfBGo9NzjY8wmQYf">
+      <div class="page-wrapper footer-grid" data-page-node-id="SEsAjatlpvFocMSJgppAlD">
+        <div class="footer-brand" data-page-node-id="J3UZjW02cZfzbkznqJDyqt">
+          <a class="wordmark" href="#top" aria-label="TraeWork home" data-page-node-id="KqXxzRjI0BTZhYDDoiBJ3e">
+            <span data-page-node-id="9H17gavhNZknXtUAipYC8i">TraeWork</span>
+          </a>
+        </div>
+        <div class="footer-col" data-page-node-id="Txqw9DirvlHvyQgVxcKmyF">
+          <h3 data-page-node-id="yehvKA2wrnOfs0P8ozYxsO">Products</h3>
+          <a href="#top" data-page-node-id="j55WzULt5nrjrheBd5p91F">Overview</a>
+          <a href="#use-cases" data-page-node-id="6GAaQpMafp8gnLCKPbCdCb">Use cases</a>
+          <a href="#impact" data-page-node-id="FEX15vChSeiJePTPCNr8Ee">Team impact</a>
+          <a href="#try" data-page-node-id="f94h2rtxqv6lRqkLxFqEbU">Try TraeWork</a>
+        </div>
+        <div class="footer-col" data-page-node-id="5Fapqin4dFM0D8NkflvWmM">
+          <h3 data-page-node-id="1P4lWAqs1nwTO76ayYeGm7">Solutions</h3>
+          <a href="#narrative" data-page-node-id="gzhQ7rG461CyYTWRvMm8dc">Planning</a>
+          <a href="#use-cases" data-page-node-id="h0j4NpaDLYh1XlV2wtIGVG">Launch work</a>
+          <a href="#impact" data-page-node-id="9touGIpSnKTCfzZ12taTkA">Reviews</a>
+          <a href="#safety" data-page-node-id="AoDzgAbeyw9K5Z7YWaYJkZ">Governance</a>
+        </div>
+        <div class="footer-col" data-page-node-id="JkjUTzxEDSHfXfCoSnRZgB">
+          <h3 data-page-node-id="GzCHyFHKgCcGMOyJhoS8qf">Resources</h3>
+          <a href="#faq" data-page-node-id="tFhd0pRkiLmLYGtIDOHAyL">FAQ</a>
+          <a href="#narrative" data-page-node-id="jWUrnoYImYNAwHGD5UwJV5">Guide</a>
+          <a href="#use-cases" data-page-node-id="MocuIMCMOYVTQJsxiHbU1C">Templates</a>
+          <a href="#safety" data-page-node-id="voBBwikGluRN8XGVAF62iJ">Controls</a>
+        </div>
+        <div class="footer-col" data-page-node-id="jN16uoe2CMGddVqogLZm7M">
+          <h3 data-page-node-id="rCCjhwHroyVIQBp3JUhCE0">Company</h3>
+          <a href="#top" data-page-node-id="aWtoWEbiN5zuB81MBLk7NF">About TraeWork</a>
+          <a href="#impact" data-page-node-id="wjdHOXDRFvRR9Sf34W9qxL">Customers</a>
+          <a href="#safety" data-page-node-id="N6XmQYUKekXsy1qytAlINP">Trust</a>
+          <a href="#faq" data-page-node-id="Sq0TdZHl24FHAajedZiPSO">FAQ</a>
+        </div>
+      </div>
+      <div class="page-wrapper footer-bottom" data-page-node-id="8FenvpoFMt7dw04JHhn7aR">
+        <span data-page-node-id="4nyAnTW32iBGfXOjJlsAh4">© 2026 TraeWork</span>
+        <span data-page-node-id="UA7mARQggFW070yfvCGFJc">Work context, planning, and execution in one calm system.</span>
+      </div>
+    </footer>
+    <div id="traework-interaction-root" aria-hidden="true" data-page-node-id="80d8g9CtMBj6oaHNrfgg4W"></div>
+    <script>
+      (function () {
+        var rootElement = document.getElementById('traework-interaction-root');
+        if (rootElement) rootElement.dataset.interactionMounted = 'true';
+
+        var interactiveSelectors = [
+          '[data-nav]',
+          '[data-screen-trigger]',
+          '[role="tab"]',
+          '.tab',
+          '.nav-item',
+          '.sidebar-nav a',
+          '.sidebar a',
+          '.mobile-nav a'
+        ];
+
+        function getActiveClass(element) {
+          var classes = Array.prototype.slice.call(element.classList || []);
+          return classes.find(function (name) { return name.endsWith('--active'); }) ||
+            classes.find(function (name) { return name === 'is-active' || name === 'active' || name === 'selected'; }) ||
+            (element.classList && element.classList.contains('tab') ? 'tab--active' : null) ||
+            (element.classList && element.classList.contains('nav-item') ? 'nav-item--active' : null);
+        }
+
+        function activateWithinGroup(element, activeClass) {
+          var group = element.closest('[role="tablist"], nav, .sidebar, .sidebar-nav, .mobile-nav') || element.parentElement;
+          if (!group || !activeClass) return;
+
+          group.querySelectorAll(interactiveSelectors.join(',')).forEach(function (item) {
+            item.classList.remove(activeClass);
+            if (item.getAttribute('role') === 'tab') item.setAttribute('aria-selected', 'false');
+          });
+
+          element.classList.add(activeClass);
+          if (element.getAttribute('role') === 'tab') element.setAttribute('aria-selected', 'true');
+        }
+
+        function handleClick(event) {
+          var target = event.currentTarget;
+          var href = target.getAttribute('href');
+          if (href === '#') event.preventDefault();
+          activateWithinGroup(target, getActiveClass(target));
+        }
+
+        Array.prototype.slice.call(document.querySelectorAll(interactiveSelectors.join(','))).forEach(function (element) {
+          if (element.id !== 'traework-interaction-root') element.addEventListener('click', handleClick);
+        });
+      }());
+    </script>
+  </body>
+</html>

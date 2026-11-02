@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 2,
+  "library": "TraeWork",
+  "sourceKind": "preview-contract",
+  "summary": "Component contracts are derived from TraeWork preview pages. The component set is intentionally TraeWork-specific and is not required to match TRAE 2 component count.",
+  "crossComponentPatterns": [
+    "Light-only TraeWork token surface consumed through colors_and_type.css.",
+    "Preview CSS uses one component marker block per preview and is aggregated into components.css.",
+    "assets/icons/ is the only icon asset source.",
+    "Component contracts include tokensConsumed, domAnatomy, assetsConsumed, and provenance for downstream readers.",
+    "Corner discipline: three-tier radius (card/dialog `--radius-12`, control `--radius-8`, tag `--radius-4`..`--radius-6`, avatar/status `--radius-full`); routine atoms must not use `--radius-16/20/24/32`. Borders are uniform 1px differentiated by `--border-neutral-l1..l3` alpha; the library ships no chamfer corners.",
+    "Composite pattern discipline: stat/KPI cards compose as icon-tile LEFT + right-aligned text block (label/value/delta) separated by space-between, with delta rendered as a status pill; filter/search bars compose as compact single-row inline label+control fields with right-aligned actions; stacked labels are reserved for full forms and dialogs; internal page regions (filter bars, table cards, stat-card rows) carry no redundant section titles — one page-level heading only, extra titles only on explicit request.",
+    "Table composite pattern discipline: pin long-table headers via sticky `thead th` on a scroll container with `--bg-base-default` surface and an inset box-shadow divider (not border-bottom); action columns use `.ds-btn--icon` + `.ds-tooltip`/`aria-label` (no bare glyphs); render pagination once below the table (system `.ds-pagination`, optionally extended with prev/next arrows, jump ellipsis, page-size select, jump input, and antd-style current-page brand treatment); fold row counts into pagination; inline status via `.ds-tag`/`.ds-avatar`/`.ds-progress`, no full-row tint.",
+    "Surface discipline (grey canvas, white content): page canvas (body/sidebar/topbar) uses `--bg-base-secondary`; all content surfaces — `.ds-card`, panels, table containers, sticky headers, inputs, selects, pagination items — use `--bg-base-default` white, separated from the canvas by the standard 1px `--border-neutral-l1` border; decorative greys inside white cards (progress tracks, disabled fills, flat pills) may use `--bg-overlay-*`.",
+    "Form & data-entry discipline: field labels default inline-left (matching filter bars) and must stay consistent system-wide if moved above controls; short hints go below the control as helper text, longer ones via info icon or `.ds-tooltip`; use `.ds-select` for >5 options and `.ds-radio` for 2–5 mutually exclusive side-by-side options; `.ds-check` for multi-select sets with a submit action (a lone two-state checkbox is a switch); `.ds-switch` applies immediately with no save button and labels the opposite pair; value-bearing text/selection inputs show a one-click clear control (`close-small.svg`, currentColor, right side) when non-empty and enabled, hidden when empty/disabled; input/select share one validation language — `.ds-input.is-error` for errors and a documented `.ds-input.is-warning` (mirroring the error style with warning tokens) for warnings, never brand color or placeholder text."
+  ],
+  "uiKits": [
+    {
+      "type": "dashboard",
+      "entry": "ui_kits/dashboard/index.html"
+    },
+    {
+      "type": "dashboard-2",
+      "entry": "ui_kits/dashboard-2/index.html"
+    },
+    {
+      "type": "dev-explorer",
+      "entry": "ui_kits/dev-explorer/index.html"
+    },
+    {
+      "type": "pricing-doc",
+      "entry": "ui_kits/pricing-doc/index.html"
+    },
+    {
+      "type": "skills-library",
+      "entry": "ui_kits/skills-library/index.html"
+    },
+    {
+      "type": "product-overview",
+      "entry": "ui_kits/product-overview/index.html"
+    },
+    {
+      "type": "comment-threads-plan",
+      "entry": "ui_kits/comment-threads-plan/index.html"
+    },
+    {
+      "type": "html-effectiveness-doc",
+      "entry": "ui_kits/html-effectiveness-doc/index.html"
+    },
+    {
+      "type": "landing",
+      "entry": "ui_kits/landing/index.html"
+    },
+    {
+      "type": "settings",
+      "entry": "ui_kits/settings/index.html"
+    }
+  ],
+  "components": [
+    {
+      "slug": "alert",
+      "name": "Notifications",
+      "category": "feedback",
+      "preview": "preview/component-alert.html",
+      "contract": "components/alert.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 37
+    },
+    {
+      "slug": "avatar",
+      "name": "Avatar",
+      "category": "data-display",
+      "preview": "preview/component-avatar.html",
+      "contract": "components/avatar.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 8
+    },
+    {
+      "slug": "breadcrumb",
+      "name": "Breadcrumb",
+      "category": "navigation",
+      "preview": "preview/component-breadcrumb.html",
+      "contract": "components/breadcrumb.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 5
+    },
+    {
+      "slug": "buttons",
+      "name": "Button",
+      "category": "action",
+      "preview": "preview/component-buttons.html",
+      "contract": "components/buttons.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 48
+    },
+    {
+      "slug": "cards",
+      "name": "Card / List",
+      "category": "layout",
+      "preview": "preview/component-cards.html",
+      "contract": "components/cards.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 12
+    },
+    {
+      "slug": "dialog",
+      "name": "Dialog / Modal",
+      "category": "overlay",
+      "preview": "preview/component-dialog.html",
+      "contract": "components/dialog.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 25
+    },
+    {
+      "slug": "forms",
+      "name": "Form",
+      "category": "input",
+      "preview": "preview/component-forms.html",
+      "contract": "components/forms.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 30
+    },
+    {
+      "slug": "menu",
+      "name": "Menu",
+      "category": "navigation",
+      "preview": "preview/component-menu.html",
+      "contract": "components/menu.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 22
+    },
+    {
+      "slug": "pagination",
+      "name": "Pagination",
+      "category": "navigation",
+      "preview": "preview/component-pagination.html",
+      "contract": "components/pagination.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 16
+    },
+    {
+      "slug": "progress",
+      "name": "Progress / Slider",
+      "category": "feedback",
+      "preview": "preview/component-progress.html",
+      "contract": "components/progress.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 4
+    },
+    {
+      "slug": "skeleton",
+      "name": "Skeleton",
+      "category": "feedback",
+      "preview": "preview/component-skeleton.html",
+      "contract": "components/skeleton.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 4
+    },
+    {
+      "slug": "table",
+      "name": "Table",
+      "category": "data-display",
+      "preview": "preview/component-table.html",
+      "contract": "components/table.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 15
+    },
+    {
+      "slug": "tabs",
+      "name": "Tabs",
+      "category": "navigation",
+      "preview": "preview/component-tabs.html",
+      "contract": "components/tabs.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 16
+    },
+    {
+      "slug": "tag",
+      "name": "Tag",
+      "category": "feedback",
+      "preview": "preview/component-tag.html",
+      "contract": "components/tag.json",
+      "sourceKind": "preview-contract",
+      "confidence": "medium",
+      "tokensConsumedCount": 16
+    }
+  ]
+}

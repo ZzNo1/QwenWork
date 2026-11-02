@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN" data-page-node-id="uCJg0C0bMpzyEizrsrwKQO">
+<head data-page-node-id="5wZZxlQpJ5hG8WtWJvmb0E">
+<meta charset="utf-8" data-page-node-id="zXolsx34RaagFWFVAmrCaQ" />
+<meta name="viewport" content="width=device-width, initial-scale=1" data-page-node-id="cxbCSNk8atxlQXyIQasBHY" />
+<title>TraeWork 双主题示例 · test.html</title>
+<!--
+  test.html — 明暗双主题示例（自包含，无外部依赖）
+  token 值与 TraeWork 设计系统（colors_and_type.css）保持一致：
+    浅色：灰画布(--bg-base-secondary) + 白卡(--bg-base-default)
+    暗色：[data-theme="dark"] 覆盖语义颜色 token；画布最深(#0E0E11) → 卡(#18181B) → 浮层(#202024+)
+  切换机制：<html> 根属性 data-theme="dark" 作为纯开关；localStorage 持久化 + 跟随系统 prefers-color-scheme
+-->
+<style>
+  /* ── 语义 token：浅色为默认（:root） ── */
+  :root {
+    --bg-base-secondary: #F4F4F5;   /* 页面画布（灰） */
+    --bg-base-default:   #FFFFFF;   /* 内容表面（白卡） */
+    --bg-base-tertiary:  #FAFAFA;
+    --bg-overlay-l1:     rgba(24,24,27,.04);
+    --bg-overlay-l2:     rgba(24,24,27,.07);
+    --bg-menu:           #FFFFFF;
+
+    --text-default:   #18181B;
+    --text-secondary: #71717A;
+    --text-tertiary:  #A1A1AA;
+    --text-disabled:  #C4C4C8;
+    --text-brand:     #4B3FE3;
+    --icon-default:   #3F3F46;
+    --icon-secondary: #71717A;
+    --icon-brand:     #4B3FE3;
+
+    --border-neutral-l1: #E4E4E7;
+    --border-neutral-l2: #D4D4D8;
+    --border-contrast:   #18181B;
+
+    --bg-brand:           #4B3FE3;
+    --bg-brand-hover:     #4338CA;
+    --bg-brand-disabled:  rgba(75,63,227,.40);
+    --brand-50:           #EEEAFF;
+
+    --status-success-default: #2FB287;
+    --status-success-surface: rgba(47,178,135,.12);
+    --status-warning-default: #E5A53B;
+    --status-warning-surface: rgba(229,165,59,.14);
+    --status-error-default:   #E5484D;
+    --status-error-surface:   rgba(229,72,77,.12);
+    --status-info-default:    #2F74FF;
+    --status-info-surface:    rgba(47,116,255,.12);
+
+    --radius-8: 8px;
+    --radius-12: 12px;
+    --spacer-8: 8px;
+    --spacer-12: 12px;
+    --spacer-16: 16px;
+    --spacer-24: 24px;
+    --spacer-32: 32px;
+    --font-family-default: "SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto, sans-serif;
+    --font-family-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  /* ── 语义 token：暗色覆盖（画布最深 → 卡升一层 → 浮层再升） ── */
+  [data-theme="dark"] {
+    --bg-base-secondary: #0E0E11;
+    --bg-base-default:   #18181B;
+    --bg-base-tertiary:  #242428;
+    --bg-overlay-l1:     rgba(255,255,255,.06);
+    --bg-overlay-l2:     rgba(255,255,255,.10);
+    --bg-menu:           #202024;
+
+    --text-default:   #EDEDED;
+    --text-secondary: #A1A1A1;
+    --text-tertiary:  #8A8A8A;
+    --text-disabled:  #5C5C62;
+    --text-brand:     #9D8BFF;
+    --icon-default:   #EDEDED;
+    --icon-secondary: #A1A1A1;
+    --icon-brand:     #9D8BFF;
+
+    --border-neutral-l1: rgba(255,255,255,.10);
+    --border-neutral-l2: rgba(255,255,255,.14);
+    --border-contrast:   #FFFFFF;
+
+    --bg-brand:           #4B3FE3;
+    --bg-brand-hover:     #5B4FF0;
+    --bg-brand-disabled:  rgba(75,63,227,.30);
+    --brand-50:           rgba(75,63,227,.18);
+
+    --status-success-default: #3CC78F;
+    --status-success-surface: rgba(64,176,139,.18);
+    --status-warning-default: #EAB85C;
+    --status-warning-surface: rgba(229,165,59,.20);
+    --status-error-default:   #F26D72;
+    --status-error-surface:   rgba(229,72,77,.20);
+    --status-info-default:    #6AA1FF;
+    --status-info-surface:    rgba(47,116,255,.20);
+  }
+
+  /* ── 基础 ── */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-family-default);
+    background: var(--bg-base-secondary);
+    color: var(--text-default);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .18s ease, color .18s ease;
+  }
+
+  /* ── 顶栏 ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    padding: 0 var(--spacer-24);
+    background: var(--bg-base-default);
+    border-bottom: 1px solid var(--border-neutral-l1);
+  }
+  .topbar__title { font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  .topbar__title .dot { color: var(--text-brand); }
+
+  /* ── 主题切换按钮（Moon/Sun 双图标随主题互换） ── */
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacer-8);
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--border-neutral-l1);
+    border-radius: var(--radius-8);
+    background: var(--bg-base-default);
+    color: var(--text-default);
+    font: inherit;
+    cursor: pointer;
+  }
+  .theme-toggle:hover { border-color: var(--border-neutral-l2); }
+  .theme-toggle .tt-icon { width: 16px; height: 16px; flex: 0 0 auto; display: inline-block; }
+  .theme-toggle .tt-icon--sun { display: none; }
+  [data-theme="dark"] .theme-toggle .tt-icon--moon { display: none; }
+  [data-theme="dark"] .theme-toggle .tt-icon--sun { display: inline-block; }
+  .theme-toggle__label::after { content: "暗色"; }
+  [data-theme="dark"] .theme-toggle__label::after { content: "亮色"; }
+
+  /* ── 布局 ── */
+  .page { max-width: 1080px; margin: 0 auto; padding: var(--spacer-32) var(--spacer-24); }
+  .section-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .6px; margin: 0 0 var(--spacer-16); }
+
+  /* ── 卡片 ── */
+  .card-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacer-16); margin-bottom: var(--spacer-32); }
+  .card {
+    background: var(--bg-base-default);
+    border: 1px solid var(--border-neutral-l1);
+    border-radius: var(--radius-12);
+    padding: var(--spacer-16);
+  }
+  .card__label { color: var(--text-secondary); font-size: 13px; }
+  .card__value { font-family: var(--font-family-mono); font-size: 26px; font-weight: 600; margin: var(--spacer-8) 0 4px; }
+  .card__trend { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+  .card__trend.up { color: var(--status-success-default); }
+  .card__trend.down { color: var(--status-error-default); }
+
+  .panel { background: var(--bg-base-default); border: 1px solid var(--border-neutral-l1); border-radius: var(--radius-12); padding: var(--spacer-24); margin-bottom: var(--spacer-32); }
+  .panel h3 { margin: 0 0 var(--spacer-12); font-size: 15px; }
+  .panel p { margin: 0 0 var(--spacer-12); color: var(--text-secondary); }
+  .tag-row { display: flex; flex-wrap: wrap; gap: var(--spacer-8); }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-neutral-l1); color: var(--text-secondary); }
+
+  /* ── 表格 ── */
+  .table-wrap { background: var(--bg-base-default); border: 1px solid var(--border-neutral-l1); border-radius: var(--radius-12); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    padding: var(--spacer-12) var(--spacer-16);
+    border-bottom: 1px solid var(--border-neutral-l1);
+    background: var(--bg-base-tertiary);
+  }
+  tbody td { padding: var(--spacer-12) var(--spacer-16); border-bottom: 1px solid var(--border-neutral-l1); }
+  tbody tr:last-child td { border-bottom: none; }
+  .name { font-weight: 600; }
+
+  /* 状态 tag */
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+  .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status--success { color: var(--status-success-default); background: var(--status-success-surface); }
+  .status--warning { color: var(--status-warning-default); background: var(--status-warning-surface); }
+  .status--error   { color: var(--status-error-default);   background: var(--status-error-surface); }
+  .status--info    { color: var(--status-info-default);    background: var(--status-info-surface); }
+
+  /* 进度条 */
+  .progress { display: flex; align-items: center; gap: var(--spacer-8); min-width: 140px; }
+  .progress__track { flex: 1; height: 6px; border-radius: 999px; background: var(--bg-overlay-l2); overflow: hidden; }
+  .progress__bar { height: 100%; background: var(--bg-brand); border-radius: 999px; }
+  .progress__num { font-family: var(--font-family-mono); font-size: 12px; color: var(--text-secondary); }
+
+  /* 操作按钮 */
+  .btn-link { background: none; border: none; color: var(--text-brand); font: inherit; cursor: pointer; padding: 0; }
+  .btn-link:hover { text-decoration: underline; }
+
+  @media (max-width: 720px) {
+    .card-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body data-page-node-id="f1pGney0CJLQTDiVOgoxBg">
+
+  <header class="topbar" data-page-node-id="ckaML6dGDuSW9LJ0frLzkn">
+    <div class="topbar__title" data-page-node-id="Dlb5l3oewrj1jNtj5kHgSE">TraeWork<span class="dot" data-page-node-id="YYKNAw2cLckpYNZVqwjbNV"> ·</span> 双主题示例</div>
+    <button class="theme-toggle" id="themeToggle" aria-label="切换主题" data-page-node-id="hdOvem4Ag06TpTgkSMDRgo">
+      <svg class="tt-icon tt-icon--moon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-page-node-id="z8HoOCP1tQNoQ681gCjOkL"><path d="M6.04 4.67A5.33 5.33 0 0 0 11.33 9.96a5.33 5.33 0 1 1-5.29-5.29Z" data-page-node-id="Ii7lfbc5ybizQxUtKYbn5D"/></svg>
+      <svg class="tt-icon tt-icon--sun" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-page-node-id="tmCNBBiBORCUqPGrCbXK9T"><g clip-path="url(#ttc)" data-page-node-id="5YustfyhgElpHQbprfQtMG"><path d="M8 3.5a.75.75 0 0 1-.75-.75V1.5a.75.75 0 0 1 1.5 0v1.25A.75.75 0 0 1 8 3.5Zm0 9a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Zm5.3-8.8a.75.75 0 0 1 0 1.06l-.9.9a.75.75 0 1 1-1.06-1.06l.9-.9a.75.75 0 0 1 1.06 0ZM3.66 12.34a.75.75 0 0 1 0 1.06l-.9.9a.75.75 0 0 1-1.06-1.06l.9-.9a.75.75 0 0 1 1.06 0Zm9.64 1.96.9.9a.75.75 0 0 1-1.06 1.06l-.9-.9a.75.75 0 0 1 1.06-1.06ZM2.6 3.66l-.9-.9A.75.75 0 0 1 2.76 1.7l.9.9a.75.75 0 1 1-1.06 1.06ZM14.5 8a.75.75 0 0 1 .75.75v0a.75.75 0 0 1-1.5 0V8a.75.75 0 0 1 .75-.75ZM1.5 8a.75.75 0 0 1 .75.75v0a.75.75 0 0 1-1.5 0V8a.75.75 0 0 1 .75-.75Z" data-page-node-id="jYO0xwnmzUDQ81zptdXmk8"/></g><defs data-page-node-id="Rh8IGcNGYFewAq2tcoXmR2"><clipPath id="ttc" data-page-node-id="WjIGcHG5jYpGPvSYgkixpL"><path fill="currentColor" d="M0 0H16V16H0z" data-page-node-id="r67xO5kHR2j7dpkBsaUMjl"/></clipPath></defs></svg>
+      <span class="theme-toggle__label" data-page-node-id="Ns9WU0yYvQ7XqtiZY2HESq"></span>
+    </button>
+  </header>
+
+  <main class="page" data-page-node-id="R9RlmVFU6qskUJyXh6yAEc">
+
+    <h2 class="section-title" data-page-node-id="nb3VeXKKANGTtofIExkikH">关键指标</h2>
+    <section class="card-grid" data-page-node-id="75kZ0P4jChPEVChPCJ55Wo">
+      <div class="card" data-page-node-id="3Y37rIBbWSAEHDbgrcSdxl">
+        <div class="card__label" data-page-node-id="qaInTv3wGAf206o1zM9tl1">总用户数</div>
+        <div class="card__value" data-page-node-id="hctplbJ3uoL8KpiipdrNx9">12,480</div>
+        <div class="card__trend up" data-page-node-id="bfP1yUwejTGLfZUPetTQqG">▲ 8.2% 较上周</div>
+      </div>
+      <div class="card" data-page-node-id="WBMjnEKMogMyXGpa5SqqaO">
+        <div class="card__label" data-page-node-id="GoHM2T7zISDgpqBW0lkqDD">活跃会话</div>
+        <div class="card__value" data-page-node-id="zEgB7b1RMb2QbTTARFXGHA">3,217</div>
+        <div class="card__trend up" data-page-node-id="P5bLY5tmAfq50CYPDdLo7g">▲ 3.1% 较上周</div>
+      </div>
+      <div class="card" data-page-node-id="EjyMimg4xRX6SAOJBOVFNL">
+        <div class="card__label" data-page-node-id="6EvY4rowKaB8pjf0KzCg15">错误率</div>
+        <div class="card__value" data-page-node-id="TrwcC27lw1JGd0ftdgXekq">0.42%</div>
+        <div class="card__trend down" data-page-node-id="EiiLgWtt4H4igLbevtPTDq">▼ 0.15% 较上周</div>
+      </div>
+      <div class="card" data-page-node-id="gLuOku3muGETiCqE3V66Vd">
+        <div class="card__label" data-page-node-id="rWmdPyFHGlGwUnhNDhVZwx">满意度</div>
+        <div class="card__value" data-page-node-id="LO5p8BgAfg27mcP47fJdKT">94.6</div>
+        <div class="card__trend up" data-page-node-id="5faEj81Owtoe22LKD8VVkt">▲ 1.4 较上周</div>
+      </div>
+    </section>
+
+    <section class="panel" data-page-node-id="jnnatQXsiZwHG7PonAIybJ">
+      <h3 data-page-node-id="amH2024gWuq0wHOrlG12QB">主题能力说明</h3>
+      <p data-page-node-id="bpTP0pGqqsuXGCGNQxegBw">本页为自包含双主题示例：浅色为默认（<code data-page-node-id="oxkwEaavpwgzl3U1Lznrkk">&lt;html&gt;</code> 不加属性），暗色通过在根元素设置 <code data-page-node-id="p5ZjPVGPTB9Q5UrfjVr1kP">data-theme="dark"</code> 启用。切换仅覆盖语义颜色 token，组件样式零分支。</p>
+      <div class="tag-row" data-page-node-id="esfmHV3au6VcnkJP7bCbb3">
+        <span class="chip" data-page-node-id="5WGn6ZdCzLXmRD6DRYjsTR">data-theme 开关</span>
+        <span class="chip" data-page-node-id="1AEEQjGKqHl9sCow90WC5b">localStorage 持久化</span>
+        <span class="chip" data-page-node-id="omASm6ovWtFLXA9mnA2C4b">跟随系统偏好</span>
+        <span class="chip" data-page-node-id="0jAeyYxAGVBbnyQjttHQK3">CSS 变量覆盖</span>
+      </div>
+    </section>
+
+    <h2 class="section-title" data-page-node-id="GCUNBowoJQ8fJlaq7GU3qD">任务列表</h2>
+    <div class="table-wrap" data-page-node-id="NHHUlfid3Ka8kE39QfKN0H">
+      <table data-page-node-id="oVxWKd6AlkQzRDynjnIIfE">
+        <thead data-page-node-id="YuUOIsArhZVeEPgyDu6gV2">
+          <tr data-page-node-id="24rJPWVD7uYEEOXyFL7z3f">
+            <th data-page-node-id="RHdkABxXThE2H23Ggg2JuS">任务</th>
+            <th data-page-node-id="4avNQ0UEaPLx5ITc96SPpl">负责人</th>
+            <th data-page-node-id="8z0xt4FYYSuXrDbYceh4qv">状态</th>
+            <th data-page-node-id="PFaFOK0CRCOgLjNNpr9Ans">进度</th>
+            <th data-page-node-id="rskwfsw75kj973AAA66j6l">操作</th>
+          </tr>
+        </thead>
+        <tbody data-page-node-id="SBlIwgcu09tHwma2tLMJgT">
+          <tr data-page-node-id="verc1vVs1AWHCVNuHRrStF">
+            <td class="name" data-page-node-id="kYszOWuXBOdE99jAnXTAHk">设计 token 收敛</td>
+            <td data-page-node-id="rQRIvHjRnQR5QXzcBLsevr">王工</td>
+            <td data-page-node-id="Owtr0azsknWhjM8SlXmjn1"><span class="status status--success" data-page-node-id="bL5Gx1mjo4nEhczFgv1tqP">已完成</span></td>
+            <td data-page-node-id="IME6BaiZ4Bqp95lj4Dj3oy"><div class="progress" data-page-node-id="LjWikfWtBQq3pM1JcGHbEG"><div class="progress__track" data-page-node-id="8XrMq1NXbgW5mcwAoYmqUi"><div class="progress__bar" style="width:100%" data-page-node-id="RkTfYLJF7YStn8DG8HTAml"></div></div><span class="progress__num" data-page-node-id="phgACU24Y7lclxZwTZBRRN">100%</span></div></td>
+            <td data-page-node-id="TgpEDtzCX9lb08Zg9I6iPN"><button class="btn-link" data-page-node-id="8o5G0oiVdNEbEOCXJuiDFK">查看</button></td>
+          </tr>
+          <tr data-page-node-id="reElHlS9qCJ7Aw6wsj6fwT">
+            <td class="name" data-page-node-id="mtGICHIkhCOvhtb10NbsVU">暗色 surface 模型</td>
+            <td data-page-node-id="rV94mgDwFLUTHgxRDhcQ3w">小爪</td>
+            <td data-page-node-id="1x1irGun4JXJN763IcZixT"><span class="status status--info" data-page-node-id="zd6JQUuiwGxjK1V7BNDyPa">进行中</span></td>
+            <td data-page-node-id="TxH6wfwMSR00e9Hw19rQ7q"><div class="progress" data-page-node-id="AtPuJzT8XsEZvFbfKsMpLq"><div class="progress__track" data-page-node-id="eA2CbFljQgWFyJdstzv15w"><div class="progress__bar" style="width:68%" data-page-node-id="CsPfNcZJYgXLGTErkwdhFg"></div></div><span class="progress__num" data-page-node-id="DkxIxT9CSwm3Qh94CqQykm">68%</span></div></td>
+            <td data-page-node-id="CwyrDA0HcCjUDznHWaxo4T"><button class="btn-link" data-page-node-id="Dm6A2JcpyGqxiStl20lOhI">查看</button></td>
+          </tr>
+          <tr data-page-node-id="74nxxgdDUOTYES2INBhgtv">
+            <td class="name" data-page-node-id="CrrlHlQfoDbKyh8yg5QWFq">组件同步校验</td>
+            <td data-page-node-id="3AaZEC27bAqHprG2gK98NH">王工</td>
+            <td data-page-node-id="HL7HMTR3xAF3MJ9krIXALL"><span class="status status--warning" data-page-node-id="9gVd0ckkyoNWI6LFppEAM4">待评审</span></td>
+            <td data-page-node-id="cYfw0STsR8DFbZ7CDbxJZX"><div class="progress" data-page-node-id="neXi9f925EISEhuDJo2aSD"><div class="progress__track" data-page-node-id="uT4opI5NjvUgJXz5yr2hRq"><div class="progress__bar" style="width:35%" data-page-node-id="ZmFz5S5uph9CFGqfsujm66"></div></div><span class="progress__num" data-page-node-id="fhHVWQlcQyZA3GHKmRRsr9">35%</span></div></td>
+            <td data-page-node-id="P6l0vjPyS0RolaDRni4FXo"><button class="btn-link" data-page-node-id="7bYCbXE0k28fRqRqS6VEtC">查看</button></td>
+          </tr>
+          <tr data-page-node-id="P3FSiQz71pDj1akToWA3xO">
+            <td class="name" data-page-node-id="J4DYHw4g9KhCEWuXoJE77D">旧版浏览器兼容</td>
+            <td data-page-node-id="b4MatycQ7eOGsV7EuZjaC1">未分配</td>
+            <td data-page-node-id="KJJzkgeTvTzAuqulWy8rom"><span class="status status--error" data-page-node-id="1o3vFwUdthct3CVFYEfA0M">已阻塞</span></td>
+            <td data-page-node-id="RSB6hKEXG0nBJOdGkfmWp5"><div class="progress" data-page-node-id="vozrSiwd4H0L6hE4MbHQIL"><div class="progress__track" data-page-node-id="YV8dxv6MLyifz1fqS74Oqg"><div class="progress__bar" style="width:12%" data-page-node-id="UhQDQJc8y1dgXdoFfxEQH7"></div></div><span class="progress__num" data-page-node-id="SEPavDrEbX73EA4KgUIZNB">12%</span></div></td>
+            <td data-page-node-id="BwAeciUffrTepseVZnstcv"><button class="btn-link" data-page-node-id="IiNgrASpjMvf02p6ECtxB5">查看</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </main>
+
+  <script>
+    (function () {
+      // 读取持久化主题：localStorage 优先，其次跟随系统的暗色偏好
+      var stored = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (stored === 'dark' || (stored === null && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+
+      var btn = document.getElementById('themeToggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) {
+            document.documentElement.removeAttribute('data-theme');
+            localStorage.setItem('theme', 'light');
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            localStorage.setItem('theme', 'dark');
+          }
+        });
+      }
+    })();
+  </script>
+
+</body>
+</html>

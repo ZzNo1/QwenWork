@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="4fihqZx11cM5abDPwUKWSX">
+<head data-page-node-id="WGD2H32OR9FFsJqUxR7zFO">
+<meta charset="UTF-8" data-page-node-id="GSdymhv9kbEHN9pPgGfVK2">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="bL2q3dthFdmcn8BiwM5JqA">
+<title>设计系统概览 v1</title>
+<style>
+/* ═══ 设计系统 tokens（内联自 colors_and_type.css，保持文件自包含可离线预览；含浅色默认 + 深色覆盖）═══ */
+:root{
+  --radius-0:0px;--radius-2:2px;--radius-4:4px;--radius-6:6px;--radius-8:8px;--radius-10:10px;--radius-12:12px;--radius-16:16px;--radius-20:20px;--radius-24:24px;--radius-32:32px;--radius-full:999px;
+  --radius-xs:var(--radius-2);--radius-sm:var(--radius-4);--radius-md:var(--radius-6);--radius-lg:var(--radius-8);--radius-xl:var(--radius-10);
+  --border-width-default:1px;
+  --spacer-0:0px;--spacer-2:2px;--spacer-3:3px;--spacer-4:4px;--spacer-6:6px;--spacer-8:8px;--spacer-10:10px;--spacer-12:12px;--spacer-16:16px;--spacer-20:20px;--spacer-24:24px;--spacer-32:32px;--spacer-40:40px;--spacer-48:48px;--spacer-64:64px;
+  --icon-size-12:12px;--icon-size-14:14px;--icon-size-16:16px;--icon-size-20:20px;--icon-size-24:24px;
+  --font-family-default:"SF Pro Text","PingFang SC",system-ui,"Segoe UI",Roboto;
+  --font-family-heading:var(--font-family-default);
+  --font-family-metric:var(--font-family-mono);
+  --font-family-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas;
+  --font-weight-default:400;--font-weight-code:450;--font-weight-medium:500;--font-weight-strong:600;
+  --body-xs-font-size:10px;--body-xs-line-height:14px;
+  --body-sm-font-size:11px;--body-sm-line-height:16px;
+  --body-md-font-size:12px;--body-md-line-height:18px;
+  --body-base-font-size:14px;--body-base-line-height:20px;--body-base-letter-spacing:-0.02em;
+  --body-lg-font-size:18px;--body-lg-line-height:28px;
+  --heading-3xs-font-size:11px;--heading-3xs-line-height:16px;--heading-3xs-font-weight:600;
+  --heading-2xs-font-size:12px;--heading-2xs-line-height:18px;--heading-2xs-font-weight:600;
+  --heading-xs-font-size:13px;--heading-xs-line-height:20px;--heading-xs-font-weight:600;
+  --heading-sm-font-size:16px;--heading-sm-line-height:24px;--heading-sm-font-weight:600;
+  --heading-md-font-size:20px;--heading-md-line-height:28px;--heading-md-font-weight:600;
+  --heading-lg-font-size:22px;--heading-lg-line-height:30px;--heading-lg-font-weight:600;
+  --heading-xl-font-size:24px;--heading-xl-line-height:32px;--heading-xl-font-weight:600;
+  --heading-2xl-font-size:28px;--heading-2xl-line-height:36px;--heading-2xl-font-weight:600;
+  --heading-3xl-font-size:32px;--heading-3xl-line-height:40px;--heading-3xl-font-weight:600;
+  --heading-display-font-size:52px;--heading-display-line-height:60px;--heading-display-letter-spacing:-0.03em;
+  --heading-display-sm-font-size:40px;--heading-display-sm-line-height:48px;
+  --code-editor-font-family:var(--font-family-mono);--code-editor-font-size:13px;--code-editor-line-height:20px;
+  --bg-base-default:#FFFFFF;--bg-base-secondary:#F5F5F5;--bg-base-tertiary:#E5E5E5;
+  --bg-overlay-l1:rgba(115,115,115,0.08);--bg-overlay-l2:rgba(115,115,115,0.12);--bg-overlay-l3:rgba(115,115,115,0.16);--bg-overlay-l4:rgba(115,115,115,0.20);
+  --bg-menu:#FFFFFF;--bg-tooltip:#FFFFFF;--bg-invert:#262626;--bg-invert-hover:#404040;--bg-invert-active:#171717;--bg-invert-disabled:rgba(115,115,115,0.20);
+  --bg-brand:#4B3FE3;--bg-brand-hover:#6A6FFF;--bg-brand-active:#3F31C6;--bg-brand-disabled:rgba(75,63,227,0.22);--bg-brand-popup:rgba(170,183,255,0.36);
+  --text-default:#171717;--text-default-hover:#262626;--text-default-active:#262626;
+  --text-secondary:#404040;--text-secondary-hover:#171717;--text-secondary-active:#171717;
+  --text-tertiary:#737373;--text-disabled:#A1A1A1;--text-onbrand:#FFFFFF;
+  --text-brand:#4B3FE3;--text-brand-hover:#6A6FFF;--text-brand-active:#3F31C6;
+  --icon-default:#262626;--icon-default-hover:#171717;--icon-default-active:#171717;
+  --icon-secondary:#404040;--icon-secondary-hover:#262626;--icon-secondary-active:#262626;
+  --icon-tertiary:#737373;--icon-disabled:#A1A1A1;
+  --icon-brand:#4B3FE3;--icon-brand-hover:#6A6FFF;--icon-onbrand:#FFFFFF;
+  --border-neutral-l1:rgba(115,115,115,0.12);--border-neutral-l2:rgba(115,115,115,0.18);--border-neutral-l3:rgba(115,115,115,0.36);--border-contrast:#000000;--border-brand:#4B3FE3;
+  --accent-teal:#00B983;--accent-coral:#FF6B45;--accent-amber:#F2A90C;--accent-lime:#5FC000;--accent-cyan:#00B6F5;--accent-blue:#3F85FF;--accent-magenta:#F53CFF;--accent-violet:#9570FF;--accent-slate:#747E94;
+  --status-primary-default:#2F74FF;--status-primary-hover:#4C88FF;--status-primary-active:#1759DD;--status-primary-surface-l1:rgba(47,116,255,0.12);--status-primary-surface-l2:rgba(47,116,255,0.18);--status-primary-surface-l3:rgba(47,116,255,0.36);
+  --status-success-default:#15A877;--status-success-hover:#2FB287;--status-success-active:#1E8B56;--status-success-surface-l1:rgba(64,176,139,0.12);--status-success-surface-l2:rgba(64,176,139,0.18);--status-success-surface-l3:rgba(64,176,139,0.36);
+  --status-alert-default:#FEA900;--status-alert-hover:#FFB700;--status-alert-active:#E59100;--status-alert-surface-l1:rgba(254,169,0,0.14);--status-alert-surface-l2:rgba(254,169,0,0.20);--status-alert-surface-l3:rgba(254,169,0,0.36);
+  --status-warning-default:#E27900;--status-warning-hover:#F39A35;--status-warning-active:#C46F11;--status-warning-surface-l1:rgba(226,121,0,0.12);--status-warning-surface-l2:rgba(226,121,0,0.16);--status-warning-surface-l3:rgba(226,121,0,0.36);
+  --status-error-default:#E8463A;--status-error-hover:#EA574C;--status-error-active:#C9382F;--status-error-surface-l1:rgba(232,70,58,0.12);--status-error-surface-l2:rgba(232,70,58,0.16);--status-error-surface-l3:rgba(232,70,58,0.36);
+  --brand-50:#F2F7FF;--brand-100:#E5EAFF;--brand-200:#CFD8FF;--brand-300:#AAB7FF;--brand-400:#8894FF;--brand-500:#6A6FFF;--brand-600:#4B3FE3;--brand-700:#3F31C6;--brand-800:#2C2290;--brand-900:#1A1759;--brand-950:#010109;
+  --brand-grey-50:#FAFAFA;--brand-grey-100:#F5F5F5;--brand-grey-200:#E5E5E5;--brand-grey-300:#D4D4D4;--brand-grey-400:#A1A1A1;--brand-grey-500:#737373;--brand-grey-600:#525252;--brand-grey-700:#404040;--brand-grey-800:#262626;--brand-grey-900:#171717;--brand-grey-950:#0A0A0A;
+  --viz-series-coral:#F87454;--viz-series-amber:#EDAA45;--viz-series-mint:#1DC981;--viz-series-teal:#59E8E8;--viz-series-sky:#22A5F7;--viz-series-violet:#B655FC;--viz-series-magenta:#FB9DD7;--viz-series-indigo:#B6A3FF;--viz-series-lime:#A6EA39;--viz-series-slate:#859EAD;
+  --bg-layout-1:var(--bg-base-secondary);--bg-layout-2:var(--bg-overlay-l1);--border-1:var(--border-neutral-l1);
+  /* layout — app shell (theme-stable geometry) */
+  --layout-sidebar:240px;--layout-sidebar-collapsed:72px;--layout-sidebar-min:200px;--layout-sidebar-max:300px;
+  --nav-item-h:32px;--sb-foot-h:48px;--sb-item-pad-x:10px;--sb-item-gap:8px;
+  /* shadow — card hover micro-elevation (registered system deviation) */
+  --shadow-card-hover:0 2px 12px rgba(31,33,36,0.08);
+}
+/* ═══ 深色覆盖：仅重指语义颜色 token；radius/spacer/font/组件 CSS 一律不变 ═══ */
+[data-theme="dark"]{
+  --bg-base-default:#18181B;--bg-base-secondary:#0E0E11;--bg-base-tertiary:#242428;
+  --bg-overlay-l1:rgba(255,255,255,0.06);--bg-overlay-l2:rgba(255,255,255,0.10);--bg-overlay-l3:rgba(255,255,255,0.14);--bg-overlay-l4:rgba(255,255,255,0.18);
+  --bg-white:#1A1A1E;--bg-menu:#202024;--bg-tooltip:#2A2A30;--bg-invert:#EDEDED;--bg-invert-hover:#F5F5F5;--bg-invert-active:#FFFFFF;--bg-invert-disabled:rgba(255,255,255,0.20);
+  --text-default:#EDEDED;--text-default-hover:#FFFFFF;--text-default-active:#FFFFFF;
+  --text-secondary:#A1A1A1;--text-secondary-hover:#EDEDED;--text-secondary-active:#EDEDED;
+  --text-tertiary:#8A8A8A;--text-disabled:#5C5C62;
+  --icon-default:#EDEDED;--icon-default-hover:#FFFFFF;--icon-default-active:#FFFFFF;
+  --icon-secondary:#A1A1A1;--icon-secondary-hover:#EDEDED;--icon-secondary-active:#EDEDED;--icon-tertiary:#8A8A8A;--icon-disabled:#5C5C62;
+  --border-neutral-l1:rgba(255,255,255,0.10);--border-neutral-l2:rgba(255,255,255,0.14);--border-neutral-l3:rgba(255,255,255,0.24);--border-contrast:#FFFFFF;
+  --bg-brand-disabled:rgba(75,63,227,0.30);--bg-brand-popup:rgba(170,183,255,0.22);
+  --text-brand:#9D8BFF;--text-brand-hover:#B6A3FF;--text-brand-active:#8E80FF;
+  --icon-brand:#9D8BFF;--icon-brand-hover:#B6A3FF;
+  --brand-50:rgba(75,63,227,0.18);--brand-100:rgba(75,63,227,0.26);--brand-200:#2A2566;
+  --brand-grey-50:#1A1A1E;--brand-grey-100:#202024;--brand-grey-200:#2A2A30;
+  --status-primary-default:#4C88FF;--status-primary-hover:#6BA0FF;--status-primary-active:#2F6FE0;--status-primary-surface-l1:rgba(76,136,255,0.18);--status-primary-surface-l2:rgba(76,136,255,0.26);--status-primary-surface-l3:rgba(76,136,255,0.40);
+  --status-success-default:#2FB287;--status-success-hover:#4FC59B;--status-success-active:#1E8B56;--status-success-surface-l1:rgba(64,176,139,0.18);--status-success-surface-l2:rgba(64,176,139,0.26);--status-success-surface-l3:rgba(64,176,139,0.40);
+  --status-alert-default:#FFB700;--status-alert-hover:#FFC633;--status-alert-active:#E59100;--status-alert-surface-l1:rgba(254,169,0,0.16);--status-alert-surface-l2:rgba(254,169,0,0.24);--status-alert-surface-l3:rgba(254,169,0,0.40);
+  --status-warning-default:#F39A35;--status-warning-hover:#F8B259;--status-warning-active:#C46F11;--status-warning-surface-l1:rgba(226,121,0,0.16);--status-warning-surface-l2:rgba(226,121,0,0.24);--status-warning-surface-l3:rgba(226,121,0,0.40);
+  --status-error-default:#EA574C;--status-error-hover:#F2736A;--status-error-active:#C9382F;--status-error-surface-l1:rgba(232,70,58,0.18);--status-error-surface-l2:rgba(232,70,58,0.26);--status-error-surface-l3:rgba(232,70,58,0.40);
+  --shadow-card-hover:0 2px 12px rgba(0,0,0,0.45);
+}
+
+/* ═══ 组件原子（内联自 components.css 核心子集，离线一致；padding 已对齐统一标准 16px）═══ */
+.icon{display:inline-block;color:currentColor;flex:0 0 auto;vertical-align:middle;width:var(--icon-size-16);height:var(--icon-size-16);}
+.mono,.num,code,kbd,samp,pre{font-family:var(--code-editor-font-family);font-variant-numeric:tabular-nums;}
+.ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--spacer-6);height:28px;padding:0 var(--spacer-12);border-radius:var(--radius-8);border:1px solid transparent;cursor:pointer;user-select:none;white-space:nowrap;font-family:var(--font-family-default);font-size:var(--body-base-font-size);line-height:var(--body-base-line-height);letter-spacing:-0.02em;font-weight:500;transition:background .12s ease,color .12s ease,border-color .12s ease,opacity .12s ease;}
+.ds-btn--sm{height:24px;padding:0 var(--spacer-8);font-size:var(--body-sm-font-size);}
+.ds-btn--lg{height:32px;padding:0 var(--spacer-16);}
+.ds-btn--primary{background:var(--bg-brand);color:var(--text-onbrand);border-color:var(--bg-brand);}
+.ds-btn--primary:hover{background:var(--bg-brand-hover);border-color:var(--bg-brand-hover);}
+.ds-btn--secondary{background:var(--bg-overlay-l1);color:var(--text-default);border-color:var(--border-neutral-l1);}
+.ds-btn--secondary:hover{background:var(--bg-overlay-l2);border-color:var(--border-neutral-l2);}
+.ds-btn--ghost{background:transparent;color:var(--text-default);border-color:transparent;}
+.ds-btn--ghost:hover{background:var(--bg-overlay-l2);}
+.ds-btn--danger{background:var(--status-error-default);color:#fff;border-color:var(--status-error-default);}
+.ds-btn--danger-subtle{background:var(--status-error-surface-l1);color:var(--status-error-default);border-color:var(--status-error-surface-l2);}
+.ds-btn--link{background:transparent;color:var(--text-brand);border-color:transparent;padding:0;height:auto;font-weight:500;cursor:pointer;text-decoration:none;}
+.ds-btn--link:hover{color:var(--text-brand-hover);text-decoration:none;}
+.ds-btn--link:active{color:var(--text-brand-active);}
+.ds-btn--icon{width:28px;padding:0;}
+.ds-card{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-16);color:var(--text-default);transition:box-shadow .12s ease,border-color .12s ease,background-color .12s ease;}
+.ds-card:hover{box-shadow:var(--shadow-card-hover);border-color:var(--border-neutral-l3);}
+.ds-input{display:flex;align-items:center;gap:var(--spacer-8);min-height:32px;padding:0 var(--spacer-12);background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);color:var(--text-default);width:100%;font-family:var(--font-family-default);font-size:var(--body-base-font-size);line-height:var(--body-base-line-height);}
+.ds-input:focus-within{border-color:var(--border-contrast);}
+.ds-input input{flex:1;background:transparent;border:none;outline:none;color:var(--text-default);font:inherit;min-width:0;}
+.ds-input input::placeholder{color:var(--text-tertiary);}
+.ds-input.is-error{border-color:var(--status-error-default);}
+.ds-input.is-warning{border-color:var(--status-warning-default);}
+.ds-select{width:100%;height:32px;padding:0 var(--spacer-32) 0 var(--spacer-12);background-color:var(--bg-base-default);color:var(--text-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);appearance:none;font:inherit;font-size:var(--body-base-font-size);}
+.ds-textarea{width:100%;min-height:72px;padding:var(--spacer-8) var(--spacer-12);background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);color:var(--text-default);font-family:var(--font-family-default);font-size:var(--body-base-font-size);line-height:var(--body-base-line-height);resize:none;}
+.ds-tag{display:inline-flex;align-items:center;gap:var(--spacer-4);height:22px;padding:0 var(--spacer-8);border-radius:var(--radius-8);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);background:var(--bg-overlay-l2);color:var(--text-secondary);border:1px solid var(--border-neutral-l1);}
+.ds-tag--brand{background:var(--bg-brand-popup);color:var(--text-brand);}
+.ds-tag--success{background:var(--status-success-surface-l1);color:var(--status-success-default);}
+.ds-tag--warning{background:var(--status-warning-surface-l1);color:var(--status-warning-default);}
+.ds-tag--danger{background:var(--status-error-surface-l1);color:var(--status-error-default);}
+.ds-avatar{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:var(--radius-full);background:var(--bg-overlay-l3);color:var(--text-default);font-weight:var(--font-weight-medium);font-size:var(--body-base-font-size);flex-shrink:0;}
+.ds-avatar--sm{width:24px;height:24px;font-size:var(--body-sm-font-size);}
+.ds-tabs{display:flex;gap:var(--spacer-24);border-bottom:1px solid var(--border-neutral-l1);}
+.ds-tab{display:inline-flex;align-items:center;padding:var(--spacer-12) 0;background:transparent;border:none;color:var(--text-tertiary);cursor:pointer;font:inherit;font-size:var(--body-base-font-size);font-weight:var(--font-weight-medium);position:relative;}
+.ds-tab.is-active{color:var(--text-brand);}
+.ds-tab.is-active::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--bg-brand);}
+.ds-tab:hover{color:var(--text-brand);}
+.ds-tab .ds-tag.num{margin-left:var(--spacer-6);min-width:18px;height:18px;padding:0 var(--spacer-6);display:inline-grid;place-items:center;vertical-align:middle;border:none;border-radius:var(--radius-full);background:var(--bg-overlay-l2);color:var(--text-tertiary);font-family:var(--font-family-mono);font-size:var(--body-xs-font-size);line-height:var(--body-xs-line-height);}
+.ds-table{width:100%;border-collapse:collapse;}
+.ds-table-wrap{border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);overflow:hidden;background:var(--bg-base-default);}
+.ds-table-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--spacer-16);padding:var(--spacer-8) var(--spacer-16);border-top:1px solid var(--border-neutral-l1);font-size:var(--body-sm-font-size);color:var(--text-secondary);}
+.ds-table-foot .foot-right{display:flex;align-items:center;gap:var(--spacer-8);}
+.foot-select,.foot-input{height:32px;padding:0 var(--spacer-8);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);background:transparent;color:var(--text-secondary);font-size:var(--body-base-font-size);}
+.foot-input{width:48px;text-align:center;}
+.ds-table th,.ds-table td{text-align:left;vertical-align:middle;padding:var(--spacer-16) var(--spacer-8);border-bottom:1px solid var(--border-neutral-l1);font-size:var(--body-base-font-size);line-height:var(--body-base-line-height);}
+.ds-table th{padding-top:var(--spacer-8);padding-bottom:var(--spacer-12);color:var(--text-tertiary);font-weight:var(--font-weight-medium);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);text-transform:uppercase;letter-spacing:var(--body-md-letter-spacing);}
+.ds-table td{color:var(--text-secondary);}
+.ds-table td:first-child{color:var(--text-default);}
+.ds-table tr:last-child td{border-bottom:none;}
+.ds-pagination{display:inline-flex;gap:var(--spacer-4);}
+.ds-pagination__item{min-width:32px;height:32px;padding:0 var(--spacer-8);display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--text-secondary);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);font-size:var(--body-base-font-size);cursor:pointer;}
+.ds-pagination__item.is-active{background:var(--bg-brand);color:var(--text-onbrand);border-color:var(--bg-brand);}
+.ds-progress{height:6px;background:var(--bg-overlay-l2);border-radius:var(--radius-full);overflow:hidden;}
+.ds-progress__bar{height:100%;background:var(--bg-brand);border-radius:inherit;}
+.ds-skeleton{display:block;background:var(--bg-overlay-l2);border-radius:var(--radius-8);position:relative;overflow:hidden;height:12px;}
+.ds-skeleton::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--bg-overlay-l3),transparent);animation:shine 1.6s ease-in-out infinite;}
+@keyframes shine{0%{transform:translateX(-100%);}100%{transform:translateX(100%);}}
+.ds-check,.ds-radio{display:inline-flex;align-items:center;gap:var(--spacer-8);min-height:32px;font-size:var(--body-base-font-size);color:var(--text-default);cursor:pointer;}
+.ds-check__box{width:16px;height:16px;border:1px solid var(--border-neutral-l2);background:var(--bg-base-default);border-radius:var(--radius-4);display:inline-flex;align-items:center;justify-content:center;transition:background .12s,border-color .12s;}
+.ds-check input:checked+.ds-check__box{background:var(--bg-brand);border-color:var(--bg-brand);}
+.ds-check input:checked+.ds-check__box::after{content:'';width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px);}
+.ds-radio__dot{width:16px;height:16px;border:1px solid var(--border-neutral-l2);background:var(--bg-base-default);border-radius:var(--radius-full);display:inline-flex;align-items:center;justify-content:center;}
+.ds-radio input:checked+.ds-radio__dot{border-color:var(--bg-brand);}
+.ds-radio input:checked+.ds-radio__dot::after{content:'';width:10px;height:10px;border-radius:var(--radius-full);background:var(--bg-brand);}
+.ds-switch{position:relative;display:inline-flex;width:32px;height:18px;background:var(--bg-overlay-l3);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-full);cursor:pointer;transition:background .15s;}
+.ds-switch__thumb{position:absolute;top:2px;left:2px;width:12px;height:12px;background:var(--bg-base-default);border-radius:var(--radius-full);transition:left .15s;}
+.ds-switch input:checked~.ds-switch__thumb{left:16px;background:#fff;}
+.ds-switch:has(input:checked){background:var(--bg-brand);border-color:var(--bg-brand);}
+.ds-switch input{display:none;}
+.ds-check input,.ds-radio input{display:none;}
+.ds-menu{display:flex;flex-direction:column;gap:var(--spacer-2);background:var(--bg-menu);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-8);min-width:180px;box-shadow:0 12px 32px rgba(23,23,23,0.12),0 2px 8px rgba(23,23,23,0.08);}
+.ds-menu__item{display:flex;align-items:center;gap:var(--spacer-8);min-height:32px;padding:var(--spacer-6) var(--spacer-8);border-radius:var(--radius-8);color:var(--text-default);font-size:var(--body-base-font-size);cursor:pointer;}
+.ds-menu__item:hover{background:var(--bg-overlay-l2);}
+.ds-menu__item--danger{color:var(--status-error-default);}
+.ds-menu__divider{height:1px;background:var(--border-neutral-l1);margin:var(--spacer-4) 0;}
+.ds-breadcrumb{display:flex;align-items:center;gap:var(--spacer-8);font-size:var(--body-base-font-size);color:var(--text-tertiary);}
+.ds-breadcrumb__current{color:var(--text-brand);}
+.ds-breadcrumb a{color:var(--text-tertiary);}
+.ds-breadcrumb a:hover{color:var(--text-brand);}
+.ds-notif{display:flex;align-items:flex-start;gap:var(--spacer-8);width:100%;max-width:560px;padding:var(--spacer-8) var(--spacer-12);border:1px solid var(--border-neutral-l1);background:var(--bg-base-secondary);border-radius:var(--radius-8);color:var(--text-default);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);}
+.ds-notif--error{background:var(--status-error-surface-l1);border-color:var(--status-error-surface-l2);}
+.ds-notif--success{background:var(--status-success-surface-l1);border-color:var(--status-success-surface-l2);}
+.ds-notif__title{font-weight:var(--font-weight-medium);font-size:var(--body-md-font-size);}
+.ds-alert{display:flex;align-items:flex-start;gap:var(--spacer-12);padding:var(--spacer-12) var(--spacer-16);background:var(--bg-base-secondary);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);color:var(--text-default);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);}
+.ds-alert__title{font-weight:var(--font-weight-strong);margin-bottom:var(--spacer-4);}
+.ds-alert__desc{color:var(--text-secondary);}
+.ds-dialog{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);max-width:420px;box-shadow:0 24px 64px rgba(23,23,23,0.14),0 4px 16px rgba(23,23,23,0.08);}
+.ds-dialog__head{padding:var(--spacer-16) var(--spacer-20);font-weight:var(--font-weight-strong);font-size:var(--heading-sm-font-size);}
+.ds-dialog__body{padding:0 var(--spacer-20) var(--spacer-16);color:var(--text-secondary);font-size:var(--body-base-font-size);}
+.ds-dialog__foot{padding:var(--spacer-12) var(--spacer-20);display:flex;justify-content:flex-end;gap:var(--spacer-8);}
+.ds-kbd{display:inline-flex;align-items:center;padding:0 var(--spacer-6);height:20px;border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);font-size:var(--body-md-font-size);color:var(--text-secondary);font-family:var(--font-family-default);}
+.ds-code{background:var(--bg-overlay-l1);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);padding:var(--spacer-12) var(--spacer-16);color:var(--text-default);font-family:var(--code-editor-font-family);font-size:var(--code-editor-font-size);line-height:var(--code-editor-line-height);white-space:pre;overflow:auto;}
+.ds-empty{display:flex;flex-direction:column;align-items:center;padding:var(--spacer-40) var(--spacer-24);color:var(--text-tertiary);text-align:center;border:1px dashed var(--border-neutral-l1);border-radius:var(--radius-12);}
+.ds-tooltip{display:inline-flex;align-items:center;gap:var(--spacer-6);padding:var(--spacer-6) var(--spacer-8);background:var(--bg-tooltip);color:var(--text-default);border:1px solid var(--border-neutral-l2);border-radius:var(--radius-8);font-size:var(--body-sm-font-size);box-shadow:0 12px 32px rgba(23,23,23,0.16);}
+
+/* ═══ 概览文档自身样式 ═══ */
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg-base-secondary);color:var(--text-default);font-family:var(--font-family-default);font-size:var(--body-base-font-size);line-height:var(--body-base-line-height);letter-spacing:var(--body-base-letter-spacing);-webkit-font-smoothing:antialiased;}
+/* 顶栏（含主题切换） */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:var(--spacer-12);height:56px;padding:0 var(--spacer-32);background:var(--bg-base-default);border-bottom:1px solid var(--border-neutral-l1);}
+.logo-tile{width:36px;height:36px;border-radius:var(--radius-8);background:var(--bg-brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--font-weight-strong);font-size:15px;flex:0 0 auto;}
+.topbar__name{font-weight:var(--font-weight-strong);font-size:var(--heading-sm-font-size);}
+.topbar__meta{color:var(--text-tertiary);font-size:var(--body-sm-font-size);margin-left:var(--spacer-12);}
+.topbar__spacer{flex:1;}
+.theme-toggle{display:inline-flex;align-items:center;gap:var(--spacer-8);}
+.theme-toggle .tt-icon{width:16px;height:16px;flex:0 0 auto;display:inline-block;}
+.theme-toggle .tt-icon--sun{display:none;}
+[data-theme="dark"] .theme-toggle .tt-icon--moon{display:none;}
+[data-theme="dark"] .theme-toggle .tt-icon--sun{display:inline-block;}
+.theme-toggle__label::after{content:"暗色";}
+[data-theme="dark"] .theme-toggle__label::after{content:"亮色";}
+.page{max-width:1184px;margin:0 auto;padding:var(--spacer-32) var(--spacer-32) var(--spacer-64);}
+/* 封面 */
+.cover{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-48) var(--spacer-40);margin-bottom:var(--spacer-32);}
+.cover__kicker{color:var(--text-tertiary);font-size:var(--body-sm-font-size);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:var(--spacer-12);}
+.cover__title{font-family:var(--font-family-heading);font-size:var(--heading-display-font-size);line-height:var(--heading-display-line-height);font-weight:var(--font-weight-strong);letter-spacing:-0.03em;margin-bottom:var(--spacer-16);}
+.cover__title em{font-style:normal;color:var(--bg-brand);}
+.cover__sub{color:var(--text-secondary);max-width:760px;margin-bottom:var(--spacer-32);}
+.pill-row{display:flex;flex-wrap:wrap;gap:var(--spacer-8);margin-bottom:var(--spacer-40);}
+.pill{display:inline-flex;align-items:center;height:26px;padding:0 var(--spacer-12);border-radius:var(--radius-full);border:1px solid var(--border-neutral-l2);color:var(--text-secondary);font-size:var(--body-sm-font-size);background:var(--bg-base-default);}
+.pill--brand{background:var(--bg-brand-popup);border-color:transparent;color:var(--text-brand);font-weight:var(--font-weight-medium);}
+.principles{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--spacer-24);}
+.principle{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-16);}
+.principle__no{color:var(--text-tertiary);font-size:var(--body-sm-font-size);margin-bottom:var(--spacer-8);font-family:var(--font-family-metric);}
+.principle__name{font-weight:var(--font-weight-strong);font-size:var(--heading-sm-font-size);margin-bottom:var(--spacer-4);}
+.principle__desc{color:var(--text-secondary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);}
+/* 分区 */
+.section{margin-top:var(--spacer-48);}
+.section__head{display:flex;align-items:baseline;gap:var(--spacer-12);margin-bottom:var(--spacer-8);}
+.section__no{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:var(--radius-8);background:var(--bg-brand);color:#fff;font-size:var(--body-sm-font-size);font-weight:var(--font-weight-strong);font-family:var(--font-family-metric);transform:translateY(4px);flex:0 0 auto;}
+.section__title{font-family:var(--font-family-heading);font-size:var(--heading-xl-font-size);line-height:var(--heading-xl-line-height);font-weight:var(--font-weight-strong);}
+.section__note{color:var(--text-tertiary);font-size:var(--body-sm-font-size);margin-bottom:var(--spacer-24);}
+.group{font-weight:var(--font-weight-strong);font-size:var(--heading-xs-font-size);margin:var(--spacer-24) 0 var(--spacer-12);}
+.group:first-child{margin-top:0;}
+.hint{float:right;color:var(--text-tertiary);font-weight:var(--font-weight-default);font-size:var(--body-sm-font-size);}
+/* 色卡 */
+.swatch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--spacer-12);}
+.swatch{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-12);}
+.swatch__chip{height:56px;border-radius:var(--radius-8);border:1px solid var(--border-neutral-l1);margin-bottom:var(--spacer-8);}
+.swatch__name{font-size:var(--body-sm-font-size);font-weight:var(--font-weight-medium);word-break:break-all;margin-bottom:2px;}
+.swatch__val{color:var(--text-tertiary);font-size:var(--body-xs-font-size);font-family:var(--font-family-mono);word-break:break-all;}
+/* 色彩体系（品牌与语义）——分组标题 + 定列色卡 */
+.swgroup{display:flex;align-items:baseline;gap:var(--spacer-12);margin:var(--spacer-24) 0 var(--spacer-12);}
+.swgroup:first-child{margin-top:0;}
+.swgroup__title{font-weight:var(--font-weight-strong);font-size:var(--heading-xs-font-size);line-height:var(--heading-xs-line-height);}
+.swgroup__hint{margin-left:auto;color:var(--text-tertiary);font-size:var(--body-sm-font-size);text-align:right;}
+.swgrid{display:grid;gap:var(--spacer-12);}
+.swgrid--5{grid-template-columns:repeat(5,1fr);}
+.swgrid--6{grid-template-columns:repeat(6,1fr);}
+.sw{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-12);}
+.sw__chip{height:56px;border-radius:var(--radius-8);border:1px solid var(--border-neutral-l1);margin-bottom:var(--spacer-8);}
+.sw__name{font-family:var(--font-family-mono);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);color:var(--text-default);word-break:break-all;}
+.sw__val{margin-top:2px;color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);word-break:break-all;}
+.sw__hex{font-family:var(--font-family-mono);}
+.sw-note{margin-top:var(--spacer-16);padding:var(--spacer-12) var(--spacer-16);background:var(--bg-base-secondary);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-8);color:var(--text-secondary);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);}
+.sw-note b{color:var(--text-default);font-weight:var(--font-weight-medium);}
+.sw-note code{font-family:var(--font-family-mono);color:var(--text-brand);}
+@media (max-width:960px){.swgrid--5,.swgrid--6{grid-template-columns:repeat(3,1fr);}}
+@media (max-width:640px){.swgrid--5,.swgrid--6{grid-template-columns:repeat(2,1fr);}}
+/* 字号阶梯 */
+.type-row{display:flex;align-items:baseline;gap:var(--spacer-24);padding:var(--spacer-12) 0;border-bottom:1px solid var(--border-neutral-l1);}
+.type-row:last-child{border-bottom:none;}
+.type-sample{flex:0 0 420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.type-token{flex:0 0 190px;color:var(--text-brand);font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);}
+.type-meta{flex:1;color:var(--text-tertiary);font-size:var(--body-sm-font-size);}
+/* 字体层级（Typography）—— 字体族双卡 + 字重行 */
+.ff-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacer-16);}
+.ff-card{background:var(--bg-base-secondary);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-20);}
+.ff-card__head{display:flex;align-items:baseline;gap:var(--spacer-8);margin-bottom:var(--spacer-12);}
+.ff-card__token{font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);color:var(--text-brand);}
+.ff-card__use{color:var(--text-tertiary);font-size:var(--body-xs-font-size);}
+.ff-card__sample{font-size:var(--heading-md-font-size);line-height:var(--heading-md-line-height);color:var(--text-default);}
+.ff-card__stack{margin-top:var(--spacer-12);font-family:var(--font-family-mono);font-size:var(--body-xs-font-size);line-height:var(--body-xs-line-height);color:var(--text-tertiary);word-break:break-all;}
+.ff-card--mono .ff-card__sample{font-family:var(--font-family-mono);font-size:var(--heading-md-font-size);line-height:var(--heading-md-line-height);font-weight:var(--font-weight-code);}
+.wt-row{display:flex;flex-wrap:wrap;gap:var(--spacer-32);}
+.wt{display:flex;align-items:baseline;gap:var(--spacer-8);}
+.wt__num{font-family:var(--font-family-mono);font-size:var(--heading-md-font-size);line-height:var(--heading-md-line-height);color:var(--text-default);}
+.wt__label{color:var(--text-tertiary);font-size:var(--body-sm-font-size);}
+@media (max-width:920px){.ff-grid{grid-template-columns:1fr;}}
+/* 间距 Spacing：比例条 + token 阶梯（禁用 4/6/8 作容器间距） */
+.sp-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--spacer-16);margin-bottom:var(--spacer-16);}
+.sp-head__title{font-weight:var(--font-weight-strong);font-size:var(--heading-sm-font-size);line-height:var(--heading-sm-line-height);color:var(--text-default);}
+.sp-head__range{font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);color:var(--text-tertiary);}
+.sp-row{display:flex;align-items:center;padding:var(--spacer-6) 0;}
+.sp-row__token{flex:0 0 84px;font-family:var(--font-family-mono);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);color:var(--text-default);}
+.sp-row__barwrap{flex:0 0 96px;display:flex;align-items:center;}
+.sp-row__bar{height:16px;border-radius:var(--radius-4);background:var(--bg-brand);}
+.sp-row__use{flex:1;color:var(--text-secondary);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);}
+.sp-foot{margin-top:var(--spacer-16);color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);}
+.radius-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:var(--spacer-12);}
+.radius-cell{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-16);text-align:center;}
+.radius-box{height:56px;background:var(--brand-100);border:1px solid var(--brand-300);margin-bottom:var(--spacer-8);}
+.radius-name{font-size:var(--body-sm-font-size);font-weight:var(--font-weight-medium);}
+.radius-use{color:var(--text-tertiary);font-size:var(--body-xs-font-size);}
+/* 演示面板 */
+.demo{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-24);}
+.demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacer-24);}
+.demo-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--spacer-24);}
+.demo-label{color:var(--text-tertiary);font-size:var(--body-sm-font-size);margin:var(--spacer-12) 0 var(--spacer-8);}
+.demo-label:first-child{margin-top:0;}
+.row{display:flex;flex-wrap:wrap;gap:var(--spacer-8);align-items:center;}
+.stack{display:flex;flex-direction:column;gap:var(--spacer-8);}
+/* ═══ 组件展示网格（第 11 节）：灰画布 + 两列白卡，卡内只放真实 .ds-* 渲染 ═══ */
+.comp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--spacer-16);align-items:start;}
+.comp-card{display:flex;flex-direction:column;gap:var(--spacer-12);background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-16);}
+.comp-card__head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--spacer-12);}
+.comp-card__title{color:var(--text-default);font-size:var(--body-base-font-size);font-weight:var(--font-weight-medium);}
+.comp-card__hint{color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);text-align:right;}
+.comp-sub{color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);}
+.comp-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacer-8);}
+.comp-col{display:flex;flex-direction:column;gap:var(--spacer-8);}
+.comp-kbd{margin-left:auto;color:var(--text-tertiary);font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);}
+/* king_2026 2026-10-26：导航选中态 = 品牌色（Tab 选中 = 品牌色 2px 下划线 + 品牌色文字，Breadcrumb 当前项 = 品牌色，分页激活 = 品牌底白字）。样式继承上方全局 .ds-tab / .ds-breadcrumb / .ds-pagination 规则，此处不再覆盖为中性色 */
+/* 禁用态走 token 派生的 disabled 底，不叠加 opacity */
+.ds-btn--primary:disabled{background:var(--bg-brand-disabled);border-color:transparent;color:var(--text-onbrand);cursor:not-allowed;}
+@media (max-width:960px){.comp-grid{grid-template-columns:1fr;}}
+/* 表面模型演示（灰画布白内容） */
+.surface-demo{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacer-24);}
+.surface-canvas{background:var(--bg-base-secondary);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-24);}
+.surface-canvas__label{color:var(--text-tertiary);font-size:var(--body-sm-font-size);margin-bottom:var(--spacer-12);}
+/* 筛选栏 */
+.filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacer-16);padding:var(--spacer-16);background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);}
+.filter-field{display:flex;align-items:center;gap:var(--spacer-8);}
+.filter-field label{font-size:var(--body-sm-font-size);color:var(--text-tertiary);white-space:nowrap;}
+.filter-field .ds-input,.filter-field .ds-select{width:180px;}
+.filter-actions{margin-left:auto;display:flex;gap:var(--spacer-8);}
+/* 规则表 */
+.rule-table{width:100%;border-collapse:collapse;background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);overflow:hidden;}
+.rule-table table{width:100%;border-collapse:collapse;}
+.rule-table th,.rule-table td{padding:var(--spacer-12) var(--spacer-16);border-bottom:1px solid var(--border-neutral-l1);text-align:left;font-size:var(--body-base-font-size);vertical-align:top;}
+.rule-table th{background:var(--bg-base-secondary);color:var(--text-tertiary);font-weight:var(--font-weight-medium);font-size:var(--body-md-font-size);text-transform:uppercase;letter-spacing:var(--body-md-letter-spacing);}
+.rule-table tr:last-child td{border-bottom:none;}
+.rule-table td:first-child{color:var(--text-default);font-weight:var(--font-weight-medium);white-space:nowrap;}
+.rule-table td{color:var(--text-secondary);}
+.code-inline{font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);background:var(--bg-overlay-l1);border-radius:var(--radius-4);padding:1px 6px;color:var(--text-default);}
+/* UIKit 索引 */
+.kit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--spacer-12);}
+.kit-card{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-16);}
+.kit-card__name{font-weight:var(--font-weight-strong);margin-bottom:4px;}
+.kit-card__path{color:var(--text-tertiary);font-size:var(--body-xs-font-size);font-family:var(--font-family-mono);word-break:break-all;}
+a.kit-card{text-decoration:none;color:inherit;display:block;cursor:pointer;transition:border-color 120ms ease;}
+a.kit-card:hover{border-color:var(--border-neutral-l3);}
+a.kit-card:hover .kit-card__name{color:var(--text-brand);}
+
+/* ═══ 8 侧边栏规范 Sidebar ═══ */
+.sb-stack{display:flex;flex-direction:column;gap:var(--spacer-16);}
+.sb-skel{display:grid;grid-template-columns:220px 1fr;gap:var(--spacer-24);align-items:start;}
+/* 侧栏骨架：三层 padding 叠加（sidebar 无 → main 8px → 行 10px），净 18px */
+.sidebar{width:220px;background:var(--bg-base-secondary);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:0;display:flex;flex-direction:column;min-height:372px;}
+.sidebar__main{display:flex;flex-direction:column;gap:2px;padding:8px 8px 0;}
+.sidebar__group{display:flex;flex-direction:column;gap:2px;margin-top:12px;}
+.sidebar__group-title{display:flex;align-items:center;height:var(--nav-item-h);padding:0 var(--sb-item-pad-x);color:var(--text-tertiary);font-size:var(--body-md-font-size);line-height:var(--body-md-line-height);}
+.sidebar__group-title .count{margin-left:auto;color:inherit;}
+.nav-item{display:flex;align-items:center;gap:var(--sb-item-gap);height:var(--nav-item-h);padding:0 var(--sb-item-pad-x);border-radius:var(--radius-8);color:var(--text-default);font-size:var(--body-base-font-size);cursor:pointer;}
+.nav-item .icon{width:16px;height:16px;flex:0 0 16px;}
+.nav-item:hover{background:var(--bg-overlay-l1);}
+.nav-item.is-active{background:var(--bg-overlay-l2);font-weight:var(--font-weight-medium);}
+.sidebar__cta{padding:8px 8px 0;}
+.sidebar__cta .ds-btn{width:100%;}
+.sidebar__foot{margin-top:auto;display:flex;align-items:center;gap:var(--sb-item-gap);height:var(--sb-foot-h);padding:0 8px 8px;border-top:1px solid var(--border-neutral-l1);}
+.sidebar__foot>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-tertiary);font-size:var(--body-sm-font-size);}
+/* 规范条目列表 */
+.sb-spec{display:flex;flex-direction:column;gap:var(--spacer-2);}
+.sb-spec__row{display:grid;grid-template-columns:86px 1fr;gap:var(--spacer-12);align-items:start;padding:var(--spacer-6) 0;}
+.sb-spec__label{color:var(--text-default);font-size:var(--body-md-font-size);line-height:var(--body-base-line-height);font-weight:var(--font-weight-medium);}
+.sb-spec__val{color:var(--text-secondary);font-size:var(--body-md-font-size);line-height:var(--body-base-line-height);}
+.sb-spec__val strong{color:var(--text-default);font-weight:var(--font-weight-medium);}
+.sb-spec__sub{display:flex;gap:var(--spacer-12);padding:var(--spacer-2) 0 var(--spacer-2) 98px;}
+.sb-spec__sub .f{flex:0 0 118px;font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);line-height:var(--body-base-line-height);color:var(--text-default);}
+.sb-spec__sub .d{color:var(--text-secondary);font-size:var(--body-sm-font-size);line-height:var(--body-base-line-height);}
+.sb-chip{display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:var(--radius-4);background:var(--bg-overlay-l1);color:var(--text-default);font-family:var(--font-family-mono);font-size:11px;line-height:1;white-space:nowrap;}
+.sb-spec__note{margin-top:var(--spacer-8);padding-top:var(--spacer-8);border-top:1px solid var(--border-neutral-l1);color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);}
+/* 成文规范摘要表 */
+.spec-table{width:100%;border-collapse:collapse;}
+.spec-table th{text-align:left;padding:0 var(--spacer-12) var(--spacer-8) 0;border-bottom:1px solid var(--border-neutral-l1);color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);font-weight:var(--font-weight-default);}
+.spec-table td{padding:var(--spacer-10) var(--spacer-12) var(--spacer-10) 0;border-bottom:1px solid var(--border-neutral-l1);vertical-align:top;color:var(--text-secondary);font-size:var(--body-md-font-size);line-height:var(--body-base-line-height);}
+.spec-table tr:last-child td{border-bottom:0;padding-bottom:0;}
+.spec-table td:first-child{color:var(--text-default);font-weight:var(--font-weight-medium);white-space:nowrap;padding-right:var(--spacer-24);}
+.spec-table td:nth-child(2){padding-right:var(--spacer-24);}
+.spec-mono{font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);color:var(--text-default);}
+@media (max-width:960px){.sb-skel{grid-template-columns:1fr;}.sidebar{width:100%;max-width:260px;}}
+
+/* ═══ 卡片纪律 · 五档（A/B/B+/C/C+）═══ */
+.tier-grid-a{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px;align-items:stretch;}
+.tier-grid-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;align-items:stretch;}
+.tier-grid-bp{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;align-items:stretch;}
+.tier-grid-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:stretch;}
+.icon-tile{flex:0 0 auto;border-radius:var(--radius-8);display:inline-flex;align-items:center;justify-content:center;color:var(--brand-600);background:var(--brand-50);}
+.tier-a .icon-tile,.tier-a .icon-tile svg{width:40px;height:40px;}
+.tier-b .icon-tile,.tier-b .icon-tile svg,.tier-bplus .icon-tile,.tier-bplus .icon-tile svg{width:36px;height:36px;}
+.tier-c .icon-tile,.tier-c .icon-tile svg,.tier-cplus .icon-tile,.tier-cplus .icon-tile svg{width:32px;height:32px;}
+.icon-tile svg{stroke-width:2;}
+.is-selected{background:var(--bg-overlay-l2);}
+.is-selected .ds-card__title{font-weight:500;}
+/* A — 聚合/大卡 280px */
+.tier-a{height:280px;display:flex;flex-direction:column;padding:var(--spacer-16);}
+.tier-a .head{display:flex;gap:var(--spacer-12);align-items:flex-start;}
+.tier-a .ds-card__title{font-size:16px;font-weight:600;margin:0;}
+.tier-a .subtitle{font-size:12px;color:var(--text-secondary);margin:var(--spacer-4) 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tier-a .ds-card__desc{font-size:12px;color:var(--text-secondary);margin:var(--spacer-8) 0 0;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(var(--body-base-line-height) * 3);}
+.card__desc-wrap{position:relative;}
+.card__desc-wrap::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:20;max-width:280px;padding:var(--spacer-8) var(--spacer-12);background:var(--bg-menu);color:var(--text-default);border:1px solid var(--border-neutral-l3);border-radius:var(--radius-8);box-shadow:var(--shadow-card-hover);font-size:12px;line-height:var(--body-base-line-height);opacity:0;visibility:hidden;transition:opacity .12s ease;pointer-events:none;}
+.card__desc-wrap:hover::after{opacity:1;visibility:visible;}
+.tier-a .card-list{list-style:none;margin:var(--spacer-12) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--spacer-6);}
+.tier-a .card-list li{position:relative;display:flex;align-items:center;gap:var(--spacer-8);padding-left:var(--spacer-16);font-size:12px;color:var(--text-secondary);}
+.tier-a .card-list li::before{content:"";position:absolute;left:4px;top:7px;width:4px;height:4px;border-radius:50%;background:var(--text-tertiary);}
+.tier-a .card-list .li-count{margin-left:auto;color:var(--text-tertiary);}
+.tier-a .card-foot{margin-top:auto;padding-top:var(--spacer-12);border-top:1px solid var(--border-neutral-l1);display:flex;align-items:center;justify-content:space-between;gap:var(--spacer-8);}
+.tier-a .count{font-size:12px;color:var(--text-tertiary);}
+/* B — 实体/中卡 156px */
+.tier-b{height:156px;display:flex;flex-direction:column;padding:var(--spacer-16);}
+.tier-b .head{display:flex;gap:var(--spacer-12);align-items:flex-start;}
+.tier-b .ds-card__title{font-size:14px;font-weight:600;margin:0;}
+.tier-b .ds-card__desc{font-size:12px;color:var(--text-secondary);margin:var(--spacer-6) 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tier-b .card-foot{margin-top:auto;padding-top:var(--spacer-12);border-top:1px solid var(--border-neutral-l1);display:flex;align-items:center;justify-content:space-between;gap:var(--spacer-8);}
+.tier-b .count{font-size:12px;color:var(--text-tertiary);}
+.tier-bplus{height:178px;display:flex;flex-direction:column;padding:var(--spacer-16);}
+.tier-bplus .head{display:flex;gap:var(--spacer-12);align-items:flex-start;}
+.tier-bplus .ds-card__title{font-size:14px;font-weight:600;margin:0;}
+.tier-bplus .ds-card__desc{font-size:12px;color:var(--text-secondary);margin:var(--spacer-6) 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tier-bplus .secondary{font-size:12px;color:var(--text-tertiary);margin-top:var(--spacer-4);}
+.tier-bplus .card-foot{margin-top:auto;padding-top:var(--spacer-12);border-top:1px solid var(--border-neutral-l1);display:flex;align-items:center;justify-content:space-between;gap:var(--spacer-8);}
+.tier-bplus .count{font-size:12px;color:var(--text-tertiary);}
+/* C / C+ — 紧凑/导航 72px */
+.tier-c{height:72px;display:flex;align-items:center;gap:var(--spacer-12);padding:0 var(--spacer-16);}
+.tier-c .meta{display:flex;flex-direction:column;min-width:0;}
+.tier-c .ds-card__title{font-size:14px;font-weight:600;margin:0;}
+.tier-c .ds-card__desc{font-size:12px;color:var(--text-secondary);margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tier-c:hover,.tier-cplus:hover{background:var(--bg-overlay-l1);}
+.tier-cplus{height:72px;display:flex;align-items:center;gap:var(--spacer-12);padding:0 var(--spacer-16);}
+.tier-cplus .meta{display:flex;flex-direction:column;min-width:0;flex:1;}
+.tier-cplus .ds-card__title{font-size:14px;font-weight:600;margin:0;}
+.tier-cplus .ds-card__desc{font-size:12px;color:var(--text-secondary);margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* ═══ 卡片纪律 · 分档块 + 实测标注（第 9 节）═══ */
+.tier-block{background:var(--bg-base-default);border:1px solid var(--border-neutral-l1);border-radius:var(--radius-12);padding:var(--spacer-24);margin-top:var(--spacer-16);}
+.tier-block__head{display:flex;align-items:baseline;gap:var(--spacer-12);flex-wrap:wrap;margin-bottom:var(--spacer-20);}
+.tier-block__title{font-size:var(--heading-xs-font-size);line-height:var(--heading-xs-line-height);font-weight:var(--font-weight-strong);color:var(--text-default);}
+.tier-block__meta{margin-left:auto;font-family:var(--font-family-mono);font-size:var(--body-sm-font-size);color:var(--text-tertiary);white-space:nowrap;}
+.anno{margin-top:var(--spacer-20);padding:var(--spacer-6) var(--spacer-12);border:1px dashed var(--status-error-default);border-radius:var(--radius-8);background:var(--status-error-surface-l1);color:var(--text-secondary);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);}
+.anno b{font-family:var(--font-family-mono);font-weight:var(--font-weight-medium);color:var(--status-error-active);}
+[data-theme="dark"] .anno b{color:var(--status-error-hover);}
+.mk{font-family:var(--font-family-mono);font-weight:var(--font-weight-strong);}
+.mk--yes{color:var(--status-success-default);}
+.mk--no{color:var(--status-error-default);}
+.is-disabled{opacity:.4;pointer-events:none;}
+.is-disabled:hover{box-shadow:none;border-color:var(--border-neutral-l1);}
+.tier-matrix th,.tier-matrix td{padding:var(--spacer-10) var(--spacer-12);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);}
+.tier-matrix td b{font-family:var(--font-family-mono);font-weight:var(--font-weight-medium);color:var(--text-default);}
+.tier-matrix td:first-child{padding-right:var(--spacer-16);}
+.tier-rules th,.tier-rules td{padding:var(--spacer-10) var(--spacer-12);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);}
+.tier-rules td:nth-child(2){font-family:var(--font-family-mono);color:var(--text-default);white-space:nowrap;}
+/* C+ 尾区插槽三型：--ok 对勾 / --tag 文字角标 / --act 描边图标按钮 */
+.end-slot{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-8);font-size:12px;}
+.end-slot--ok{width:38px;height:38px;color:var(--status-success-default);}
+.end-slot--tag{height:20px;padding:0 var(--spacer-8);border-radius:var(--radius-4);background:var(--bg-overlay-l2);color:var(--text-secondary);font-weight:var(--font-weight-medium);line-height:20px;white-space:nowrap;}
+.end-slot--act{width:38px;height:38px;padding:0;border:1px solid var(--border-neutral-l1);background:var(--bg-overlay-l1);color:var(--text-secondary);cursor:pointer;}
+.end-slot--act:hover{border-color:var(--border-neutral-l3);color:var(--text-default);}
+@media (max-width:960px){.tier-block{padding:var(--spacer-16);}.tier-block__meta{margin-left:0;}}
+.btn-sm{height:28px;padding:0 var(--spacer-12);display:inline-flex;align-items:center;border-radius:var(--radius-8);font-size:12px;cursor:pointer;border:1px solid var(--border-neutral-l1);background:transparent;color:var(--text-default);}
+.btn-sm--primary{background:var(--bg-brand);color:#fff;border-color:var(--bg-brand);}
+.btn-sm--ghost{background:var(--bg-overlay-l1);}
+.actions{display:flex;gap:var(--spacer-8);}
+
+footer{margin-top:var(--spacer-48);padding-top:var(--spacer-24);border-top:1px solid var(--border-neutral-l1);color:var(--text-tertiary);font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height);}
+footer b{color:var(--text-secondary);}
+@media (max-width:920px){.principles,.demo-grid,.demo-grid-3,.surface-demo{grid-template-columns:1fr;}.type-sample{flex:1 1 auto;}}
+</style>
+</head>
+<body data-page-node-id="cAgIgECVwCrPGejiFkSBYG">
+  <header class="topbar" data-page-node-id="IGkwKy4h7894E4LnArw7LX">
+    <span class="logo-tile" data-page-node-id="rXplAwCFEWHHpFmCKMCcni">TW</span>
+    <span class="topbar__name" data-page-node-id="3HXdkkvTlnFPRKK1bHFwBC">设计系统</span>
+    <span class="topbar__meta" data-page-node-id="dFXM8FPAByv751Vc1XRTez">设计系统概览 v1 · 按现行规约重建</span>
+    <span class="topbar__spacer" data-page-node-id="UCmqCUIt35CR32ACXugSiB"></span>
+    <button class="ds-btn ds-btn--ghost theme-toggle" id="themeToggle" aria-label="切换主题" type="button" data-page-node-id="j8sbmCqBLeAPanX3WiEdgS">
+      <svg class="tt-icon tt-icon--moon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-page-node-id="4320jmOFlQTguiSjXKeb6N"><path d="M6.04 4.67A5.33 5.33 0 0 0 11.33 9.96a5.33 5.33 0 1 1-5.29-5.29Z" data-page-node-id="OQFcA0YtjWIWTSQFSzK0AY"/></svg>
+      <svg class="tt-icon tt-icon--sun" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-page-node-id="UNrcadz8mlxb1SJRnPrEJR"><g clip-path="url(#sunclip)" data-page-node-id="VtlXFuBloOGxTKFEupkawG"><path d="M8 2.2a.9.9 0 0 1 .9.9v.9a.9.9 0 1 1-1.8 0V3.1a.9.9 0 0 1 .9-.9Zm0 4.4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm0 1.3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4ZM3.1 8a.9.9 0 0 1 .9.9H3.1a.9.9 0 0 1 0-1.8h.9a.9.9 0 1 1 0 1.8H4a.9.9 0 0 1-.9-.9Zm9.8 0a.9.9 0 0 1 .9.9.9.9 0 1 1-1.8 0 .9.9 0 0 1 .9-.9Zm-8.9-3.6a.9.9 0 0 1 1.27 0l.64.64a.9.9 0 1 1-1.27 1.27l-.64-.64a.9.9 0 0 1 0-1.27Zm7.5 7.5a.9.9 0 0 1 1.27 0l.64.64a.9.9 0 1 1-1.27 1.27l-.64-.64a.9.9 0 0 1 0-1.27Zm0-7.5a.9.9 0 0 1 0 1.27l-.64.64A.9.9 0 1 1 10.7 4.5l.64-.64a.9.9 0 0 1 1.27 0Zm-7.5 7.5a.9.9 0 0 1 0 1.27l-.64.64A.9.9 0 1 1 4.5 13.2l.64-.64a.9.9 0 0 1 1.27 0Z" data-page-node-id="lXcSdZyzWkwcXdbNIGpiQ1"/></g><defs data-page-node-id="L6MjSYBIG1X0cxdJnA2IYN"><clipPath id="sunclip" data-page-node-id="KIlGCzhFvv89C57IYFeyDP"><path fill="currentColor" d="M0 0H16V16H0z" data-page-node-id="GQR0lyhSOGyfqu4tZ1lfld"/></clipPath></defs></svg>
+      <span class="theme-toggle__label" data-page-node-id="GSYXH9P7eAAsdaVRbNHPAK"></span>
+    </button>
+  </header>
+
+  <div class="page" data-page-node-id="O2xGW7wwJO4Sc5VVR5nRW9">
+    <!-- 封面 -->
+    <section class="cover" data-page-node-id="tjrJUvXpc8JawDHZE0vvbt">
+      <div class="cover__kicker" data-page-node-id="aEOx9EBN4onIjU6oo3oopM">设计系统概览</div>
+      <h1 class="cover__title" data-page-node-id="IDeCjJh3lompVDyh7TYsu7">高端 B-end 设计系统<br data-page-node-id="6r4GdxSDskNrkbrWbLk7VR">为 <em data-page-node-id="jGLfkPIXVUXIAwWq1aIlUq">AI Workspace</em> 而生</h1>
+      <p class="cover__sub" data-page-node-id="EgWAG4TJjCFjj1JzpceHTN">统一 token、双主题（浅色 + 深色）、灰画布白内容的表面模型，以及按信息密度分档的卡片纪律。所有颜色、圆角、间距、字体均落到语义 token，确保整站视觉一致、内网可离线预览、且可在明暗双主题下正确反转。</p>
+      <div class="pill-row" data-page-node-id="SUBi7R13Nb3ppgLbk60GwI">
+        <span class="pill pill--brand" data-page-node-id="AQAABTmnVWsqa1EVgWvCRh">浅色 + 深色双主题</span>
+        <span class="pill" data-page-node-id="6zfUYdrcjFyp3VXy3EFSTh">灰画布 · 白内容</span>
+        <span class="pill" data-page-node-id="xq2VUDMWHKlblAa56Swez5">三级圆角纪律</span>
+        <span class="pill" data-page-node-id="rI1s5hW4jDvlH6O5Dsc5zd">卡片五档分档</span>
+        <span class="pill" data-page-node-id="uJFaxGdwPhvADW2injAPhA">lucide-react 图标</span>
+        <span class="pill" data-page-node-id="uhIGVEmB2OgARYIF1YQNco">token 优先</span>
+      </div>
+      <div class="principles" data-page-node-id="UNT6yUlYVRepF4xPyH9g2o">
+        <div class="principle" data-page-node-id="z7MFKCxwbnbvZcfFmgyuQD"><div class="principle__no" data-page-node-id="VhtRiR99TPLKbIQvUBSKtm">01</div><div class="principle__name" data-page-node-id="Bia4a1tnRGIucuTmwt1be4">双主题</div><div class="principle__desc" data-page-node-id="X2xlfRIWfP40GPArHYmAzv">浅色默认，深色用 data-theme 覆盖语义 token；不写死颜色。</div></div>
+        <div class="principle" data-page-node-id="JYFtFIrM9JF0wLN5SWTaQN"><div class="principle__no" data-page-node-id="WJfGb2A8TEWM1F5Ca3YGe7">02</div><div class="principle__name" data-page-node-id="Csx9cY1UhKPqtXlVcq9FGA">token 优先</div><div class="principle__desc" data-page-node-id="gloyNG6MchzPRvtGrVjBhH">每处颜色 / 圆角 / 间距 / 字体落到现有 token，拒绝硬编码调色板。</div></div>
+        <div class="principle" data-page-node-id="QoyFb20nax5paQXBnR695X"><div class="principle__no" data-page-node-id="p69jH0Fd6pbZGY8NjxrR8i">03</div><div class="principle__name" data-page-node-id="8taBSWQKYJDpOnpOrQp2cA">默认安静</div><div class="principle__desc" data-page-node-id="ku5zRlPFSWBjLyOmrsAgP1">中性表面 + 克制边框承载层级；品牌紫仅留给主操作。</div></div>
+        <div class="principle" data-page-node-id="0yNIaTk7RklA1RBbFZeh0Y"><div class="principle__no" data-page-node-id="wwvDeEYGgjIcYPxd4ZUHb4">04</div><div class="principle__name" data-page-node-id="3zm1MHfm6oaC6RBErABTWZ">排版优先</div><div class="principle__desc" data-page-node-id="ZpYk9J66dwm8vq0dm2Hxhw">先用文案与布局解决层级，再考虑图标与装饰。</div></div>
+      </div>
+    </section>
+<!-- 1 色彩体系 · 品牌与语义 -->
+    <section class="section" data-page-node-id="ColorBrandSec11">
+      <div class="section__head" data-page-node-id="ColorBrandHead11"><span class="section__no" data-page-node-id="ColorBrandNo11">1</span><h2 class="section__title" data-page-node-id="ColorBrandTitle11">色彩体系 · 品牌与语义</h2></div>
+      <p class="section__note" data-page-node-id="ColorBrandNote11">品牌紫是唯一强调色，状态色独立成体系、互不派生；soft = 表面 alpha 阶梯。每格标注真实 token 与浅色值——深色下同名 token 自动重指深色值（品牌实体色不变，<span class="code-inline" data-page-node-id="ColorBrandNote11a">--text-brand</span> 提亮为 #9D8BFF，状态色各提亮一档）。</p>
+      <div class="demo" data-page-node-id="ColorBrandDemo11">
+        <div class="swgroup" data-page-node-id="SwGroupBrandAccent"><span class="swgroup__title" data-page-node-id="SwGroupBrandAccentT">品牌色 Brand Accent</span><span class="swgroup__hint" data-page-node-id="SwGroupBrandAccentH">派生链 hover / active / disabled / popup-soft</span></div>
+        <div class="swgrid swgrid--5" data-page-node-id="SwGridBrandAccent">
+          <div class="sw" data-page-node-id="SwBrand1"><div class="sw__chip" style="background:var(--bg-brand)" data-page-node-id="SwBrand1C"></div><div class="sw__name" data-page-node-id="SwBrand1N">--bg-brand</div><div class="sw__val" data-page-node-id="SwBrand1V"><span class="sw__hex" data-page-node-id="SwBrand1Vx">#4B3FE3</span></div></div>
+          <div class="sw" data-page-node-id="SwBrand2"><div class="sw__chip" style="background:var(--bg-brand-hover)" data-page-node-id="SwBrand2C"></div><div class="sw__name" data-page-node-id="SwBrand2N">--bg-brand-hover</div><div class="sw__val" data-page-node-id="SwBrand2V"><span class="sw__hex" data-page-node-id="SwBrand2Vx">#6A6FFF</span></div></div>
+          <div class="sw" data-page-node-id="SwBrand3"><div class="sw__chip" style="background:var(--bg-brand-active)" data-page-node-id="SwBrand3C"></div><div class="sw__name" data-page-node-id="SwBrand3N">--bg-brand-active</div><div class="sw__val" data-page-node-id="SwBrand3V"><span class="sw__hex" data-page-node-id="SwBrand3Vx">#3F31C6</span></div></div>
+          <div class="sw" data-page-node-id="SwBrand4"><div class="sw__chip" style="background:var(--bg-brand-disabled)" data-page-node-id="SwBrand4C"></div><div class="sw__name" data-page-node-id="SwBrand4N">--bg-brand-disabled</div><div class="sw__val" data-page-node-id="SwBrand4V"><span class="sw__hex" data-page-node-id="SwBrand4Vx">rgba(75,63,227,.22)</span></div></div>
+          <div class="sw" data-page-node-id="SwBrand5"><div class="sw__chip" style="background:var(--bg-brand-popup)" data-page-node-id="SwBrand5C"></div><div class="sw__name" data-page-node-id="SwBrand5N">--bg-brand-popup</div><div class="sw__val" data-page-node-id="SwBrand5V"><span class="sw__hex" data-page-node-id="SwBrand5Vx">rgba(170,183,255,.36)</span> · soft 表面</div></div>
+        </div>
+
+        <div class="swgroup" data-page-node-id="SwGroupBrandRamp"><span class="swgroup__title" data-page-node-id="SwGroupBrandRampT">品牌阶 Brand Ramp</span><span class="swgroup__hint" data-page-node-id="SwGroupBrandRampH">50–950 完整阶，图表与插画使用</span></div>
+        <div class="swgrid swgrid--6" data-page-node-id="SwGridBrandRamp">
+          <div class="sw" data-page-node-id="SwRamp50"><div class="sw__chip" style="background:var(--brand-50)" data-page-node-id="SwRamp50C"></div><div class="sw__name" data-page-node-id="SwRamp50N">--brand-50</div><div class="sw__val" data-page-node-id="SwRamp50V"><span class="sw__hex" data-page-node-id="SwRamp50Vx">#F2F7FF</span></div></div>
+          <div class="sw" data-page-node-id="SwRamp300"><div class="sw__chip" style="background:var(--brand-300)" data-page-node-id="SwRamp300C"></div><div class="sw__name" data-page-node-id="SwRamp300N">--brand-300</div><div class="sw__val" data-page-node-id="SwRamp300V"><span class="sw__hex" data-page-node-id="SwRamp300Vx">#AAB7FF</span></div></div>
+          <div class="sw" data-page-node-id="SwRamp500"><div class="sw__chip" style="background:var(--brand-500)" data-page-node-id="SwRamp500C"></div><div class="sw__name" data-page-node-id="SwRamp500N">--brand-500</div><div class="sw__val" data-page-node-id="SwRamp500V"><span class="sw__hex" data-page-node-id="SwRamp500Vx">#6A6FFF</span></div></div>
+          <div class="sw" data-page-node-id="SwRamp600"><div class="sw__chip" style="background:var(--brand-600)" data-page-node-id="SwRamp600C"></div><div class="sw__name" data-page-node-id="SwRamp600N">--brand-600</div><div class="sw__val" data-page-node-id="SwRamp600V"><span class="sw__hex" data-page-node-id="SwRamp600Vx">#4B3FE3</span> · 品牌基准</div></div>
+          <div class="sw" data-page-node-id="SwRamp700"><div class="sw__chip" style="background:var(--brand-700)" data-page-node-id="SwRamp700C"></div><div class="sw__name" data-page-node-id="SwRamp700N">--brand-700</div><div class="sw__val" data-page-node-id="SwRamp700V"><span class="sw__hex" data-page-node-id="SwRamp700Vx">#3F31C6</span></div></div>
+          <div class="sw" data-page-node-id="SwRamp900"><div class="sw__chip" style="background:var(--brand-900)" data-page-node-id="SwRamp900C"></div><div class="sw__name" data-page-node-id="SwRamp900N">--brand-900</div><div class="sw__val" data-page-node-id="SwRamp900V"><span class="sw__hex" data-page-node-id="SwRamp900Vx">#1A1759</span></div></div>
+        </div>
+
+        <div class="swgroup" data-page-node-id="SwGroupStatus"><span class="swgroup__title" data-page-node-id="SwGroupStatusT">语义状态色 Status</span><span class="swgroup__hint" data-page-node-id="SwGroupStatusH">default 实底 + surface-l1/2/3 软表面 · 仅用于真实语义</span></div>
+        <div class="swgrid swgrid--5" data-page-node-id="SwGridStatus">
+          <div class="sw" data-page-node-id="SwStatus1"><div class="sw__chip" style="background:var(--status-primary-default)" data-page-node-id="SwStatus1C"></div><div class="sw__name" data-page-node-id="SwStatus1N">--status-primary-default</div><div class="sw__val" data-page-node-id="SwStatus1V"><span class="sw__hex" data-page-node-id="SwStatus1Vx">#2F74FF</span> · 信息 info</div></div>
+          <div class="sw" data-page-node-id="SwStatus2"><div class="sw__chip" style="background:var(--status-success-default)" data-page-node-id="SwStatus2C"></div><div class="sw__name" data-page-node-id="SwStatus2N">--status-success-default</div><div class="sw__val" data-page-node-id="SwStatus2V"><span class="sw__hex" data-page-node-id="SwStatus2Vx">#15A877</span> · 成功</div></div>
+          <div class="sw" data-page-node-id="SwStatus3"><div class="sw__chip" style="background:var(--status-alert-default)" data-page-node-id="SwStatus3C"></div><div class="sw__name" data-page-node-id="SwStatus3N">--status-alert-default</div><div class="sw__val" data-page-node-id="SwStatus3V"><span class="sw__hex" data-page-node-id="SwStatus3Vx">#FEA900</span> · 提醒</div></div>
+          <div class="sw" data-page-node-id="SwStatus4"><div class="sw__chip" style="background:var(--status-warning-default)" data-page-node-id="SwStatus4C"></div><div class="sw__name" data-page-node-id="SwStatus4N">--status-warning-default</div><div class="sw__val" data-page-node-id="SwStatus4V"><span class="sw__hex" data-page-node-id="SwStatus4Vx">#E27900</span> · 警告</div></div>
+          <div class="sw" data-page-node-id="SwStatus5"><div class="sw__chip" style="background:var(--status-error-default)" data-page-node-id="SwStatus5C"></div><div class="sw__name" data-page-node-id="SwStatus5N">--status-error-default</div><div class="sw__val" data-page-node-id="SwStatus5V"><span class="sw__hex" data-page-node-id="SwStatus5Vx">#E8463A</span> · 错误</div></div>
+        </div>
+        <div class="sw-note" data-page-node-id="SwNoteConcept11">概念区分：主按钮 = <code data-page-node-id="SwNote11a">--bg-brand</code> 紫 <b data-page-node-id="SwNote11b">#4B3FE3</b>（<span class="code-inline" data-page-node-id="SwNote11c">.ds-btn--primary</span>，品牌色即主操作色）；信息色 = <code data-page-node-id="SwNote11d">--status-primary</code> 蓝 <b data-page-node-id="SwNote11e">#2F74FF</b>（= <span class="code-inline" data-page-node-id="SwNote11f">--color-info</span>，仅表「信息」，不用于主操作）；<span class="code-inline" data-page-node-id="SwNote11g">--bg-invert</span> 黑 <b data-page-node-id="SwNote11h">#262626</b> 现仅用于深色反色表面，不再作为按钮主操作色。</div>
+
+        <div class="swgroup" data-page-node-id="SwGroupAccent"><span class="swgroup__title" data-page-node-id="SwGroupAccentT">点缀色 Accent</span><span class="swgroup__hint" data-page-node-id="SwGroupAccentH">图表系列与插画专用，不进入组件状态、不做按钮色</span></div>
+        <div class="swgrid swgrid--6" data-page-node-id="SwGridAccent">
+          <div class="sw" data-page-node-id="SwAccent1"><div class="sw__chip" style="background:var(--accent-teal)" data-page-node-id="SwAccent1C"></div><div class="sw__name" data-page-node-id="SwAccent1N">--accent-teal</div><div class="sw__val" data-page-node-id="SwAccent1V"><span class="sw__hex" data-page-node-id="SwAccent1Vx">#00B983</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent2"><div class="sw__chip" style="background:var(--accent-coral)" data-page-node-id="SwAccent2C"></div><div class="sw__name" data-page-node-id="SwAccent2N">--accent-coral</div><div class="sw__val" data-page-node-id="SwAccent2V"><span class="sw__hex" data-page-node-id="SwAccent2Vx">#FF6B45</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent3"><div class="sw__chip" style="background:var(--accent-amber)" data-page-node-id="SwAccent3C"></div><div class="sw__name" data-page-node-id="SwAccent3N">--accent-amber</div><div class="sw__val" data-page-node-id="SwAccent3V"><span class="sw__hex" data-page-node-id="SwAccent3Vx">#F2A90C</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent4"><div class="sw__chip" style="background:var(--accent-cyan)" data-page-node-id="SwAccent4C"></div><div class="sw__name" data-page-node-id="SwAccent4N">--accent-cyan</div><div class="sw__val" data-page-node-id="SwAccent4V"><span class="sw__hex" data-page-node-id="SwAccent4Vx">#00B6F5</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent5"><div class="sw__chip" style="background:var(--accent-violet)" data-page-node-id="SwAccent5C"></div><div class="sw__name" data-page-node-id="SwAccent5N">--accent-violet</div><div class="sw__val" data-page-node-id="SwAccent5V"><span class="sw__hex" data-page-node-id="SwAccent5Vx">#9570FF</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent6"><div class="sw__chip" style="background:var(--accent-magenta)" data-page-node-id="SwAccent6C"></div><div class="sw__name" data-page-node-id="SwAccent6N">--accent-magenta</div><div class="sw__val" data-page-node-id="SwAccent6V"><span class="sw__hex" data-page-node-id="SwAccent6Vx">#F53CFF</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent7"><div class="sw__chip" style="background:var(--accent-lime)" data-page-node-id="SwAccent7C"></div><div class="sw__name" data-page-node-id="SwAccent7N">--accent-lime</div><div class="sw__val" data-page-node-id="SwAccent7V"><span class="sw__hex" data-page-node-id="SwAccent7Vx">#5FC000</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent8"><div class="sw__chip" style="background:var(--accent-blue)" data-page-node-id="SwAccent8C"></div><div class="sw__name" data-page-node-id="SwAccent8N">--accent-blue</div><div class="sw__val" data-page-node-id="SwAccent8V"><span class="sw__hex" data-page-node-id="SwAccent8Vx">#3F85FF</span></div></div>
+          <div class="sw" data-page-node-id="SwAccent9"><div class="sw__chip" style="background:var(--accent-slate)" data-page-node-id="SwAccent9C"></div><div class="sw__name" data-page-node-id="SwAccent9N">--accent-slate</div><div class="sw__val" data-page-node-id="SwAccent9V"><span class="sw__hex" data-page-node-id="SwAccent9Vx">#747E94</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    
+
+    <!-- 2 色彩体系 · 中性表面与文字 -->
+    <section class="section" data-page-node-id="NeutralSec">
+      <div class="section__head" data-page-node-id="NeutralHead"><span class="section__no" data-page-node-id="NeutralNo">2</span><h2 class="section__title" data-page-node-id="NeutralTitle">色彩体系 · 中性表面与文字</h2></div>
+      <p class="section__note" data-page-node-id="NeutralNote">灰画布、白内容；交互中性色沿叠加阶梯递进（overlay l1–l4），ink 三级文字 + 两档中性边框。每格标注真实 token 与浅色值——深色下同名 token 自动重指（画布更深、文字转浅、边框转白 alpha），层级关系不变。</p>
+      <div class="demo" data-page-node-id="NeutralDemo">
+        <div class="swgroup" data-page-node-id="SwGroupSurface"><span class="swgroup__title" data-page-node-id="SwGroupSurfaceT">表面 Surface</span><span class="swgroup__hint" data-page-node-id="SwGroupSurfaceH">页面画布 → 白卡 → 输入填充 → 反色，逐层浮起</span></div>
+        <div class="swgrid swgrid--6" data-page-node-id="SwGridSurface">
+          <div class="sw" data-page-node-id="SwSurface1"><div class="sw__chip" style="background:var(--bg-base-secondary)" data-page-node-id="SwSurface1C"></div><div class="sw__name" data-page-node-id="SwSurface1N">--bg-base-secondary</div><div class="sw__val" data-page-node-id="SwSurface1V"><span class="sw__hex" data-page-node-id="SwSurface1Vx">#F5F5F5</span> · 画布 / 侧栏 / 顶栏</div></div>
+          <div class="sw" data-page-node-id="SwSurface2"><div class="sw__chip" style="background:var(--bg-base-default)" data-page-node-id="SwSurface2C"></div><div class="sw__name" data-page-node-id="SwSurface2N">--bg-base-default</div><div class="sw__val" data-page-node-id="SwSurface2V"><span class="sw__hex" data-page-node-id="SwSurface2Vx">#FFFFFF</span> · 内容卡 / 画板</div></div>
+          <div class="sw" data-page-node-id="SwSurface3"><div class="sw__chip" style="background:var(--bg-base-tertiary)" data-page-node-id="SwSurface3C"></div><div class="sw__name" data-page-node-id="SwSurface3N">--bg-base-tertiary</div><div class="sw__val" data-page-node-id="SwSurface3V"><span class="sw__hex" data-page-node-id="SwSurface3Vx">#E5E5E5</span> · 深一档表面</div></div>
+          <div class="sw" data-page-node-id="SwSurface4"><div class="sw__chip" style="background:var(--bg-overlay-l1)" data-page-node-id="SwSurface4C"></div><div class="sw__name" data-page-node-id="SwSurface4N">--bg-overlay-l1</div><div class="sw__val" data-page-node-id="SwSurface4V"><span class="sw__hex" data-page-node-id="SwSurface4Vx">rgba(115,115,115,.08)</span> · 二级按钮底</div></div>
+          <div class="sw" data-page-node-id="SwSurface5"><div class="sw__chip" style="background:var(--bg-overlay-l2)" data-page-node-id="SwSurface5C"></div><div class="sw__name" data-page-node-id="SwSurface5N">--bg-overlay-l2</div><div class="sw__val" data-page-node-id="SwSurface5V"><span class="sw__hex" data-page-node-id="SwSurface5Vx">rgba(115,115,115,.12)</span> · hover</div></div>
+          <div class="sw" data-page-node-id="SwSurface6"><div class="sw__chip" style="background:var(--bg-overlay-l3)" data-page-node-id="SwSurface6C"></div><div class="sw__name" data-page-node-id="SwSurface6N">--bg-overlay-l3</div><div class="sw__val" data-page-node-id="SwSurface6V"><span class="sw__hex" data-page-node-id="SwSurface6Vx">rgba(115,115,115,.16)</span> · active / 选中</div></div>
+          <div class="sw" data-page-node-id="SwSurface7"><div class="sw__chip" style="background:var(--bg-overlay-l4)" data-page-node-id="SwSurface7C"></div><div class="sw__name" data-page-node-id="SwSurface7N">--bg-overlay-l4</div><div class="sw__val" data-page-node-id="SwSurface7V"><span class="sw__hex" data-page-node-id="SwSurface7Vx">rgba(115,115,115,.20)</span> · 遮罩 / 禁用</div></div>
+          <div class="sw" data-page-node-id="SwSurface8"><div class="sw__chip" style="background:var(--bg-invert)" data-page-node-id="SwSurface8C"></div><div class="sw__name" data-page-node-id="SwSurface8N">--bg-invert</div><div class="sw__val" data-page-node-id="SwSurface8V"><span class="sw__hex" data-page-node-id="SwSurface8Vx">#262626</span> · 反色主按钮</div></div>
+        </div>
+
+        <div class="swgroup" data-page-node-id="SwGroupInk"><span class="swgroup__title" data-page-node-id="SwGroupInkT">文字与图标 Ink &amp; Icon</span><span class="swgroup__hint" data-page-node-id="SwGroupInkH">三级文字 · 图标跟随文字层级</span></div>
+        <div class="swgrid swgrid--5" data-page-node-id="SwGridInk">
+          <div class="sw" data-page-node-id="SwInk1"><div class="sw__chip" style="background:var(--text-default)" data-page-node-id="SwInk1C"></div><div class="sw__name" data-page-node-id="SwInk1N">--text-default</div><div class="sw__val" data-page-node-id="SwInk1V"><span class="sw__hex" data-page-node-id="SwInk1Vx">#171717</span> · 主文字</div></div>
+          <div class="sw" data-page-node-id="SwInk2"><div class="sw__chip" style="background:var(--text-secondary)" data-page-node-id="SwInk2C"></div><div class="sw__name" data-page-node-id="SwInk2N">--text-secondary</div><div class="sw__val" data-page-node-id="SwInk2V"><span class="sw__hex" data-page-node-id="SwInk2Vx">#404040</span> · 次文字</div></div>
+          <div class="sw" data-page-node-id="SwInk3"><div class="sw__chip" style="background:var(--text-tertiary)" data-page-node-id="SwInk3C"></div><div class="sw__name" data-page-node-id="SwInk3N">--text-tertiary</div><div class="sw__val" data-page-node-id="SwInk3V"><span class="sw__hex" data-page-node-id="SwInk3Vx">#737373</span> · 弱化 / 辅助</div></div>
+          <div class="sw" data-page-node-id="SwInk4"><div class="sw__chip" style="background:var(--text-disabled)" data-page-node-id="SwInk4C"></div><div class="sw__name" data-page-node-id="SwInk4N">--text-disabled</div><div class="sw__val" data-page-node-id="SwInk4V"><span class="sw__hex" data-page-node-id="SwInk4Vx">#A1A1A1</span> · 禁用</div></div>
+          <div class="sw" data-page-node-id="SwInk5"><div class="sw__chip" style="background:var(--text-brand)" data-page-node-id="SwInk5C"></div><div class="sw__name" data-page-node-id="SwInk5N">--text-brand</div><div class="sw__val" data-page-node-id="SwInk5V"><span class="sw__hex" data-page-node-id="SwInk5Vx">#4B3FE3</span> · 品牌文字</div></div>
+        </div>
+
+        <div class="swgroup" data-page-node-id="SwGroupBorder"><span class="swgroup__title" data-page-node-id="SwGroupBorderT">边框 Border</span><span class="swgroup__hint" data-page-node-id="SwGroupBorderH">统一 1px，用 alpha 阶梯分强弱，不改边框宽度</span></div>
+        <div class="swgrid swgrid--5" data-page-node-id="SwGridBorder">
+          <div class="sw" data-page-node-id="SwBorder1"><div class="sw__chip" style="border:0;background:linear-gradient(90deg,var(--bg-base-default) 0 50%,var(--border-neutral-l1) 50% 100%)" data-page-node-id="SwBorder1C"></div><div class="sw__name" data-page-node-id="SwBorder1N">--border-neutral-l1</div><div class="sw__val" data-page-node-id="SwBorder1V"><span class="sw__hex" data-page-node-id="SwBorder1Vx">rgba(115,115,115,.12)</span> · 常规</div></div>
+          <div class="sw" data-page-node-id="SwBorder2"><div class="sw__chip" style="border:0;background:linear-gradient(90deg,var(--bg-base-default) 0 50%,var(--border-neutral-l2) 50% 100%)" data-page-node-id="SwBorder2C"></div><div class="sw__name" data-page-node-id="SwBorder2N">--border-neutral-l2</div><div class="sw__val" data-page-node-id="SwBorder2V"><span class="sw__hex" data-page-node-id="SwBorder2Vx">rgba(115,115,115,.18)</span> · hover / 强</div></div>
+          <div class="sw" data-page-node-id="SwBorder3"><div class="sw__chip" style="border:0;background:linear-gradient(90deg,var(--bg-base-default) 0 50%,var(--border-neutral-l3) 50% 100%)" data-page-node-id="SwBorder3C"></div><div class="sw__name" data-page-node-id="SwBorder3N">--border-neutral-l3</div><div class="sw__val" data-page-node-id="SwBorder3V"><span class="sw__hex" data-page-node-id="SwBorder3Vx">rgba(115,115,115,.36)</span> · 最强</div></div>
+          <div class="sw" data-page-node-id="SwBorder4"><div class="sw__chip" style="border:0;background:linear-gradient(90deg,var(--bg-base-default) 0 50%,var(--border-contrast) 50% 100%)" data-page-node-id="SwBorder4C"></div><div class="sw__name" data-page-node-id="SwBorder4N">--border-contrast</div><div class="sw__val" data-page-node-id="SwBorder4V"><span class="sw__hex" data-page-node-id="SwBorder4Vx">#000000</span> · 聚焦描边</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 字体层级 Typography -->
+    <section class="section" data-page-node-id="TypeSec">
+      <div class="section__head" data-page-node-id="TypeHead"><span class="section__no" data-page-node-id="TypeNo">3</span><h2 class="section__title" data-page-node-id="TypeTitle">字体层级 Typography</h2></div>
+      <p class="section__note" data-page-node-id="TypeNote">系统字体栈（PingFang SC / Segoe UI）· body 五级 + heading 九级 + display 两级 · 数字与代码走 --font-family-metric（→ mono 等宽）。字体族已收敛为 default / mono 两套，--font-family-heading 与 --font-family-metric 分别为其别名。</p>
+      <div class="demo" data-page-node-id="TypeDemo">
+        <div class="swgroup" data-page-node-id="TypeFFGroup"><span class="swgroup__title" data-page-node-id="TypeFFTitle">字体族 Font Family</span><span class="swgroup__hint" data-page-node-id="TypeFFHint">界面 = default · 代码/数值 = mono</span></div>
+        <div class="ff-grid" data-page-node-id="FFGrid">
+          <div class="ff-card" data-page-node-id="FFCard1">
+            <div class="ff-card__head" data-page-node-id="FFCard1H"><span class="ff-card__token" data-page-node-id="FFCard1T">--font-family-default</span><span class="ff-card__use" data-page-node-id="FFCard1U">正文 / 界面</span></div>
+            <div class="ff-card__sample" data-page-node-id="FFCard1S">敏捷的棕毛狐狸跳过懒狗</div>
+            <div class="ff-card__stack" data-page-node-id="FFCard1K">"SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto</div>
+          </div>
+          <div class="ff-card ff-card--mono" data-page-node-id="FFCard2">
+            <div class="ff-card__head" data-page-node-id="FFCard2H"><span class="ff-card__token" data-page-node-id="FFCard2T">--font-family-mono</span><span class="ff-card__use" data-page-node-id="FFCard2U">代码 / 数字</span></div>
+            <div class="ff-card__sample" data-page-node-id="FFCard2S">qwen.run("task") // 0123456789</div>
+            <div class="ff-card__stack" data-page-node-id="FFCard2K">"JetBrains Mono", ui-monospace, Menlo, Consolas</div>
+          </div>
+        </div>
+
+        <div class="swgroup" data-page-node-id="TypeScaleGroup"><span class="swgroup__title" data-page-node-id="TypeScaleTitle">字号阶梯 Type Scale</span><span class="swgroup__hint" data-page-node-id="TypeScaleHint">示例即真实字号 · 产品基线 14px / 20px</span></div>
+        <div data-page-node-id="TypeScaleRows">
+          <div class="type-row" data-page-node-id="TR1"><span class="type-sample" style="font-size:var(--body-xs-font-size);line-height:var(--body-xs-line-height)" data-page-node-id="TR1S">会话 · 12:30 工具调用完成</span><span class="type-token" data-page-node-id="TR1T">--body-xs</span><span class="type-meta" data-page-node-id="TR1M">10 / 14 · 400 · 标签、徽章、时间戳</span></div>
+          <div class="type-row" data-page-node-id="TR2"><span class="type-sample" style="font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height)" data-page-node-id="TR2S">辅助说明与次要信息</span><span class="type-token" data-page-node-id="TR2T">--body-sm</span><span class="type-meta" data-page-node-id="TR2M">11 / 16 · 400 · 辅助、密集 UI</span></div>
+          <div class="type-row" data-page-node-id="TR3"><span class="type-sample" style="font-size:var(--body-md-font-size);line-height:var(--body-md-line-height)" data-page-node-id="TR3S">默认正文：Agent 正在分析代码结构</span><span class="type-token" data-page-node-id="TR3T">--body-md</span><span class="type-meta" data-page-node-id="TR3M">12 / 18 · 400 · 紧凑正文、表格</span></div>
+          <div class="type-row" data-page-node-id="TR4"><span class="type-sample" style="font-size:var(--body-base-font-size);line-height:var(--body-base-line-height)" data-page-node-id="TR4S">产品基线：正文、控件、表单标签</span><span class="type-token" data-page-node-id="TR4T">--body-base ★</span><span class="type-meta" data-page-node-id="TR4M">14 / 20 · 400 · 产品基线</span></div>
+          <div class="type-row" data-page-node-id="TR5"><span class="type-sample" style="font-size:var(--body-lg-font-size);line-height:var(--body-lg-line-height)" data-page-node-id="TR5S">大号正文与导语段落</span><span class="type-token" data-page-node-id="TR5T">--body-lg</span><span class="type-meta" data-page-node-id="TR5M">18 / 28 · 400 · 导语、气泡</span></div>
+          <div class="type-row" data-page-node-id="TR6"><span class="type-sample" style="font-size:var(--heading-sm-font-size);line-height:var(--heading-sm-line-height);font-weight:var(--font-weight-strong)" data-page-node-id="TR6S">区块小标题</span><span class="type-token" data-page-node-id="TR6T">--heading-sm</span><span class="type-meta" data-page-node-id="TR6M">16 / 24 · 600 · 区块标题</span></div>
+          <div class="type-row" data-page-node-id="TR7"><span class="type-sample" style="font-size:var(--heading-md-font-size);line-height:var(--heading-md-line-height);font-weight:var(--font-weight-strong)" data-page-node-id="TR7S">页面标题</span><span class="type-token" data-page-node-id="TR7T">--heading-md</span><span class="type-meta" data-page-node-id="TR7M">20 / 28 · 600 · 页面标题</span></div>
+          <div class="type-row" data-page-node-id="TR8"><span class="type-sample" style="font-size:var(--heading-2xl-font-size);line-height:var(--heading-2xl-line-height);font-weight:var(--font-weight-strong)" data-page-node-id="TR8S">大标题</span><span class="type-token" data-page-node-id="TR8T">--heading-2xl</span><span class="type-meta" data-page-node-id="TR8M">28 / 36 · 600 · 模块大标题</span></div>
+          <div class="type-row" data-page-node-id="TR9"><span class="type-sample" style="font-size:var(--heading-display-font-size);line-height:var(--heading-display-line-height);font-weight:var(--font-weight-strong)" data-page-node-id="TR9S">展示标题</span><span class="type-token" data-page-node-id="TR9T">--heading-display</span><span class="type-meta" data-page-node-id="TR9M">52 / 60 · 600 · 仅 hero / 落地</span></div>
+        </div>
+        <div class="sw-note" data-page-node-id="TypeScaleNote">未逐一展开的余下 token：<code>--heading-3xs</code> 11/16 · <code>--heading-2xs</code> 12/18 · <code>--heading-xs</code> 13/20 · <code>--heading-lg</code> 22/30 · <code>--heading-xl</code> 24/32 · <code>--heading-3xl</code> 32/40 · <code>--heading-display-sm</code> 40/48 · <code>--code-editor</code> 13/20 · <code>--code-terminal</code> 12/18 —— body 五级、heading 九级、display 两级全覆盖。</div>
+
+        <div class="swgroup" data-page-node-id="TypeWtGroup"><span class="swgroup__title" data-page-node-id="TypeWtTitle">字重 Weight</span><span class="swgroup__hint" data-page-node-id="TypeWtHint">四级 · 用字重区分层级，不靠颜色</span></div>
+        <div class="wt-row" data-page-node-id="WtRow">
+          <div class="wt" data-page-node-id="Wt1"><span class="wt__num" style="font-weight:400" data-page-node-id="Wt1N">400</span><span class="wt__label" data-page-node-id="Wt1L">常规 · 正文</span></div>
+          <div class="wt" data-page-node-id="Wt2"><span class="wt__num" style="font-weight:450" data-page-node-id="Wt2N">450</span><span class="wt__label" data-page-node-id="Wt2L">代码 · mono 专用</span></div>
+          <div class="wt" data-page-node-id="Wt3"><span class="wt__num" style="font-weight:500" data-page-node-id="Wt3N">500</span><span class="wt__label" data-page-node-id="Wt3L">中等 · 强调 / 标题 / 按钮</span></div>
+          <div class="wt" data-page-node-id="Wt4"><span class="wt__num" style="font-weight:600" data-page-node-id="Wt4N">600</span><span class="wt__label" data-page-node-id="Wt4L">半粗 · 标题</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 设计与品牌 -->
+    <section class="section" data-page-node-id="GPZE33AhfRputhgysq0WOz">
+      <div class="section__head" data-page-node-id="mfiKGw7KvwyHmDFNhVkYDc"><span class="section__no" data-page-node-id="JfpZpnRS7qauaJbaT1wbgO">4</span><h2 class="section__title" data-page-node-id="uCipruw39sVZNFvS2AMPEk">设计与品牌要素</h2></div>
+      <p class="section__note" data-page-node-id="WpruqgEQcU5TEbNyh0qI5r">浅色为默认；深色通过 <span class="code-inline" data-page-node-id="0bn4B6cCLykCkICcEEx5R3">data-theme="dark"</span> 重指语义颜色 token。品牌强调色同时是主按钮色。</p>
+      <div class="demo" data-page-node-id="Yx6ldoejG2tspLAHDDfeNH">
+        <div class="group" data-page-node-id="gynCrnENPQwpckmveGfDQR">关键 token</div>
+        <div class="rule-table" data-page-node-id="eGnIxxnSGRmj9kQZiuizQ8">
+          <table data-page-node-id="7H3HAOoPl4fUx0soljUuJt">
+            <tr data-page-node-id="cr25I9CDYnjemiacw9L3Mt"><th data-page-node-id="cOx7vpozxLXeDhorTa0gH9">用途</th><th data-page-node-id="nvM8Njdt77FpKFVQSJa9y4">Token</th><th data-page-node-id="U7FzCXoP01Hx08RXwGcwen">说明</th></tr>
+            <tr data-page-node-id="VDEOL3Hwz0hAyKHVufgtMH"><td data-page-node-id="tUd22f1Xypy4yW3b4kH3Qb">品牌强调色 / 主按钮</td><td data-page-node-id="s1UMfX9PIdk5lYEZqH0b3O"><span class="code-inline" data-page-node-id="VssbThDMN8B3cPpvvCBHPC">--bg-brand</span></td><td data-page-node-id="nUlE9otamlSe4B1LgdmBhE">#4B3FE3（深色提亮为 #9D8BFF）</td></tr>
+            <tr data-page-node-id="tMEE01D8AbADL7uJv3525a"><td data-page-node-id="BpdgQaheuGhj8DhbQBagQh">页面画布</td><td data-page-node-id="sblEdsqRvvwYj4fWm3lTLt"><span class="code-inline" data-page-node-id="eRDfjJMeWvn1RgdEhJ1aUR">--bg-base-secondary</span></td><td data-page-node-id="ohNo2GJpQXuYrvVuWleWb2">灰；深色 #0E0E11（最暗）</td></tr>
+            <tr data-page-node-id="jpZA2YGAKkA3SjXBAkdq2I"><td data-page-node-id="3GIPYVmYnQDnapaZAZpjQW">内容表面</td><td data-page-node-id="HciEy71w9CChybrsFgBIGr"><span class="code-inline" data-page-node-id="B08zqqJoAeZZhKDLK44CYb">--bg-base-default</span></td><td data-page-node-id="rdzOhKzTz107DUUVVY4qbu">白；深色 #18181B（抬升一层）</td></tr>
+            <tr data-page-node-id="OesTDuH9HwWqbKUQMoUzMD"><td data-page-node-id="cPyCiFo41juZNXxbLy7R1p">正文基线</td><td data-page-node-id="rj6hk3vKH02leVC2AQ8gw3"><span class="code-inline" data-page-node-id="UOUohOWH297UiosZxFLwFr">--body-base</span></td><td data-page-node-id="z6aFq3SADFNMM9drCbwzTX">14px / 20px</td></tr>
+            <tr data-page-node-id="c3nTRKtenhkQHHJZSZw74Q"><td data-page-node-id="OKqbxJoDBK2MjG9iyAABN8">卡片圆角</td><td data-page-node-id="shpda2nQcyH8LASCsJPXPH"><span class="code-inline" data-page-node-id="1UZFD2o4KFNlBxeFwrykcz">--radius-12</span></td><td data-page-node-id="gNv9VFoJEAtbKcdqEsXbiu">12px（按钮 / 输入 8px）</td></tr>
+            <tr data-page-node-id="huPpD3MjZD366tS63EihEB"><td data-page-node-id="bL8YSjEHl6uvMmv3lrmSTB">展示数字</td><td data-page-node-id="iKqyAEkICuko1FxGDU4wC2"><span class="code-inline" data-page-node-id="1mF99PKgitcHWwZGQXdzL5">--font-family-metric</span></td><td data-page-node-id="7JCGtNGqQyBEJsBpgbj5Wd">等宽展示字体，非代码体</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 圆角纪律 -->
+    <section class="section" data-page-node-id="bU1BVxExdFFHBieWoTEL79">
+      <div class="section__head" data-page-node-id="Me3aKLnJfjcKDNACGyFp2Q"><span class="section__no" data-page-node-id="eWiRbuNMsCwEDYjdwA2o5C">5</span><h2 class="section__title" data-page-node-id="cR7B594DUOqcXeMirSEFpq">圆角纪律（三级）</h2></div>
+      <p class="section__note" data-page-node-id="y6ooPNrcrtBJQa8uKzEHs5">层级间最小相差 4px，同一屏绝不混用随意半径。软大 / 脆小对比必须存在。</p>
+      <div class="demo" data-page-node-id="tjzf7QrsyITIWiW0Y2b8Yo">
+        <div class="radius-grid" data-page-node-id="rLXzr2s8k2Bhz3BnoNKrCm">
+          <div class="radius-cell" data-page-node-id="wpeK6JKjfGkAqxSHo5H6xW"><div class="radius-box" style="border-radius:var(--radius-12)" data-page-node-id="uXMgLHaRcCBVt88AKFUhhF"></div><div class="radius-name" data-page-node-id="Kl6yg5lz6KRFiFoMGhqFKO">--radius-12</div><div class="radius-use" data-page-node-id="oS2djTQEtIvVsGfhb7CFM7">卡片 / 弹窗 / 面板</div></div>
+          <div class="radius-cell" data-page-node-id="iIQjN7GW5Df10hpwQCITtA"><div class="radius-box" style="border-radius:var(--radius-8)" data-page-node-id="AJ5LcCvPpqQUjSgj75JmQF"></div><div class="radius-name" data-page-node-id="Z44HzcAFr9PIGY50K1k97k">--radius-8</div><div class="radius-use" data-page-node-id="VcZo6iMGBIS6vuCmo3HtQs">按钮 / 输入 / 标签</div></div>
+          <div class="radius-cell" data-page-node-id="0xA6zVtFIHydOAzJ8eMj9j"><div class="radius-box" style="border-radius:var(--radius-4)" data-page-node-id="yYNF1OY2p7Z8Z3142FV2Wt"></div><div class="radius-name" data-page-node-id="m8ciIiRCeNRV2ZbG3rCFwh">--radius-4..6</div><div class="radius-use" data-page-node-id="wiqYHDWqgtGHIgSn4dawyD">标签 / 小控件</div></div>
+          <div class="radius-cell" data-page-node-id="KrVJsJ0fUBf88HIEKwLSpc"><div class="radius-box" style="border-radius:var(--radius-full)" data-page-node-id="bZAIyqJDuAZKWx6CmlTD7t"></div><div class="radius-name" data-page-node-id="Z0OMhNSE7WQqjqk8285Vsu">--radius-full</div><div class="radius-use" data-page-node-id="UOLHeasr5hnBgSPzMdr1PI">头像 / 状态点 / 胶囊</div></div>
+        </div>
+        <div class="group" data-page-node-id="TC222mS2wIsi05ljpIs2gY">发布前自查</div>
+        <ul style="margin-left:var(--spacer-20);color:var(--text-secondary);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);" data-page-node-id="lyF3bKM3xLTjFeYAkldtjL">
+          <li data-page-node-id="a6ZI6XvGeihUjIhCipiqDF">屏幕上是否只有三个圆角档位？</li>
+          <li data-page-node-id="rosPd7G2d8r3CfGykFPNTh">同级别边框是否共享相同的宽度与 alpha？</li>
+          <li data-page-node-id="iVRleaBFKrrfmNhryNt7pV">大块是否比小控件更软（存在软硬对比）？</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 6 布局与表面纪律 -->
+    <section class="section" data-page-node-id="ABvUp18T2hwwU5w4eJQmJd">
+      <div class="section__head" data-page-node-id="HsBXzCsnl664EDdbllKlrE"><span class="section__no" data-page-node-id="f8Jhg1niuXSF88oojCxwTC">6</span><h2 class="section__title" data-page-node-id="52VEUJ1rAkMyl2SolQHBHn">布局与表面纪律</h2></div>
+      <p class="section__note" data-page-node-id="3Kb8EYiNNpe3hIRlewgOQ5">系统只有「灰画布白内容」——画布灰、内容白，靠 1px 边框区分；深色下亮度反转但层级不变。</p>
+      <div class="surface-demo" data-page-node-id="GLzpk17iPK5i0DxBdRuOJz">
+        <div class="surface-canvas" data-page-node-id="oFkaACQyYu6io1vyINoE9T">
+          <div class="surface-canvas__label" data-page-node-id="fmsAAwVgogQOqprStkmFNt">画布 --bg-base-secondary（灰）</div>
+          <div class="ds-card" data-page-node-id="HLnU2Meyon865jwcDf3Jra">
+            <h3 style="font-size:16px;font-weight:600;margin:0 0 8px" data-page-node-id="ogyyjQUtR8FEeRFKhVbXR2">白内容卡 --bg-base-default</h3>
+            <p style="color:var(--text-secondary);font-size:12px;margin:0" data-page-node-id="UMv98qeFDtXObLSg5yDqrh">每张卡一层白表面，内部用分隔线与间距表达结构，绝不嵌套 .ds-card。</p>
+          </div>
+          <div style="height:12px" data-page-node-id="KFRLGz4RGtBwZuTzGuEuHe"></div>
+          <div class="ds-card" data-page-node-id="FX98EPMr0gQRsY60GwS2HD">
+            <h3 style="font-size:16px;font-weight:600;margin:0 0 8px" data-page-node-id="kTtYDcPp8NDkJiHic3NIKp">另一张白卡</h3>
+            <p style="color:var(--text-secondary);font-size:12px;margin:0" data-page-node-id="UuGBUz77fDsBzNFkENqnwt">灰底白卡，层次清晰，不堆灰卡。</p>
+          </div>
+        </div>
+        <div class="surface-canvas" data-page-node-id="HCCxsDqgac2nGjVUChm5Gw">
+          <div class="surface-canvas__label" data-page-node-id="c23foFVNIKsgpUKuUmyyuq">深色下：画布最深 --bg-base-secondary #0E0E11</div>
+          <div class="ds-card" data-page-node-id="KaNGXjbpzfiYUH6vEaRxJq">
+            <h3 style="font-size:16px;font-weight:600;margin:0 0 8px" data-page-node-id="Fott9kYNpJnPhGW8hJfySY">内容表面升一层 #18181B</h3>
+            <p style="color:var(--text-secondary);font-size:12px;margin:0" data-page-node-id="LnvYqNR1B5GIYGyy7FiWBn">边框转白色 alpha，浮动层用 --bg-menu / --bg-white（#202024+）。</p>
+          </div>
+          <div style="height:12px" data-page-node-id="MONq2pEPP4vWpuAtViDcMI"></div>
+          <div class="ds-card" data-page-node-id="nng6kQfCbl18GOOFAuQTAo">
+            <h3 style="font-size:16px;font-weight:600;margin:0 0 8px" data-page-node-id="Q9yyLc6YV41EG9QkOEMcP9">绝不允许同亮度无边框堆叠</h3>
+            <p style="color:var(--text-secondary);font-size:12px;margin:0" data-page-node-id="7qr1VEd7D4bCLEYPhT06Pt">「白卡浮在灰画布」的层级关系保持，仅亮度反转。</p>
+          </div>
+        </div>
+      </div>
+      <div class="demo" style="margin-top:var(--spacer-24)" data-page-node-id="4KwbRQFoExzZLux54M7SQz">
+        <div class="sp-head" data-page-node-id="SpHead">
+          <span class="sp-head__title" data-page-node-id="SpHeadT">间距 Spacing</span>
+          <span class="sp-head__range" data-page-node-id="SpHeadR">--spacer-2…64</span>
+        </div>
+        <div class="sp-row" data-page-node-id="SpR4"><span class="sp-row__token" data-page-node-id="SpR4T">--spacer-4</span><span class="sp-row__barwrap" data-page-node-id="SpR4W"><span class="sp-row__bar" style="width:calc(var(--spacer-4) * 1.2 + 4px)" data-page-node-id="SpR4B"></span></span><span class="sp-row__use" data-page-node-id="SpR4U">图标-文字对</span></div>
+        <div class="sp-row" data-page-node-id="SpR8"><span class="sp-row__token" data-page-node-id="SpR8T">--spacer-8</span><span class="sp-row__barwrap" data-page-node-id="SpR8W"><span class="sp-row__bar" style="width:calc(var(--spacer-8) * 1.2 + 4px)" data-page-node-id="SpR8B"></span></span><span class="sp-row__use" data-page-node-id="SpR8U">紧凑行内部</span></div>
+        <div class="sp-row" data-page-node-id="SpR12"><span class="sp-row__token" data-page-node-id="SpR12T">--spacer-12</span><span class="sp-row__barwrap" data-page-node-id="SpR12W"><span class="sp-row__bar" style="width:calc(var(--spacer-12) * 1.2 + 4px)" data-page-node-id="SpR12B"></span></span><span class="sp-row__use" data-page-node-id="SpR12U">相关元素组</span></div>
+        <div class="sp-row" data-page-node-id="SpR16"><span class="sp-row__token" data-page-node-id="SpR16T">--spacer-16</span><span class="sp-row__barwrap" data-page-node-id="SpR16W"><span class="sp-row__bar" style="width:calc(var(--spacer-16) * 1.2 + 4px)" data-page-node-id="SpR16B"></span></span><span class="sp-row__use" data-page-node-id="SpR16U">相关卡片间（最小）</span></div>
+        <div class="sp-row" data-page-node-id="SpR24"><span class="sp-row__token" data-page-node-id="SpR24T">--spacer-24</span><span class="sp-row__barwrap" data-page-node-id="SpR24W"><span class="sp-row__bar" style="width:calc(var(--spacer-24) * 1.2 + 4px)" data-page-node-id="SpR24B"></span></span><span class="sp-row__use" data-page-node-id="SpR24U">不同卡片组间</span></div>
+        <div class="sp-row" data-page-node-id="SpR32"><span class="sp-row__token" data-page-node-id="SpR32T">--spacer-32</span><span class="sp-row__barwrap" data-page-node-id="SpR32W"><span class="sp-row__bar" style="width:calc(var(--spacer-32) * 1.2 + 4px)" data-page-node-id="SpR32B"></span></span><span class="sp-row__use" data-page-node-id="SpR32U">页面内边距 / 区段间</span></div>
+        <div class="sp-row" data-page-node-id="SpR48"><span class="sp-row__token" data-page-node-id="SpR48T">--spacer-48</span><span class="sp-row__barwrap" data-page-node-id="SpR48W"><span class="sp-row__bar" style="width:calc(var(--spacer-48) * 1.2 + 4px)" data-page-node-id="SpR48B"></span></span><span class="sp-row__use" data-page-node-id="SpR48U">主要区域间</span></div>
+        <p class="sp-foot" data-page-node-id="SpFoot">禁止用 4/6/8 做容器间距；页面内边距桌面 32、移动 16。</p>
+      </div>
+    </section>
+
+    <!-- 7 排版与数据 -->
+    <section class="section" data-page-node-id="MTA2YPG2HaITa39iVoNtFl">
+      <div class="section__head" data-page-node-id="lf4qOjkDt6u706bBYvvp1U"><span class="section__no" data-page-node-id="2dSYlXOBvZvRAyCvZHDYS4">7</span><h2 class="section__title" data-page-node-id="9nvG5NPSjQzRtSsxXI4bkH">排版与数据</h2></div>
+      <p class="section__note" data-page-node-id="iJS8M11TRiMLUckc5ZTr9N">字体 token 当完整集合使用；展示数字走 --font-family-metric，代码 / 数值走等宽体。</p>
+      <div class="demo" data-page-node-id="YvyEvCvosONKKPWk7nURM3">
+        <div class="group" data-page-node-id="YIGlSDjhFYmlyvLdd5b5pv">字号阶梯</div>
+        <div class="type-row" data-page-node-id="XSB81UgEYSxfUWHl0uXMBP"><span class="type-sample" style="font-size:var(--heading-display-font-size);line-height:var(--heading-display-line-height);font-weight:600" data-page-node-id="6oVFRhVHwBcmdITdh4wfqG">Display 52</span><span class="type-token" data-page-node-id="B4ALe5krAQ80K9m7xqcpaE">--heading-display</span><span class="type-meta" data-page-node-id="SYVBzBChyAKVhGdthXyOoX">52 / 60 · 600</span></div>
+        <div class="type-row" data-page-node-id="mkxLB2S6IXkloTKsx54TQD"><span class="type-sample" style="font-size:var(--heading-xl-font-size);line-height:var(--heading-xl-line-height);font-weight:600" data-page-node-id="lP1eat7IjGXkSSwDCx0xA3">Heading XL 24</span><span class="type-token" data-page-node-id="RvNcW5BEX56QoV3rd0fdwq">--heading-xl</span><span class="type-meta" data-page-node-id="4yqMa7zH7wWX7UqdSsItJe">24 / 32 · 600</span></div>
+        <div class="type-row" data-page-node-id="O0AVkze9zlnHc0BIEUe2lJ"><span class="type-sample" style="font-size:var(--heading-sm-font-size);line-height:var(--heading-sm-line-height);font-weight:600" data-page-node-id="FkzazcE6yTPJYkW5uazYdu">Heading SM 16</span><span class="type-token" data-page-node-id="ddZ4wgw0SFl2wjAFWnUKhO">--heading-sm</span><span class="type-meta" data-page-node-id="GDqPaVJJ3iN91HpQPX27YZ">16 / 24 · 600</span></div>
+        <div class="type-row" data-page-node-id="BOnH1lZ5aWpa76ezfrHVVi"><span class="type-sample" style="font-size:var(--body-base-font-size);line-height:var(--body-base-line-height)" data-page-node-id="Tx3PnjNLzpQvfpwEEVuWzY">Body base 14</span><span class="type-token" data-page-node-id="XHft4pNMwX7pBxpPfQAS9Y">--body-base</span><span class="type-meta" data-page-node-id="PS8q08nKmICLYuzW7PR2qw">14 / 20 · 400</span></div>
+        <div class="type-row" data-page-node-id="YIIDQUnI7KRmjJYDXhEBsZ"><span class="type-sample" style="font-size:var(--body-sm-font-size);line-height:var(--body-sm-line-height)" data-page-node-id="kNBj6DkC2noIqT3D41IZPG">Body sm 11</span><span class="type-token" data-page-node-id="mXWcrQoe6KIQFLbTEjCuNL">--body-sm</span><span class="type-meta" data-page-node-id="NJm2HD1c2N5x48IkxBUe9l">11 / 16 · 400</span></div>
+        <div class="type-row" data-page-node-id="xVnBkqN0PSERGeJzn5OeJH"><span class="type-sample mono" style="font-size:var(--body-base-font-size)" data-page-node-id="THdgxcMy7ihegsyPRhrUVN">123,456.78</span><span class="type-token" data-page-node-id="aun61oqdHaoVWpvl74yR3Y">--font-family-metric</span><span class="type-meta" data-page-node-id="rUGL1wXcIxc3Gu9XDqHdru">展示 / 数值用等宽数字</span></div>
+      </div>
+    </section>
+
+    <!-- 8 侧边栏规范 Sidebar -->
+    <section class="section" data-page-node-id="CVc0WhkF6NjhAe6hMtcO7X">
+      <div class="section__head" data-page-node-id="AwqJcaKLnBLYxBnVMkwNHG"><span class="section__no" data-page-node-id="SGtOUYXVgKVdLwSLdt3Myp">8</span><h2 class="section__title" data-page-node-id="WBlsXqfO659BA6CFO2BVhL">侧边栏规范 Sidebar</h2></div>
+      <p class="section__note" data-page-node-id="TNUnjW8DX5Yb2cAcgM0uPE">本章只约束壳体与导航：宽度 240 / 折叠 72、交互行共用一套基元（高 32 · 圆角 8 · 内边距 0 10 · 图标间距 8）、状态全中性。色彩 / 字体 / 圆角仍以第 1–5 节的 token 为唯一真源，本章不重新定义。</p>
+      <div class="sb-stack" data-page-node-id="SbStack">
+
+        <div class="comp-card" data-page-node-id="SbSkelCard">
+          <div class="comp-card__head" data-page-node-id="SbSkelHead"><span class="comp-card__title" data-page-node-id="SbSkelTitle">元素骨架</span><span class="comp-card__hint" data-page-node-id="SbSkelHint">可交互 · 悬浮 / 选中对比</span></div>
+          <div class="sb-skel" data-page-node-id="SbSkel">
+            <aside class="sidebar" data-page-node-id="FjDlgEG6nULDTG39s0RSKP">
+              <div class="sidebar__main" data-page-node-id="SbMain">
+                <div class="nav-item" data-page-node-id="SbNavBack"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="SbIcBack"><path d="M19 12H5" data-page-node-id="SbIcBackA"/><path d="m12 19-7-7 7-7" data-page-node-id="SbIcBackB"/></svg>返回应用</div>
+                <div class="sidebar__group" data-page-node-id="n7uZBpjkjRb8S14ThY7wf1">
+                  <div class="sidebar__group-title" data-page-node-id="wMndm4qOjnsezXUr5paqvE">智能体配置</div>
+                  <div class="nav-item" data-page-node-id="SbNavCh"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="SbIcRadio"><path d="M4.9 19.1a10 10 0 0 1 0-14.2" data-page-node-id="SbIcRadioA"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4" data-page-node-id="SbIcRadioB"/><circle cx="12" cy="12" r="2" data-page-node-id="SbIcRadioC"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4" data-page-node-id="SbIcRadioD"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2" data-page-node-id="SbIcRadioE"/></svg>频道</div>
+                  <div class="nav-item is-active" data-page-node-id="FiQfcAIGAHbOWOme0H2zA6"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="SbIcZap"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" data-page-node-id="SbIcZapA"/></svg>技能</div>
+                  <div class="nav-item" data-page-node-id="SbNavTool"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="SbIcList"><path d="M8 6h13" data-page-node-id="SbIcListA"/><path d="M8 12h13" data-page-node-id="SbIcListB"/><path d="M8 18h13" data-page-node-id="SbIcListC"/><path d="M3 6h.01" data-page-node-id="SbIcListD"/><path d="M3 12h.01" data-page-node-id="SbIcListE"/><path d="M3 18h.01" data-page-node-id="SbIcListF"/></svg>工具</div>
+                </div>
+                <div class="sidebar__group" data-page-node-id="SbGroup2">
+                  <div class="sidebar__group-title" data-page-node-id="SbGroup2T">全局设置<span class="count" data-page-node-id="SbGroup2C">(12)</span></div>
+                  <div class="nav-item" data-page-node-id="SbNavModel"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="SbIcCpu"><rect x="4" y="4" width="16" height="16" rx="2" data-page-node-id="SbIcCpuA"/><rect x="9" y="9" width="6" height="6" data-page-node-id="SbIcCpuB"/></svg>模型</div>
+                  <div class="nav-item" data-page-node-id="SbNavEnv"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="SbIcTerm"><path d="m4 17 6-6-6-6" data-page-node-id="SbIcTermA"/><path d="M12 19h8" data-page-node-id="SbIcTermB"/></svg>环境变量</div>
+                </div>
+                <div class="sidebar__cta" data-page-node-id="egPOFziv8hDTGZm9xC899l"><button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-page-node-id="qI6mB91xCIm4VjuXKksBuP">新建对话</button></div>
+              </div>
+              <div class="sidebar__foot" data-page-node-id="MEkoRmW23EwT6ZHDo1lSnb"><span class="ds-avatar ds-avatar--sm" data-page-node-id="d7r1qb0L4YDFnzDf6wKHVC">Q</span><span data-page-node-id="SbFootName">QwenPaw · 本地工作区</span></div>
+            </aside>
+
+            <div class="sb-spec" data-page-node-id="SbSpec">
+              <div class="sb-spec__row" data-page-node-id="SbR1"><span class="sb-spec__label" data-page-node-id="SbR1L">行高</span><span class="sb-spec__val" data-page-node-id="SbR1V"><span class="sb-chip" data-page-node-id="SbR1C">32px</span> · 圆角 <span class="sb-chip" data-page-node-id="SbR1C2">8px</span> · 内边距 <span class="sb-chip" data-page-node-id="SbR1C3">0 10px</span></span></div>
+              <div class="sb-spec__row" data-page-node-id="SbR2"><span class="sb-spec__label" data-page-node-id="SbR2L">选中态</span><span class="sb-spec__val" data-page-node-id="SbR2V">中性叠加 <span class="sb-chip" data-page-node-id="SbR2C">--bg-overlay-l2</span> + 字重 <span class="sb-chip" data-page-node-id="SbR2C2">500</span>，不用品牌紫</span></div>
+              <div class="sb-spec__row" data-page-node-id="SbR3"><span class="sb-spec__label" data-page-node-id="SbR3L">悬浮态</span><span class="sb-spec__val" data-page-node-id="SbR3V">仅叠加 <span class="sb-chip" data-page-node-id="SbR3C">--bg-overlay-l1</span>，不改描边</span></div>
+              <div class="sb-spec__row" data-page-node-id="SbR4"><span class="sb-spec__label" data-page-node-id="SbR4L">分组标题</span><span class="sb-spec__val" data-page-node-id="SbR4V">纯文字，<span class="sb-chip" data-page-node-id="SbR4C">12px</span> · <span class="sb-chip" data-page-node-id="SbR4C2">--text-tertiary</span>，无边框无填充；标题前不放图标，计数嵌在标题内</span></div>
+              <div class="sb-spec__row" data-page-node-id="SbR5"><span class="sb-spec__label" data-page-node-id="SbR5L">图标</span><span class="sb-spec__val" data-page-node-id="SbR5V">主图标 <span class="sb-chip" data-page-node-id="SbR5C">16px</span>，行尾操作 <span class="sb-chip" data-page-node-id="SbR5C2">14px</span>，全部 lucide 几何（<span class="sb-chip" data-page-node-id="SbR5C3">currentColor</span>）</span></div>
+              <div class="sb-spec__row" data-page-node-id="SbR6"><span class="sb-spec__label" data-page-node-id="SbR6L">项间距</span><span class="sb-spec__val" data-page-node-id="SbR6V"><span class="sb-chip" data-page-node-id="SbR6C">2px</span>（同组）· <span class="sb-chip" data-page-node-id="SbR6C2">12px</span>（跨组）</span></div>
+              <div class="sb-spec__row" data-page-node-id="SbR7"><span class="sb-spec__label" data-page-node-id="SbR7L">整区 padding</span><span class="sb-spec__val" data-page-node-id="SbR7V"><strong>三层叠加</strong>，缺一即「紧贴」</span></div>
+              <div class="sb-spec__sub" data-page-node-id="SbS1"><span class="f" data-page-node-id="SbS1F">.sidebar</span><span class="d" data-page-node-id="SbS1D">无 padding — 自身即 flex 容器</span></div>
+              <div class="sb-spec__sub" data-page-node-id="SbS2"><span class="f" data-page-node-id="SbS2F">.sidebar__main</span><span class="d" data-page-node-id="SbS2D">行 0 8px — 主区左右各 8px</span></div>
+              <div class="sb-spec__sub" data-page-node-id="SbS3"><span class="f" data-page-node-id="SbS3F">.sidebar__foot</span><span class="d" data-page-node-id="SbS3D">行 0 8px 8px — 左右 8px + 底部 8px</span></div>
+              <div class="sb-spec__sub" data-page-node-id="SbS4"><span class="f" data-page-node-id="SbS4F">.nav-item</span><span class="d" data-page-node-id="SbS4D">行 0 10px — 行内文字再内缩 10px</span></div>
+              <div class="sb-spec__note" data-page-node-id="SbNote">净效果：图标左缘距侧栏左边 <strong style="font-weight:500">18px</strong>（8 + 10，再加 1px 侧栏描边共 19px）。示例已按此还原，不要简化为紧贴。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="comp-card" data-page-node-id="SbTableCard">
+          <div class="comp-card__head" data-page-node-id="SbTableHead"><span class="comp-card__title" data-page-node-id="SbTableTitle">成文规范条目</span><span class="comp-card__hint" data-page-node-id="SbTableHint">摘要 · 全文见 SKILL.zh.md 第 112–121 行</span></div>
+          <table class="spec-table" data-page-node-id="SbTable">
+            <thead data-page-node-id="SbTHead"><tr data-page-node-id="SbTHeadTr"><th style="width:124px" data-page-node-id="SbTh1">条目</th><th style="width:236px" data-page-node-id="SbTh2">取值</th><th data-page-node-id="SbTh3">说明</th></tr></thead>
+            <tbody data-page-node-id="SbTBody">
+              <tr data-page-node-id="SbTr1"><td data-page-node-id="SbTr1a">单一真源</td><td data-page-node-id="SbTr1b"><span class="spec-mono" data-page-node-id="SbTr1b1">SKILL.zh.md</span></td><td data-page-node-id="SbTr1c">应用外壳 / 侧边栏纪律第 112–121 行 8 条 + 第 293 行第 26 条强制条款；本章只做摘要，token 以 <span class="spec-mono" data-page-node-id="SbTr1c1">colors_and_type.css</span> 为唯一真源。</td></tr>
+              <tr data-page-node-id="SbTr2"><td data-page-node-id="SbTr2a">宽度与折叠</td><td data-page-node-id="SbTr2b"><span class="spec-mono" data-page-node-id="SbTr2b1">240 / 72 / 200–300</span></td><td data-page-node-id="SbTr2c">--layout-sidebar / -collapsed / -min-max 为 theme-stable；折叠后只留主图标 rail，底栏仍贴底。外壳高度由 flex 驱动，滚动区作唯一滚动子节点。</td></tr>
+              <tr data-page-node-id="SbTr3"><td data-page-node-id="SbTr3a">不做总标题</td><td data-page-node-id="SbTr3b">顶部直接「返回应用」</td><td data-page-node-id="SbTr3c">侧栏不与页面标题重复占一层；分组标题仅用于分组，且标题前不放图标。</td></tr>
+              <tr data-page-node-id="SbTr4"><td data-page-node-id="SbTr4a">整区 padding</td><td data-page-node-id="SbTr4b"><span class="spec-mono" data-page-node-id="SbTr4b1">主区 0 8px · 底栏 0 8px 8px · 行 0 10px</span></td><td data-page-node-id="SbTr4c">三层叠加，图标左缘距侧栏左净 18px；任何一层缺失都会让内容「紧贴」边缘。</td></tr>
+              <tr data-page-node-id="SbTr5"><td data-page-node-id="SbTr5a">三级圆角</td><td data-page-node-id="SbTr5b"><span class="spec-mono" data-page-node-id="SbTr5b1">12 / 8 / 4 / 6 / full</span></td><td data-page-node-id="SbTr5c">与内容区卡片共享同一纪律（见第 5 节）；侧栏行是「小控件」故取 8。</td></tr>
+              <tr data-page-node-id="SbTr6"><td data-page-node-id="SbTr6a">零投影 · 零嵌套</td><td data-page-node-id="SbTr6b"><span class="spec-mono" data-page-node-id="SbTr6b1">box-shadow: none</span></td><td data-page-node-id="SbTr6c">层级只靠 1px 描边 + 表面明度差；行内不再套带边框容器，改用 inset 分隔线 + 间距。</td></tr>
+              <tr data-page-node-id="SbTr7"><td data-page-node-id="SbTr7a">图标唯一来源</td><td data-page-node-id="SbTr7b"><span class="spec-mono" data-page-node-id="SbTr7b1">lucide-react</span> · currentColor</td><td data-page-node-id="SbTr7c">内联 SVG，viewBox 0 0 24 24、stroke=currentColor、stroke-width 2；禁止 CSS mask-image（file:// 下被 CORS 拦截）。</td></tr>
+              <tr data-page-node-id="SbTr8"><td data-page-node-id="SbTr8a">状态矩阵</td><td data-page-node-id="SbTr8b">hover <span class="spec-mono" data-page-node-id="SbTr8b1">l1</span> · 选中 <span class="spec-mono" data-page-node-id="SbTr8b2">l2 + 500</span></td><td data-page-node-id="SbTr8c">品牌紫只出现在主操作 CTA，绝不用于 hover / 选中行；禁用 opacity .4 + pointer-events: none；状态切换不改几何尺寸。</td></tr>
+              <tr data-page-node-id="SbTr9"><td data-page-node-id="SbTr9a">无障碍</td><td data-page-node-id="SbTr9b">aria-label · focus 2px 品牌环</td><td data-page-node-id="SbTr9c">纯图标按钮需 aria-label，装饰图标 aria-hidden="true"；焦点环不可移除，并尊重 prefers-reduced-motion。</td></tr>
+              <tr data-page-node-id="SbTr10"><td data-page-node-id="SbTr10a">灰画布白内容</td><td data-page-node-id="SbTr10b">侧栏与页面同为 secondary</td><td data-page-node-id="SbTr10c">内容表面用 default（白）浮起区分；系统只有「灰画布白内容」，没有白画布变体。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 9 卡片纪律（核心） -->
+    <section class="section" data-page-node-id="76oITYih0i5Wc8Jb2RQpqs">
+      <div class="section__head" data-page-node-id="0AhEr3chpRw4qYYhwupkNh"><span class="section__no" data-page-node-id="qU428baVe9DRlVTabdTeBW">9</span><h2 class="section__title" data-page-node-id="7dlyrKljTUUkP9sQkMh7Rc">卡片纪律（分档与层级）</h2></div>
+      <p class="section__note" data-page-node-id="WLuiimA8fqHy2gb2mU30cu">卡片按「承载信息量」分档，选档只看一件事：卡面要不要放下 3 行以上正文。五档高度全部锁定；每档下方的虚线标注行是本档实测值，全部落在 token 上。</p>
+
+      <!-- A 档 -->
+      <div class="tier-block" data-page-node-id="CdBlkA">
+        <div class="tier-block__head" data-page-node-id="CdBlkAH">
+          <span class="tier-block__title" data-page-node-id="CdBlkAT">A 档 · 聚合大卡 —— 一张卡讲清「一类东西」</span>
+          <span class="tier-block__meta" data-page-node-id="CdBlkAM">固定高 280px · 一行 2 张 · 描述区恒 3 行</span>
+        </div>
+        <div class="tier-grid-a" data-page-node-id="CdGridA">
+          <article class="ds-card tier-a" data-page-node-id="CdA1">
+            <div class="head" data-page-node-id="CdA1H">
+              <span class="icon-tile" data-page-node-id="CdA1T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdA1S"><path d="M12 2 2 7l10 5 10-5-10-5Z" data-page-node-id="CdA1P1"/><path d="m2 17 10 5 10-5" data-page-node-id="CdA1P2"/><path d="m2 12 10 5 10-5" data-page-node-id="CdA1P3"/></svg></span>
+              <div class="meta" data-page-node-id="CdA1M"><h3 class="ds-card__title" data-page-node-id="CdA1Ti">组件库</h3><p class="subtitle" data-page-node-id="CdA1Su">统一 token 驱动的原子组件集合</p></div>
+            </div>
+            <ul class="card-list" data-page-node-id="CdA1L">
+              <li data-page-node-id="CdA1L1">布局与表面模型<span class="li-count" data-page-node-id="CdA1C1">12 个</span></li>
+              <li data-page-node-id="CdA1L2">表单录入与校验<span class="li-count" data-page-node-id="CdA1C2">9 个</span></li>
+              <li data-page-node-id="CdA1L3">状态反馈与表格分页<span class="li-count" data-page-node-id="CdA1C3">8 个</span></li>
+            </ul>
+            <div class="card__desc-wrap" data-tip="组件库收录 38 个原子组件，统一 token 驱动，零硬编码颜色。覆盖布局、数据录入、状态反馈、表格、分页、导航、空状态等常见交互模式，所有组件均可直接按设计纪律组合复用，明暗双主题自动适配，hover 与选中态齐备，圆角、间距、字重全部收敛到 token，并按场景提供组合示例与全局检索，帮助新页面快速起步，保持整站视觉一致，显著降低页面搭建与长期维护成本。" data-page-node-id="CdA1D">
+              <p class="ds-card__desc" data-page-node-id="CdA1Dp">组件库收录 38 个原子组件，统一 token 驱动，零硬编码颜色。覆盖布局、数据录入、状态反馈、表格、分页、导航、空状态等常见交互模式，所有组件均可直接按设计纪律组合复用，明暗双主题自动适配。</p>
+            </div>
+            <div class="card-foot" data-page-node-id="CdA1F"><span class="count" data-page-node-id="CdA1Fc">38 个组件</span><a class="ds-btn ds-btn--link" href="#" style="display:inline-block;height:28px;line-height:28px" data-page-node-id="CdA1Fa">查看文档 →</a></div>
+          </article>
+          <article class="ds-card tier-a" data-page-node-id="CdA2">
+            <div class="head" data-page-node-id="CdA2H">
+              <span class="icon-tile" style="color:var(--status-success-default);background:var(--status-success-surface-l1)" data-page-node-id="CdA2T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdA2S"><path d="M4 19.5V4.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" data-page-node-id="CdA2P1"/><path d="M8 7h8M8 11h8" data-page-node-id="CdA2P2"/></svg></span>
+              <div class="meta" data-page-node-id="CdA2M"><h3 class="ds-card__title" data-page-node-id="CdA2Ti">技能包</h3><p class="subtitle" data-page-node-id="CdA2Su">可复用的领域能力封装单元</p></div>
+            </div>
+            <ul class="card-list" data-page-node-id="CdA2L">
+              <li data-page-node-id="CdA2L1">触发词与意图识别<span class="li-count" data-page-node-id="CdA2C1">3 条</span></li>
+              <li data-page-node-id="CdA2L2">输入 / 输出契约<span class="li-count" data-page-node-id="CdA2C2">6 份</span></li>
+              <li data-page-node-id="CdA2L3">领域分组与版本<span class="li-count" data-page-node-id="CdA2C3">4 组</span></li>
+            </ul>
+            <div class="card__desc-wrap" data-tip="技能包把一类能力封装成可复用单元，包含触发词、输入契约与输出规范，按领域分组管理，便于在多个 Agent 间共享与版本化。" data-page-node-id="CdA2D">
+              <p class="ds-card__desc" data-page-node-id="CdA2Dp">技能包把一类能力封装成可复用单元，包含触发词、输入契约与输出规范，按领域分组管理，便于在多个 Agent 间共享与版本化。</p>
+            </div>
+            <div class="card-foot" data-page-node-id="CdA2F"><span class="count" data-page-node-id="CdA2Fc">6 个技能</span><a class="ds-btn ds-btn--link" href="#" style="display:inline-block;height:28px;line-height:28px" data-page-node-id="CdA2Fa">浏览技能 →</a></div>
+          </article>
+        </div>
+        <div class="anno" data-page-node-id="CdAnnoA">卡宽 <b>minmax(360px, 1fr)</b> · 高 <b>280px</b> · 内边距 <b>16px</b> · tile <b>40×40 · r8</b>（字形 20）· 标题 <b>16px / 600</b> · 副标题 <b>12px · secondary · 单行</b> · 列表项 <b>≤4 条</b>（行高 20 + 间距 6，计数右对齐 tertiary）· 描述区 <b>恒 3 行 · 60px</b>（hover 出全文）· 卡底 <b>1px 顶分隔线 + 1 个 28px 操作</b></div>
+      </div>
+
+      <!-- B 档 -->
+      <div class="tier-block" data-page-node-id="CdBlkB">
+        <div class="tier-block__head" data-page-node-id="CdBlkBH">
+          <span class="tier-block__title" data-page-node-id="CdBlkBT">B 档 · 实体中卡 —— 设置类页面的默认档位</span>
+          <span class="tier-block__meta" data-page-node-id="CdBlkBM">156px · 一行 3 张 · 计数 + ≤2 操作</span>
+        </div>
+        <div class="tier-grid-b" data-page-node-id="CdGridB">
+          <article class="ds-card tier-b is-selected" data-page-node-id="CdB1">
+            <div class="head" data-page-node-id="CdB1H">
+              <span class="icon-tile" data-page-node-id="CdB1T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdB1S"><ellipse cx="12" cy="5" rx="9" ry="3" data-page-node-id="CdB1P1"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5" data-page-node-id="CdB1P2"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3" data-page-node-id="CdB1P3"/></svg></span>
+              <div class="meta" data-page-node-id="CdB1M"><h3 class="ds-card__title" data-page-node-id="CdB1Ti">PostgreSQL</h3><p class="ds-card__desc" data-page-node-id="CdB1De">关系型数据库，主存储</p></div>
+            </div>
+            <div class="card-foot" data-page-node-id="CdB1F"><span class="count" data-page-node-id="CdB1Fc">12 张表</span><span class="actions" data-page-node-id="CdB1Fa"><button class="btn-sm btn-sm--ghost" type="button" data-page-node-id="CdB1B1">配置</button><button class="btn-sm btn-sm--primary" type="button" data-page-node-id="CdB1B2">连接</button></span></div>
+          </article>
+          <article class="ds-card tier-b" data-page-node-id="CdB2">
+            <div class="head" data-page-node-id="CdB2H">
+              <span class="icon-tile" style="color:var(--status-primary-default);background:var(--status-primary-surface-l1)" data-page-node-id="CdB2T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdB2S"><path d="M17.5 19a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19Z" data-page-node-id="CdB2P1"/><path d="M12 12v6m0 0 2.5-2.5M12 18l-2.5-2.5" data-page-node-id="CdB2P2"/></svg></span>
+              <div class="meta" data-page-node-id="CdB2M"><h3 class="ds-card__title" data-page-node-id="CdB2Ti">对象存储 OSS</h3><p class="ds-card__desc" data-page-node-id="CdB2De">非结构化文件托管</p></div>
+            </div>
+            <div class="card-foot" data-page-node-id="CdB2F"><span class="count" data-page-node-id="CdB2Fc">3.2 GB</span><span class="actions" data-page-node-id="CdB2Fa"><button class="btn-sm btn-sm--ghost" type="button" data-page-node-id="CdB2B1">配置</button><button class="btn-sm btn-sm--primary" type="button" data-page-node-id="CdB2B2">连接</button></span></div>
+          </article>
+          <article class="ds-card tier-b is-disabled" data-page-node-id="CdB3">
+            <div class="head" data-page-node-id="CdB3H">
+              <span class="icon-tile" data-page-node-id="CdB3T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdB3S"><path d="M12 2 2 7l10 5 10-5-10-5Z" data-page-node-id="CdB3P1"/><path d="m2 17 10 5 10-5" data-page-node-id="CdB3P2"/><path d="m2 12 10 5 10-5" data-page-node-id="CdB3P3"/></svg></span>
+              <div class="meta" data-page-node-id="CdB3M"><h3 class="ds-card__title" data-page-node-id="CdB3Ti">向量检索</h3><p class="ds-card__desc" data-page-node-id="CdB3De">配额已耗尽，暂停调用</p></div>
+            </div>
+            <div class="card-foot" data-page-node-id="CdB3F"><span class="count" data-page-node-id="CdB3Fc">0 索引</span><span class="actions" data-page-node-id="CdB3Fa"><button class="btn-sm btn-sm--ghost" type="button" data-page-node-id="CdB3B1">恢复</button></span></div>
+          </article>
+        </div>
+        <div class="anno" data-page-node-id="CdAnnoB">卡宽 <b>minmax(280px, 1fr)</b> · 高 <b>156px</b>（恒定，描述单行 ellipsis）· 内边距 <b>16px</b> · tile <b>36×36 · r8</b>（字形 18）· 标题 <b>14px / 600</b> · 描述 <b>12px · secondary · 单行</b> · 卡底 <b>计数（12px tertiary）+ ≤2 操作</b> · 行末示意 <b>选中</b> = overlay-l2 + 500、<b>禁用</b> = opacity .4（几何尺寸不变）</div>
+      </div>
+
+      <!-- B+ 档 -->
+      <div class="tier-block" data-page-node-id="CdBlkBp">
+        <div class="tier-block__head" data-page-node-id="CdBlkBpH">
+          <span class="tier-block__title" data-page-node-id="CdBlkBpT">B+ 档 · 实体卡变体 —— 描述下多一行灰色次要说明，卡高 178px</span>
+          <span class="tier-block__meta" data-page-node-id="CdBlkBpM">178px · 必须独立网格</span>
+        </div>
+        <div class="tier-grid-bp" data-page-node-id="CdGridBp">
+          <article class="ds-card tier-bplus" data-page-node-id="CdBp1">
+            <div class="head" data-page-node-id="CdBp1H">
+              <span class="icon-tile" data-page-node-id="CdBp1T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdBp1S"><rect x="3" y="11" width="18" height="11" rx="2" data-page-node-id="CdBp1P1"/><path d="M7 11V7a5 5 0 0 1 10 0v4" data-page-node-id="CdBp1P2"/></svg></span>
+              <div class="meta" data-page-node-id="CdBp1M"><h3 class="ds-card__title" data-page-node-id="CdBp1Ti">GitHub OAuth</h3><p class="ds-card__desc" data-page-node-id="CdBp1De">第三方登录集成</p></div>
+            </div>
+            <p class="secondary" data-page-node-id="CdBp1Se">鉴权方式：OAuth 2.0 · 已授权 3 个组织</p>
+            <div class="card-foot" data-page-node-id="CdBp1F"><span class="count" data-page-node-id="CdBp1Fc">启用中</span><span class="actions" data-page-node-id="CdBp1Fa"><button class="btn-sm btn-sm--ghost" type="button" data-page-node-id="CdBp1B1">撤销</button><button class="btn-sm btn-sm--primary" type="button" data-page-node-id="CdBp1B2">刷新</button></span></div>
+          </article>
+          <article class="ds-card tier-bplus" data-page-node-id="CdBp2">
+            <div class="head" data-page-node-id="CdBp2H">
+              <span class="icon-tile" style="color:var(--status-success-default);background:var(--status-success-surface-l1)" data-page-node-id="CdBp2T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdBp2S"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" data-page-node-id="CdBp2P1"/><path d="m9 11 3 3L22 4" data-page-node-id="CdBp2P2"/></svg></span>
+              <div class="meta" data-page-node-id="CdBp2M"><h3 class="ds-card__title" data-page-node-id="CdBp2Ti">企业微信</h3><p class="ds-card__desc" data-page-node-id="CdBp2De">消息通知渠道</p></div>
+            </div>
+            <p class="secondary" data-page-node-id="CdBp2Se">鉴权方式：自建应用 · Webhook 已校验</p>
+            <div class="card-foot" data-page-node-id="CdBp2F"><span class="count" data-page-node-id="CdBp2Fc">启用中</span><span class="actions" data-page-node-id="CdBp2Fa"><button class="btn-sm btn-sm--ghost" type="button" data-page-node-id="CdBp2B1">停用</button><button class="btn-sm btn-sm--primary" type="button" data-page-node-id="CdBp2B2">测试</button></span></div>
+          </article>
+          <article class="ds-card tier-bplus" data-page-node-id="CdBp3">
+            <div class="head" data-page-node-id="CdBp3H">
+              <span class="icon-tile" style="color:var(--status-warning-default);background:var(--status-warning-surface-l1)" data-page-node-id="CdBp3T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdBp3S"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" data-page-node-id="CdBp3P1"/><path d="m9 12 2 2 4-4" data-page-node-id="CdBp3P2"/></svg></span>
+              <div class="meta" data-page-node-id="CdBp3M"><h3 class="ds-card__title" data-page-node-id="CdBp3Ti">SAML 单点登录</h3><p class="ds-card__desc" data-page-node-id="CdBp3De">企业身份源对接</p></div>
+            </div>
+            <p class="secondary" data-page-node-id="CdBp3Se">鉴权方式：SAML 2.0 · 已接入 2 个域</p>
+            <div class="card-foot" data-page-node-id="CdBp3F"><span class="count" data-page-node-id="CdBp3Fc">待复核</span><span class="actions" data-page-node-id="CdBp3Fa"><button class="btn-sm btn-sm--ghost" type="button" data-page-node-id="CdBp3B1">导出</button><button class="btn-sm btn-sm--primary" type="button" data-page-node-id="CdBp3B2">校验</button></span></div>
+          </article>
+        </div>
+        <div class="anno" data-page-node-id="CdAnnoBp">卡宽 <b>minmax(280px, 1fr)</b> · 高 <b>178px</b> = B 的 156 + 次要说明行 22 · 次要说明 <b>12px · tertiary · 单行</b>（位于描述与卡底之间）· 其余与 B 完全一致 · <b>不与 B 混排</b>（加一行即改高度，同行会不等高）</div>
+      </div>
+
+      <!-- C 档 -->
+      <div class="tier-block" data-page-node-id="CdBlkC">
+        <div class="tier-block__head" data-page-node-id="CdBlkCH">
+          <span class="tier-block__title" data-page-node-id="CdBlkCT">C 档 · 紧凑导航卡 —— 纯导航：名称 + 一行描述，无卡底、无角标</span>
+          <span class="tier-block__meta" data-page-node-id="CdBlkCM">72px · 一行 3 张 · 列间距 12</span>
+        </div>
+        <div class="tier-grid-c" data-page-node-id="CdGridC">
+          <article class="ds-card tier-c" data-page-node-id="CdC1">
+            <span class="icon-tile" data-page-node-id="CdC1T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdC1S"><path d="M3 9h18M3 15h18M9 3v18" data-page-node-id="CdC1P1"/></svg></span>
+            <div class="meta" data-page-node-id="CdC1M"><h3 class="ds-card__title" data-page-node-id="CdC1Ti">工作台</h3><p class="ds-card__desc" data-page-node-id="CdC1De">日常操作入口</p></div>
+          </article>
+          <article class="ds-card tier-c is-selected" data-page-node-id="CdC2">
+            <span class="icon-tile" data-page-node-id="CdC2T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdC2S"><path d="M4 4h16v16H4z" data-page-node-id="CdC2P1"/><path d="M4 9h16" data-page-node-id="CdC2P2"/></svg></span>
+            <div class="meta" data-page-node-id="CdC2M"><h3 class="ds-card__title" data-page-node-id="CdC2Ti">项目空间</h3><p class="ds-card__desc" data-page-node-id="CdC2De">当前激活</p></div>
+          </article>
+          <article class="ds-card tier-c" data-page-node-id="CdC3">
+            <span class="icon-tile" data-page-node-id="CdC3T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdC3S"><circle cx="12" cy="12" r="3" data-page-node-id="CdC3P1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" data-page-node-id="CdC3P2"/></svg></span>
+            <div class="meta" data-page-node-id="CdC3M"><h3 class="ds-card__title" data-page-node-id="CdC3Ti">系统设置</h3><p class="ds-card__desc" data-page-node-id="CdC3De">偏好与账户</p></div>
+          </article>
+        </div>
+        <div class="anno" data-page-node-id="CdAnnoC">卡宽 <b>minmax(320px, 1fr)</b> · 高 <b>72px</b>（不回弹）· 内边距 <b>水平 16px</b>，垂直随高居中 · 列间距 <b>12px</b> · tile <b>32×32 · r8</b>（字形 18）· 标题 <b>14px / 600</b> · 描述 <b>12px · secondary · 单行</b> · <b>无卡底、无角标</b> · hover 额外加 <b>overlay-l1</b>（因无其他 hover 信号）</div>
+      </div>
+
+      <!-- C+ 档 -->
+      <div class="tier-block" data-page-node-id="CdBlkCp">
+        <div class="tier-block__head" data-page-node-id="CdBlkCpH">
+          <span class="tier-block__title" data-page-node-id="CdBlkCpT">C+ 档 · 条目卡变体 —— 右侧 38×38 尾区插槽（对勾 / 文字角标 / 图标按钮）</span>
+          <span class="tier-block__meta" data-page-node-id="CdBlkCpM">与 C 同高 72px · 可混排</span>
+        </div>
+        <div class="tier-grid-c" data-page-node-id="CdGridCp">
+          <article class="ds-card tier-cplus" data-page-node-id="CdCp1">
+            <span class="icon-tile" data-page-node-id="CdCp1T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdCp1S"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" data-page-node-id="CdCp1P1"/><path d="M14 2v6h6" data-page-node-id="CdCp1P2"/></svg></span>
+            <div class="meta" data-page-node-id="CdCp1M"><h3 class="ds-card__title" data-page-node-id="CdCp1Ti">需求文档</h3><p class="ds-card__desc" data-page-node-id="CdCp1De">v1.1 草稿</p></div>
+            <span class="end-slot end-slot--ok" title="已完成" data-page-node-id="CdCp1E"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdCp1Es"><path d="M20 6 9 17l-5-5" data-page-node-id="CdCp1Ep"/></svg></span>
+          </article>
+          <article class="ds-card tier-cplus" data-page-node-id="CdCp2">
+            <span class="icon-tile" data-page-node-id="CdCp2T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdCp2S"><circle cx="12" cy="12" r="9" data-page-node-id="CdCp2P1"/><path d="M12 8v4l3 2" data-page-node-id="CdCp2P2"/></svg></span>
+            <div class="meta" data-page-node-id="CdCp2M"><h3 class="ds-card__title" data-page-node-id="CdCp2Ti">定时任务</h3><p class="ds-card__desc" data-page-node-id="CdCp2De">每日 09:00</p></div>
+            <button class="end-slot end-slot--act" type="button" aria-label="新建任务" data-page-node-id="CdCp2E"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdCp2Es"><path d="M5 12h14M12 5v14" data-page-node-id="CdCp2Ep"/></svg></button>
+          </article>
+          <article class="ds-card tier-cplus" data-page-node-id="CdCp3">
+            <span class="icon-tile" data-page-node-id="CdCp3T"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="CdCp3S"><path d="M4 19.5V4.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" data-page-node-id="CdCp3P1"/><path d="M8 7h8M8 11h8" data-page-node-id="CdCp3P2"/></svg></span>
+            <div class="meta" data-page-node-id="CdCp3M"><h3 class="ds-card__title" data-page-node-id="CdCp3Ti">知识库</h3><p class="ds-card__desc" data-page-node-id="CdCp3De">内网文档检索</p></div>
+            <span class="end-slot end-slot--tag" title="草稿" data-page-node-id="CdCp3E">草稿</span>
+          </article>
+        </div>
+        <div class="anno" data-page-node-id="CdAnnoCp">卡高仍 <b>72px</b> · 尾区槽位 <b>38×38</b>（<b>margin-left: auto</b> 推到右侧）· 三型：<b>--ok</b> 对勾 18px 纯展示 · <b>--tag</b> 文字角标 20px 高（软底 + 12px）· <b>--act</b> 38×38 描边按钮（唯一可点，须 stopPropagation）· 卡高未变，故 <b>C 与 C+ 可同网格混排</b></div>
+      </div>
+
+      <div class="group" data-page-node-id="CdGroupM">五档速比（选档决策）</div>
+      <div class="rule-table tier-matrix" data-page-node-id="CdMatrix">
+        <table data-page-node-id="CdMatrixT">
+          <tr data-page-node-id="CdMatrixH"><th data-page-node-id="CdMH0">维度</th><th data-page-node-id="CdMH1">A</th><th data-page-node-id="CdMH2">B</th><th data-page-node-id="CdMH3">B+</th><th data-page-node-id="CdMH4">C</th><th data-page-node-id="CdMH5">C+</th></tr>
+          <tr data-page-node-id="CdMR1"><td data-page-node-id="CdMR1a">定位</td><td data-page-node-id="CdMR1b">一张卡讲清一类</td><td data-page-node-id="CdMR1c">一个具体对象</td><td data-page-node-id="CdMR1d">需多一行说明的对象</td><td data-page-node-id="CdMR1e">纯导航入口</td><td data-page-node-id="CdMR1f">带状态或单操作的条目</td></tr>
+          <tr data-page-node-id="CdMR2"><td data-page-node-id="CdMR2a">卡宽 / 卡高</td><td data-page-node-id="CdMR2b">minmax(360,1fr) / <b>280</b></td><td data-page-node-id="CdMR2c">minmax(280,1fr) / <b>156</b></td><td data-page-node-id="CdMR2d">minmax(280,1fr) / <b>178</b></td><td data-page-node-id="CdMR2e">minmax(320,1fr) / <b>72</b></td><td data-page-node-id="CdMR2f">同 C / <b>72</b></td></tr>
+          <tr data-page-node-id="CdMR3"><td data-page-node-id="CdMR3a">一行张数（≈1072 内宽）</td><td data-page-node-id="CdMR3b">2</td><td data-page-node-id="CdMR3c">3</td><td data-page-node-id="CdMR3d">3</td><td data-page-node-id="CdMR3e">3</td><td data-page-node-id="CdMR3f">3</td></tr>
+          <tr data-page-node-id="CdMR4"><td data-page-node-id="CdMR4a">内边距 / 网格间距</td><td data-page-node-id="CdMR4b">16 / 16</td><td data-page-node-id="CdMR4c">16 / 16</td><td data-page-node-id="CdMR4d">16 / 16</td><td data-page-node-id="CdMR4e">16 横 / 12</td><td data-page-node-id="CdMR4f">16 横 / 12</td></tr>
+          <tr data-page-node-id="CdMR5"><td data-page-node-id="CdMR5a">图标 tile · 字形</td><td data-page-node-id="CdMR5b">40×40 · 20</td><td data-page-node-id="CdMR5c">36×36 · 18</td><td data-page-node-id="CdMR5d">36×36 · 18</td><td data-page-node-id="CdMR5e">32×32 · 18</td><td data-page-node-id="CdMR5f">32×32 · 18</td></tr>
+          <tr data-page-node-id="CdMR6"><td data-page-node-id="CdMR6a">标题</td><td data-page-node-id="CdMR6b">16px / 600</td><td data-page-node-id="CdMR6c">14px / 600</td><td data-page-node-id="CdMR6d">14px / 600</td><td data-page-node-id="CdMR6e">14px / 600</td><td data-page-node-id="CdMR6f">14px / 600</td></tr>
+          <tr data-page-node-id="CdMR7"><td data-page-node-id="CdMR7a">描述</td><td data-page-node-id="CdMR7b">副标题单行 + 描述区 <b>3 行</b></td><td data-page-node-id="CdMR7c">12px 单行</td><td data-page-node-id="CdMR7d">12px 单行</td><td data-page-node-id="CdMR7e">12px 单行</td><td data-page-node-id="CdMR7f">12px 单行</td></tr>
+          <tr data-page-node-id="CdMR8"><td data-page-node-id="CdMR8a">列表项</td><td data-page-node-id="CdMR8b"><span class="mk mk--yes">✓</span> ≤4（右对齐计数）</td><td data-page-node-id="CdMR8c"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR8d"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR8e"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR8f"><span class="mk mk--no">✗</span></td></tr>
+          <tr data-page-node-id="CdMR9"><td data-page-node-id="CdMR9a">次要说明行</td><td data-page-node-id="CdMR9b"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR9c"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR9d"><span class="mk mk--yes">✓</span> 12px tertiary</td><td data-page-node-id="CdMR9e"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR9f"><span class="mk mk--no">✗</span></td></tr>
+          <tr data-page-node-id="CdMR10"><td data-page-node-id="CdMR10a">卡底 / 尾区</td><td data-page-node-id="CdMR10b">1 个操作</td><td data-page-node-id="CdMR10c">计数 + ≤2 操作</td><td data-page-node-id="CdMR10d">同 B</td><td data-page-node-id="CdMR10e"><span class="mk mk--no">✗</span></td><td data-page-node-id="CdMR10f">38×38 插槽 ≤1</td></tr>
+          <tr data-page-node-id="CdMR11"><td data-page-node-id="CdMR11a">选中 / 禁用</td><td colspan="5" data-page-node-id="CdMR11b">全档一致 —— 选中 <span class="code-inline">--bg-overlay-l2</span> + 字重 500（中性，绝不用品牌紫）；禁用 <span class="code-inline">opacity: .4</span> + <span class="code-inline">pointer-events: none</span>；两者均不改变几何尺寸</td></tr>
+          <tr data-page-node-id="CdMR12"><td data-page-node-id="CdMR12a">悬浮</td><td colspan="5" data-page-node-id="CdMR12b">全档共用 <b>一档</b> —— 静止 <span class="code-inline">box-shadow: none</span>；hover / focus-visible 时描边加深至 <span class="code-inline">--border-neutral-l3</span> + <span class="code-inline">--shadow-card-hover</span>（Y≤2 / 模糊≤12 / α≤.10 / ≤120ms）；C 档可再加 <span class="code-inline">--bg-overlay-l1</span>；不分档分级</td></tr>
+          <tr data-page-node-id="CdMR13"><td data-page-node-id="CdMR13a">混排约束</td><td data-page-node-id="CdMR13b">独立网格</td><td data-page-node-id="CdMR13c">不与 B+ 混排</td><td data-page-node-id="CdMR13d">不与 B 混排</td><td data-page-node-id="CdMR13e">可与 C+ 混排</td><td data-page-node-id="CdMR13f">可与 C 混排</td></tr>
+          <tr data-page-node-id="CdMR14"><td data-page-node-id="CdMR14a">典型场景</td><td data-page-node-id="CdMR14b">工具集、技能组、聚合入口</td><td data-page-node-id="CdMR14c">提供商、插件、应用（设置页默认）</td><td data-page-node-id="CdMR14d">需带鉴权 / 配额说明的实体</td><td data-page-node-id="CdMR14e">二级导航、模块入口</td><td data-page-node-id="CdMR14f">任务、文件、待办条目</td></tr>
+        </table>
+      </div>
+
+      <div class="group" data-page-node-id="CdGroupR">成文规范条目（摘要，全文见 SKILL.zh.md「卡片纪律」）</div>
+      <div class="rule-table tier-rules" data-page-node-id="CdRules">
+        <table data-page-node-id="CdRulesT">
+          <tr data-page-node-id="CdRulesH"><th data-page-node-id="CdRH0">条目</th><th data-page-node-id="CdRH1">取值</th><th data-page-node-id="CdRH2">说明</th></tr>
+          <tr data-page-node-id="CdR1"><td data-page-node-id="CdR1a">单一真源</td><td data-page-node-id="CdR1b">SKILL.zh.md · 卡片纪律</td><td data-page-node-id="CdR1c">分档、高度、间距、状态只在此处定义；本页只做渲染示例与实测标注</td></tr>
+          <tr data-page-node-id="CdR2"><td data-page-node-id="CdR2a">不嵌套容器</td><td data-page-node-id="CdR2b">卡内禁放 .ds-card</td><td data-page-node-id="CdR2c">层级改用 <span class="code-inline">inset 0 1px 0 var(--border-neutral-l1)</span> 分隔线 + 间距表达</td></tr>
+          <tr data-page-node-id="CdR3"><td data-page-node-id="CdR3a">软硬搭配</td><td data-page-node-id="CdR3b">卡片 12 &gt; 按钮 8</td><td data-page-node-id="CdR3c">绝不让卡片比其内部按钮更尖；反向即破纪律</td></tr>
+          <tr data-page-node-id="CdR4"><td data-page-node-id="CdR4a">常态零投影</td><td data-page-node-id="CdR4b">box-shadow: none</td><td data-page-node-id="CdR4c">层级只靠 1px 描边 + 表面明度差，不靠常驻阴影</td></tr>
+          <tr data-page-node-id="CdR5"><td data-page-node-id="CdR5a">悬浮微抬升</td><td data-page-node-id="CdR5b">--shadow-card-hover</td><td data-page-node-id="CdR5c">全档同一档（已登记的系统偏离）；选中 / 禁用 / 加载态保持扁平</td></tr>
+          <tr data-page-node-id="CdR6"><td data-page-node-id="CdR6a">选中态中性</td><td data-page-node-id="CdR6b">overlay-l2 + 500</td><td data-page-node-id="CdR6c">品牌紫只给「主操作」，不给「选中」</td></tr>
+          <tr data-page-node-id="CdR7"><td data-page-node-id="CdR7a">禁用态</td><td data-page-node-id="CdR7b">opacity: .4</td><td data-page-node-id="CdR7c">同时 <span class="code-inline">pointer-events: none</span> 并去掉 hover；几何尺寸不得变化</td></tr>
+          <tr data-page-node-id="CdR8"><td data-page-node-id="CdR8a">卡高恒定</td><td data-page-node-id="CdR8b">单行 ellipsis / 3 行占位</td><td data-page-node-id="CdR8c">同行必须等高；文案超出进详情面板，不撑高卡片</td></tr>
+          <tr data-page-node-id="CdR9"><td data-page-node-id="CdR9a">描述 tooltip</td><td data-page-node-id="CdR9b">::after + attr(data-tip)</td><td data-page-node-id="CdR9c">仅 A 档大卡；浮层用 <span class="code-inline">--bg-menu</span> + <span class="code-inline">--border-neutral-l3</span>，深色自动反转</td></tr>
+          <tr data-page-node-id="CdR10"><td data-page-node-id="CdR10a">混排判据</td><td data-page-node-id="CdR10b">高度相同才同网格</td><td data-page-node-id="CdR10c">加一行（B→B+）必须独立网格；加一列（C→C+）高度不变，可混排</td></tr>
+          <tr data-page-node-id="CdR11"><td data-page-node-id="CdR11a">C+ 尾区三型</td><td data-page-node-id="CdR11b">对勾 / 角标 / 按钮</td><td data-page-node-id="CdR11c">槽位恒 38×38，切换类型不改卡高；仅图标按钮可点</td></tr>
+          <tr data-page-node-id="CdR12"><td data-page-node-id="CdR12a">图标来源</td><td data-page-node-id="CdR12b">lucide · currentColor</td><td data-page-node-id="CdR12c">24×24 描边单色；tile 字形按档 20 / 18 / 18，尾区 18</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <!-- 10 复合模式 -->
+    <section class="section" data-page-node-id="33Qf5lx26MwiofN52G2EGP">
+      <div class="section__head" data-page-node-id="NFG7jtr2gmJ72ewHDZpBzX"><span class="section__no" data-page-node-id="HfnNK1tFsC1R2EXJXrNz2K">10</span><h2 class="section__title" data-page-node-id="mtStUkaKCt8BLC3HpNze1o">复合模式纪律</h2></div>
+      <p class="section__note" data-page-node-id="UTIaZ47isljPifmpVUgSZG">筛选栏是强制复合模式；堆叠标签仅保留给完整表单与弹窗。</p>
+      <div class="demo" data-page-node-id="S48sdOP8RoJLmh5g1atjOa">
+        <div class="group" data-page-node-id="yZ8I5h1njPQJ2Y9hsHREDl">筛选 / 搜索栏（紧凑单行 · label+control 行内 · 操作右对齐）</div>
+        <div class="filter-bar" data-page-node-id="BeJyTB0Z1MELB1JSrKfbtb">
+          <div class="filter-field" data-page-node-id="dzdnzJwHJErfelP2MQTv8D"><label data-page-node-id="l4WryddjGSoQXaEtOyDQI3">状态</label><select class="ds-select" data-page-node-id="zrHhG7Z5uOuY97YiXRF19v"><option data-page-node-id="q4mdYGHLzs5h4kJlrNbwKS">全部</option><option data-page-node-id="AEIIobxoXFE9412ygumvNn">启用</option><option data-page-node-id="3rh5aOjHPB07EMYZAkcOLU">停用</option></select></div>
+          <div class="filter-field" data-page-node-id="2LSPyj5HFWy0TR4aJ4zh3b"><label data-page-node-id="A8kfUFXNEnR5yGWhDgyNTo">类型</label><select class="ds-select" data-page-node-id="3A0YBy2FbEXbUyvVBWAZfa"><option data-page-node-id="TEMHBE8Ucoe8svGbwLfJRW">全部</option><option data-page-node-id="YoeqQtF1kyuh3SXA6wmiVo">数据库</option><option data-page-node-id="hEHPHYrNpIBqHBzs2oEsgF">存储</option></select></div>
+          <div class="filter-field" data-page-node-id="FCv9eBUg0Nga8JAGXHOowi"><label data-page-node-id="bMrvdQ0R6MlHfuXjB3NCPl">关键字</label><div class="ds-input" data-page-node-id="410lPiJOXhLvmMu5OQbmIT"><input placeholder="搜索名称…" data-page-node-id="tHxGZj7fBFD9FhJZjtiXfM"></div></div>
+          <div class="filter-actions" data-page-node-id="Z46mmegpCBi2SaJHLJ3fJB"><button class="ds-btn ds-btn--secondary ds-btn--sm" type="button" data-page-node-id="riVLnlHPrOsPVPic7YMDjl">重置</button><button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-page-node-id="qwlWX7lDeACfZpoVNWpWRn">查询</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11 组件 -->
+    <section class="section" data-page-node-id="LCuAe4krcrxpbRfAD2bKop">
+      <div class="section__head" data-page-node-id="JwwSnFBcEzgekNKE2QCKzl"><span class="section__no" data-page-node-id="qWEqR7HAOr8Xz9lK9G5Iyd">11</span><h2 class="section__title" data-page-node-id="ZAaXlEuQIl94ggup28ap3F">基础组件 Components</h2></div>
+      <p class="section__note" data-page-node-id="VsxpzQ7tN8k8ODvgeFMebt">8 个核心组件 + 6 个支撑组件 · 稳定 <span class="code-inline">.ds-*</span> API · 以下为真实渲染（内联 components.css 核心）</p>
+      <div class="comp-grid" data-page-node-id="CompGrid">
+
+        <div class="comp-card" data-page-node-id="CompCardBtn">
+          <div class="comp-card__head" data-page-node-id="CompCardBtnH"><span class="comp-card__title" data-page-node-id="CompCardBtnT">按钮 Button</span><span class="comp-card__hint" data-page-node-id="CompCardBtnX">高 24/28/32 · 圆角 8 · 字重 500</span></div>
+          <div class="comp-sub" data-page-node-id="CompCardBtnV">变体</div>
+          <div class="comp-row" data-page-node-id="CompCardBtnRow1">
+            <button class="ds-btn ds-btn--primary" type="button" data-page-node-id="CBtnPri">主要 primary</button>
+            <button class="ds-btn ds-btn--secondary" type="button" data-page-node-id="CBtnSec">次要 secondary</button>
+            <button class="ds-btn ds-btn--ghost" type="button" data-page-node-id="CBtnGho">幽灵 ghost</button>
+            <button class="ds-btn ds-btn--danger" type="button" data-page-node-id="CBtnDan">危险 danger</button>
+            <button class="ds-btn ds-btn--danger-subtle" type="button" data-page-node-id="CBtnDanS">危险弱化</button>
+            <button class="ds-btn ds-btn--link" type="button" data-page-node-id="CBtnLnk">链接 link</button>
+            <button class="ds-btn ds-btn--ghost ds-btn--icon" type="button" aria-label="更多" data-page-node-id="CBtnMore1">…</button>
+          </div>
+          <div class="comp-sub" data-page-node-id="CompCardBtnS">尺寸与禁用</div>
+          <div class="comp-row" data-page-node-id="CompCardBtnRow2">
+            <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-page-node-id="CBtnSm">Small 24</button>
+            <button class="ds-btn ds-btn--primary" type="button" data-page-node-id="CBtnMd">Medium 28</button>
+            <button class="ds-btn ds-btn--primary ds-btn--lg" type="button" data-page-node-id="CBtnLg">Large 32</button>
+            <button class="ds-btn ds-btn--primary" type="button" disabled data-page-node-id="CBtnDis">禁用</button>
+            <button class="ds-btn ds-btn--ghost ds-btn--icon" type="button" aria-label="更多" data-page-node-id="CBtnMore2">…</button>
+          </div>
+        </div>
+
+        <div class="comp-card" data-page-node-id="CompCardInput">
+          <div class="comp-card__head" data-page-node-id="CompCardInputH"><span class="comp-card__title" data-page-node-id="CompCardInputT">输入 Input / Select</span><span class="comp-card__hint" data-page-node-id="CompCardInputX">高 32 · 圆角 8 · focus 黑描边</span></div>
+          <div class="comp-col" data-page-node-id="CompCardInputCol">
+            <div class="ds-input" data-page-node-id="CInp1"><input placeholder="请输入内容 · 默认" data-page-node-id="CInpIn1"></div>
+            <div class="ds-input" data-page-node-id="CInp2"><input value="qwenpaw --verbose" style="font-family:var(--font-family-mono)" data-page-node-id="CInpIn2"></div>
+            <div class="ds-input is-error" data-page-node-id="CInp3"><input value="非法的端口号" data-page-node-id="CInpIn3"></div>
+            <select class="ds-select" data-page-node-id="CSel1"><option data-page-node-id="CSelOp1">下拉选择 · 选项 &gt; 5 用 select</option></select>
+            <textarea class="ds-textarea" placeholder="多行输入 textarea · 最小高 72px" data-page-node-id="CTxt1"></textarea>
+          </div>
+        </div>
+
+        <div class="comp-card" data-page-node-id="CompCardCheck">
+          <div class="comp-card__head" data-page-node-id="CompCardCheckH"><span class="comp-card__title" data-page-node-id="CompCardCheckT">选择控件 Check / Radio / Switch</span><span class="comp-card__hint" data-page-node-id="CompCardCheckX">check=多选集合 · switch 拨动即生效</span></div>
+          <div class="comp-col" data-page-node-id="CompCardCheckCol">
+            <label class="ds-check" data-page-node-id="CChk1"><input type="checkbox" checked data-page-node-id="CChkIn1"><span class="ds-check__box" data-page-node-id="CChkBox1"></span>启用自动保存</label>
+            <label class="ds-check" data-page-node-id="CChk2"><input type="checkbox" data-page-node-id="CChkIn2"><span class="ds-check__box" data-page-node-id="CChkBox2"></span>随系统启动</label>
+            <label class="ds-radio" data-page-node-id="CRad1"><input type="radio" name="comp-r" checked data-page-node-id="CRadIn1"><span class="ds-radio__dot" data-page-node-id="CRadDot1"></span>2-5 个互斥选项用 radio</label>
+            <label class="ds-radio" data-page-node-id="CRad2"><input type="radio" name="comp-r" data-page-node-id="CRadIn2"><span class="ds-radio__dot" data-page-node-id="CRadDot2"></span>需并排比较</label>
+            <div class="comp-row" style="gap:var(--spacer-8)" data-page-node-id="CSwRow">
+              <label class="ds-switch" data-page-node-id="CSw1"><input type="checkbox" checked data-page-node-id="CSwIn1"><span class="ds-switch__thumb" data-page-node-id="CSwTh1"></span></label>
+              <span data-page-node-id="CSwLabel">开关 · 立即生效，不配保存按钮</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="comp-card" data-page-node-id="CompCardTag">
+          <div class="comp-card__head" data-page-node-id="CompCardTagH"><span class="comp-card__title" data-page-node-id="CompCardTagT">标签 Tag / 头像 Avatar</span><span class="comp-card__hint" data-page-node-id="CompCardTagX">tag 高 22 · 软底 + 语义色字</span></div>
+          <div class="comp-row" data-page-node-id="CTagRow">
+            <span class="ds-tag" data-page-node-id="CTagNeu">neutral</span>
+            <span class="ds-tag ds-tag--brand" data-page-node-id="CTagAcc">accent</span>
+            <span class="ds-tag ds-tag--success" data-page-node-id="CTagSuc">success</span>
+            <span class="ds-tag ds-tag--warning" data-page-node-id="CTagWar">warning</span>
+            <span class="ds-tag ds-tag--danger" data-page-node-id="CTagErr">error</span>
+            <span class="ds-kbd" data-page-node-id="CKbd1">⌘K</span>
+          </div>
+          <div class="comp-row" style="gap:var(--spacer-8)" data-page-node-id="CAvRow">
+            <span class="ds-avatar" data-page-node-id="CAv1">W</span>
+            <span class="ds-avatar" data-page-node-id="CAv2">王</span>
+            <span class="ds-avatar" data-page-node-id="CAv3">Z</span>
+          </div>
+        </div>
+
+        <div class="comp-card comp-nav" data-page-node-id="CompCardNav">
+          <div class="comp-card__head" data-page-node-id="CompCardNavH"><span class="comp-card__title" data-page-node-id="CompCardNavT">导航 Tabs / Breadcrumb</span><span class="comp-card__hint" data-page-node-id="CompCardNavX">选中 = 品牌色 2px 下划线（品牌特色）</span></div>
+          <nav class="ds-breadcrumb" data-page-node-id="CNavCrumb"><a href="#" data-page-node-id="CCrumb1">控制台</a><span data-page-node-id="CCrumbSep1">/</span><a href="#" data-page-node-id="CCrumb2">项目</a><span data-page-node-id="CCrumbSep2">/</span><span class="ds-breadcrumb__current" data-page-node-id="CCrumb3">qwenpaw</span></nav>
+          <div class="ds-tabs" data-page-node-id="CNavTabs">
+            <button class="ds-tab is-active" type="button" data-page-node-id="CTab1">概览<span class="ds-tag num" data-page-node-id="CTabNum">12</span></button>
+            <button class="ds-tab" type="button" data-page-node-id="CTab2">任务</button>
+            <button class="ds-tab" type="button" data-page-node-id="CTab3">设置</button>
+          </div>
+          <div class="comp-sub" data-page-node-id="CNavMenuLabel">菜单 Menu</div>
+          <div class="ds-menu" style="width:200px" data-page-node-id="CNavMenu">
+            <div class="ds-menu__item" data-page-node-id="CMenu1">复制</div>
+            <div class="ds-menu__item" data-page-node-id="CMenu2">移动到…<span class="comp-kbd" data-page-node-id="CMenuKbd">⌘M</span></div>
+            <div class="ds-menu__item ds-menu__item--danger" data-page-node-id="CMenu3">删除</div>
+          </div>
+        </div>
+
+        <div class="comp-card" data-page-node-id="CompCardTable">
+          <div class="comp-card__head" data-page-node-id="CompCardTableH"><span class="comp-card__title" data-page-node-id="CompCardTableT">表格 Table</span><span class="comp-card__hint" data-page-node-id="CompCardTableX">行分隔线 + 表内状态标签 · 不整行染色</span></div>
+          <div class="ds-table-wrap" data-page-node-id="CTblWrap">
+            <table class="ds-table" data-page-node-id="CTbl">
+              <thead data-page-node-id="CTblHead"><tr data-page-node-id="CTblHeadTr"><th data-page-node-id="CTblTh1">任务</th><th data-page-node-id="CTblTh2">状态</th><th data-page-node-id="CTblTh3">进度</th></tr></thead>
+              <tbody data-page-node-id="CTblBody">
+                <tr data-page-node-id="CTblTr1"><td data-page-node-id="CTblTd11">代码结构分析</td><td data-page-node-id="CTblTd12"><span class="ds-tag ds-tag--success" data-page-node-id="CTblTag1">completed</span></td><td data-page-node-id="CTblTd13"><span style="color:var(--text-default);font-family:var(--font-family-mono)" data-page-node-id="CTblMs1">12.4s</span></td></tr>
+                <tr data-page-node-id="CTblTr2"><td data-page-node-id="CTblTd21">生成单元测试</td><td data-page-node-id="CTblTd22"><span class="ds-tag ds-tag--brand" data-page-node-id="CTblTag2">running</span></td><td data-page-node-id="CTblTd23"><span style="color:var(--text-default);font-family:var(--font-family-mono)" data-page-node-id="CTblMs2">8.1s</span></td></tr>
+                <tr data-page-node-id="CTblTr3"><td data-page-node-id="CTblTd31">部署预览</td><td data-page-node-id="CTblTd32"><span class="ds-tag ds-tag--danger" data-page-node-id="CTblTag3">failed</span></td><td data-page-node-id="CTblTd33"><span style="color:var(--text-default);font-family:var(--font-family-mono)" data-page-node-id="CTblMs3">3.6s</span></td></tr>
+              </tbody>
+            </table>
+            <div class="ds-table-foot" data-page-node-id="CTblFoot">
+              <span data-page-node-id="CTblTotal">第 1-3 条，共 48 条</span>
+              <div class="ds-pagination" data-page-node-id="CTblPg"><span class="ds-pagination__item" data-page-node-id="CTblPgPrev">‹</span><span class="ds-pagination__item" data-page-node-id="CTblPg1">1</span><span class="ds-pagination__item is-active" data-page-node-id="CTblPg2">2</span><span class="ds-pagination__item" data-page-node-id="CTblPgNext">›</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="comp-card" data-page-node-id="CompCardFb">
+          <div class="comp-card__head" data-page-node-id="CompCardFbH"><span class="comp-card__title" data-page-node-id="CompCardFbT">反馈 Feedback</span><span class="comp-card__hint" data-page-node-id="CompCardFbX">notif / alert / skeleton / progress</span></div>
+          <div class="comp-col" data-page-node-id="CompCardFbCol">
+            <div class="ds-notif ds-notif--success" data-page-node-id="CFbNotif1"><span class="ds-notif__icon" style="color:var(--status-success-default)" data-page-node-id="CFbIcon1">✓</span><div class="ds-notif__body" data-page-node-id="CFbBody1"><div class="ds-notif__title" data-page-node-id="CFbTitle1">部署成功</div><div style="color:var(--text-secondary)" data-page-node-id="CFbDesc1">版本 v1.1.0 已发布到预览环境</div></div></div>
+            <div class="ds-notif ds-notif--error" data-page-node-id="CFbNotif2"><span class="ds-notif__icon" style="color:var(--status-error-default)" data-page-node-id="CFbIcon2">×</span><div class="ds-notif__body" data-page-node-id="CFbBody2"><div class="ds-notif__title" data-page-node-id="CFbTitle2">连接失败</div><div style="color:var(--text-secondary)" data-page-node-id="CFbDesc2">无法连接内网网关，请检查代理配置</div></div></div>
+            <div class="ds-alert" data-page-node-id="CFbAlert"><span class="ds-alert__icon" style="color:var(--status-warning-default)" data-page-node-id="CFbAlertIcon">!</span><div data-page-node-id="CFbAlertBody"><div class="ds-alert__title" data-page-node-id="CFbAlertTitle">注意</div><div class="ds-alert__desc" data-page-node-id="CFbAlertDesc">本系统面向内网部署，禁止引入任何在线 API 与 CDN 资源。</div></div></div>
+            <div class="ds-progress" style="height:8px" data-page-node-id="CFbPrg1"><div class="ds-progress__bar" style="width:62%" data-page-node-id="CFbPrgBar1"></div></div>
+            <div class="ds-progress" style="height:8px" data-page-node-id="CFbPrg2"><div class="ds-progress__bar" style="width:30%" data-page-node-id="CFbPrgBar2"></div></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 12 图标规范 -->
+    <section class="section" data-page-node-id="roh1brEoBALbuuEx0PZ4IF">
+      <div class="section__head" data-page-node-id="QmOXkVFvYiqMvGcznxECO2"><span class="section__no" data-page-node-id="cJWTjOMto26Nw2ZOrd0bhY">12</span><h2 class="section__title" data-page-node-id="nyenswS3PuPWXBCCIIazrk">图标规范与官方清单</h2></div>
+      <p class="section__note" data-page-node-id="GNMMz8KhMEh4WAfqzQmjLo">React 项目一律 import lucide-react；缺字形按 Iconography 自生成 SVG 并提交 assets/icons/。尺寸：默认 16，紧凑 14，辅助 24。</p>
+      <div class="demo" data-page-node-id="y1s0ZcoMFt5MZcLYJKR65q">
+        <div class="group" data-page-node-id="BymOrHABtzkgwh1lpvmFRE">官方图标清单（演示页 cards-tiers.html 已用）</div>
+        <div class="rule-table" data-page-node-id="dr9fh8ryRvZtKHlhigngVs">
+          <table data-page-node-id="otDQpxbFM5TMYOtd2eJEsL">
+            <tr data-page-node-id="Gf7jYlwbaT0ZgYt1vYTBln"><th data-page-node-id="Fcb7lOSMNOrULVK9TKGi7d">语义</th><th data-page-node-id="udHlkPYrQoGPGihcMzq0A4">lucide 名</th><th data-page-node-id="Oxd4Zm9jknpSPmYikVAL0L">用在</th><th data-page-node-id="NwNZ0GFbUs0VJlA3ckbGcG">tile</th></tr>
+            <tr data-page-node-id="cCZ5qRQ1h4ozOg3GJsvhF2"><td data-page-node-id="bxS3XXENbOiyQPYSS6JBAm">主题·月亮</td><td data-page-node-id="sAR1ddtWouqAKIV1smXP2z"><span class="code-inline" data-page-node-id="aGgECErpdLg95F2R1N0ZOV">Moon</span></td><td data-page-node-id="OBm7McHMrBn7ylXZlV4DXv">顶栏切换（暗）</td><td data-page-node-id="wWHZFLniPcnEyYlb56Gi2B">16</td></tr>
+            <tr data-page-node-id="YwF4KvLECeeX9LPLZBVkeS"><td data-page-node-id="T3qt78gPIjd7zCEkT9CzAY">主题·太阳</td><td data-page-node-id="UYx24VBwCH0EpZCgHT2gBJ"><span class="code-inline" data-page-node-id="vbqT7sxkBcxJpTOGQ0JkHM">Sun</span></td><td data-page-node-id="BUfHADd6D3YLKJYplfXs5L">顶栏切换（亮）</td><td data-page-node-id="eBurzh3chiz2lBAg1JI1fy">16</td></tr>
+            <tr data-page-node-id="11iCFL4h1pXjiKUdHiVai6"><td data-page-node-id="4QsTzpYXyxQk2ubZj4JqXY">图层</td><td data-page-node-id="QRRezN6vfeAG3rDo11sWVO"><span class="code-inline" data-page-node-id="1wRz4yxxbHHwYvT9dXKfbo">Layers</span></td><td data-page-node-id="ty3MRg8zOss68CTHmsDrCH">A 组件库 / B 向量检索</td><td data-page-node-id="mrCX8BjagjvPRhqwi50uP1">40 / 36</td></tr>
+            <tr data-page-node-id="w7xRd73URb1IDCmVY9Q1iC"><td data-page-node-id="m3IPbyLOS5z88u45aoS2cW">书本</td><td data-page-node-id="6wVDwACuCWZ6ajEnE1wl61"><span class="code-inline" data-page-node-id="3jxy4yirXU22o4fR8qHoy4">BookOpen</span></td><td data-page-node-id="sb2piLqtE9fV4zQHREsIla">A 技能包</td><td data-page-node-id="aT2ii3sYIZvgMeZeWjxreC">40</td></tr>
+            <tr data-page-node-id="piWhbwPcA6fvzFeaqDYO5d"><td data-page-node-id="5O5XlXxuCQGJJneTU11epC">数据库</td><td data-page-node-id="wHpWThRAKixYWacbscUrPp"><span class="code-inline" data-page-node-id="VNxEiEtzj4M3dsuYlifCWa">Database</span></td><td data-page-node-id="S4AeP7GitaYCtYREeqiX63">B PostgreSQL</td><td data-page-node-id="5BkSwwIIxeMxuM166wacii">36</td></tr>
+            <tr data-page-node-id="kwSQEHCVJlsJ1CsHnK2weX"><td data-page-node-id="nkdPtjA04ZHU2Q6DUrhoi0">云上传</td><td data-page-node-id="bhAM2sBh9KWppMHH4dzAWa"><span class="code-inline" data-page-node-id="y7hTg9eqK4KmRsYTGWncWQ">CloudUpload</span></td><td data-page-node-id="72ZsK5UTJBB1isUtHBSo7A">B 对象存储 OSS</td><td data-page-node-id="K1oz4tglcEV9Soo2hVYf0u">36</td></tr>
+            <tr data-page-node-id="t5UGLzhBZQIXv6VoMHWwGw"><td data-page-node-id="DkHOKLa5LBiSUvHt6qcMbE">锁</td><td data-page-node-id="B3WjS0UgHKM5WgedZ0xpC2"><span class="code-inline" data-page-node-id="QJaGuxDkzTqchSefFULeul">Lock</span></td><td data-page-node-id="8bfsVKPLOncEVpF8rLoBxl">B+ GitHub OAuth</td><td data-page-node-id="MT1bJQyam4QIsdBWwluCBw">36</td></tr>
+            <tr data-page-node-id="Ebq4R6PrkxQkzdj8O3gTra"><td data-page-node-id="3pxaD2UWTHn9WnfLGpBHAW">校验圆</td><td data-page-node-id="qqdSZZuEzPFnDxwYJ9Lqmf"><span class="code-inline" data-page-node-id="x87enjZrilG6Ove3hf72TR">CircleCheck</span></td><td data-page-node-id="UC23VVqwbv510qkaNIHqRP">B+ 企业微信</td><td data-page-node-id="Eo617VLkHitFv6FnK8YNuo">36</td></tr>
+            <tr data-page-node-id="ZggqcFPtiCnbLAiwjJlnLn"><td data-page-node-id="ahMMua7lCHgmwuQV9QRpHU">网格</td><td data-page-node-id="Jaf6wopSCqgL4Rw8ubnShx"><span class="code-inline" data-page-node-id="uvVzKWwuFEQuwFSV2cK0Zu">Grid</span></td><td data-page-node-id="JfnxOgvl9SXywrHJoJAq0h">C 工作台</td><td data-page-node-id="lez0H14ae6te8nAE1FG6SF">32</td></tr>
+            <tr data-page-node-id="3UPu8RRjLOqBU5KrnWdD2C"><td data-page-node-id="R5XtcFyl1IIFhDzlYFN5OW">面板</td><td data-page-node-id="itnyMkdgkEEMxCMfyZflgB"><span class="code-inline" data-page-node-id="L1gLHTZ46UYZS4zmbBa895">PanelTop</span></td><td data-page-node-id="1dASMjPZCCxbanoXrOwm0Z">C 项目空间（选中）</td><td data-page-node-id="WZtR4tFiQjwHZxQvrhgt4q">32</td></tr>
+            <tr data-page-node-id="K22LEejO4p2qXma6pbsEuS"><td data-page-node-id="Q2LQeEwDQMTNIMq9bc9pNr">文档</td><td data-page-node-id="BJdR2wD8m5Yh7avNzNUN8z"><span class="code-inline" data-page-node-id="Td0SeqdYoSADQ8DGTTphOj">FileText</span></td><td data-page-node-id="wd5R8kfrM4YYwKqnx3BL8H">C+ 需求文档</td><td data-page-node-id="Ud0PLKPhIEd5EuiyjS6gOm">32</td></tr>
+            <tr data-page-node-id="gmH4ksT7nM18OF2B7jsBZ8"><td data-page-node-id="wQdxjEEwzs50F18i7cGPMm">时钟</td><td data-page-node-id="RRemLp0JApP1SYhZCMVtoi"><span class="code-inline" data-page-node-id="vEO6DWTGyEgATbEMeI2YQI">Clock</span></td><td data-page-node-id="Jm93KAyFMCWEygWpFUHSIL">C+ 定时任务</td><td data-page-node-id="MI9hRFQNd7MAxGhdzUTelC">32</td></tr>
+            <tr data-page-node-id="0dYFyORHm0L4DoYCQwOHum"><td data-page-node-id="QDkPw2KWK3aM6WVeGICF6B">设置</td><td data-page-node-id="izbAOYLJUuSv87N6onvLI1"><span class="code-inline" data-page-node-id="0P0xZ82nZb2Xv8svWTuoVl">Settings</span></td><td data-page-node-id="4mZkBFeitXUAkHDW30X2tD">C 系统设置</td><td data-page-node-id="lXS6PUiDytleBSFAbWSbDO">32</td></tr>
+            <tr data-page-node-id="AVjfVsXBOdXr9f3cE3w4Ac"><td data-page-node-id="72dD4uWqHZ2QjW76LvZaG6">对勾 / 加号</td><td data-page-node-id="GqQbZ5dfS30yebC3yuGf7H"><span class="code-inline" data-page-node-id="Wu6o4pKNuRsoFqhx4dtOB8">Check</span> / <span class="code-inline" data-page-node-id="57aejJRlcPXuRbwaBgs1Dg">Plus</span></td><td data-page-node-id="KfcQssP1UdRdsfq9TiPZoA">C+ 尾区小图标</td><td data-page-node-id="o78nAYhagUDsr6JdvZiTxU">18</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13 无障碍与动效 -->
+    <section class="section" data-page-node-id="NsM4clptxKKfY7QIxyZE2D">
+      <div class="section__head" data-page-node-id="SN58QEKZLb3CLLGj6RdHIZ"><span class="section__no" data-page-node-id="mT0XBvfT2Hir3GYUHQDmC1">13</span><h2 class="section__title" data-page-node-id="36GOmBgGCTowZYBmUOdHAw">无障碍与动效</h2></div>
+      <div class="demo" data-page-node-id="FbQv7QaZWdbh7AdeUxu8H7">
+        <ul style="margin-left:var(--spacer-20);color:var(--text-secondary);font-size:var(--body-sm-font-size);line-height:var(--body-md-line-height);" data-page-node-id="Afvcs9Fblm6XzMwEdZvlM0">
+          <li data-page-node-id="FwbQRZKSM4vfrTJHS40dBC">对比度：正文 4.5:1，图标 / 大号文字 ≥3:1；焦点环 2px --border-brand 不可移除。</li>
+          <li data-page-node-id="i9ABsctCGUjSP16IWMGxzv">纯图标按钮提供 aria-label；装饰性图标 aria-hidden="true"。</li>
+          <li data-page-node-id="AUV8OpjHq8zWMUUrq9BCUV">动效短且功能化：hover/focus 120ms，状态切换 200ms，布局展开 ≤300ms；位移 ≤4px，scale ≤1.05。</li>
+          <li data-page-node-id="7YzRteVswqlFa1j0cn6QAv">状态切换不改变布局几何；尊重 prefers-reduced-motion。</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer data-page-node-id="GZ1zvf55LsKwEIZjIfIdP9">
+      <b data-page-node-id="fRqqegMs405fbR5k4XkHSy">设计系统 · 概览 v1</b><br data-page-node-id="K4iKX8TiO31wADFmzIZmkm">
+      按现行规约重建：双主题（浅色默认 + data-theme 深色覆盖）、灰画布白内容、三级圆角纪律、卡片五档分档（A/B/B+/C/C+：分档块 + 实测标注 + 五档速比 + 成文规范摘要）、应用外壳 / 侧边栏纪律（骨架 + 成文规范摘要表）、色彩体系详表（品牌与语义 / 中性表面与文字层级：表面 overlay l1–l4、ink 三级文字、中性边框 alpha 阶梯）、字体层级（default / mono 双族、body 五级 + heading 九级 + display 两级、四级字重）、基础组件真实渲染（按钮 / 输入 / 选择 / 标签 / 导航 / 表格 / 反馈 7 组）、lucide-react 图标清单、A 档描述区固定 3 行纪律。token 源 <span class="code-inline" data-page-node-id="QmLHq9gtWj9TMt1wpOS5HY">colors_and_type.css</span>，组件类 <span class="code-inline" data-page-node-id="ZloJdZCMEAxi0B8ZzhIezA">components.css</span>，规约 <span class="code-inline" data-page-node-id="83wYNXQYa5ocxJ5IIrSxCL">SKILL.md</span> / <span class="code-inline" data-page-node-id="1dI4UF4A6qdEGhdrYMJUHG">SKILL.zh.md</span>。
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme');
+      if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+      var btn = document.getElementById('themeToggle');
+      if (btn) btn.addEventListener('click', function () {
+        var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        if (dark) { document.documentElement.removeAttribute('data-theme'); localStorage.setItem('theme', 'light'); }
+        else { document.documentElement.setAttribute('data-theme', 'dark'); localStorage.setItem('theme', 'dark'); }
+      });
+    })();
+  </script>
+</body>
+</html>
