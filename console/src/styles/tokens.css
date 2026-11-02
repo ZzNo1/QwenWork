@@ -47,38 +47,50 @@
   --app-icon-default: calc(20px * var(--app-font-scale));
   --app-icon-box: max(34px, calc(34px * var(--app-font-scale)));
   --app-icon-button: max(32px, calc(32px * var(--app-font-scale)));
+  /* [WorkBuddy|2026-10-30] 原因：CPD Design 色板更新后，系统中性色仍沿用旧的
+     暖灰体系（#f9f8f4 / rgba(20,20,19,·)），与规范的中性阶梯不一致（侧栏背景
+     直接消费 --app-shell-bg，因此也不合规）。概述：Surfaces / Fills / Borders /
+     Text 四组中性令牌对齐 CPD 最新取值 —— canvas=--bg-base-secondary #F5F5F5、
+     content=--bg-base-default #FFFFFF、overlay l1–l4、text #171717/#404040/#737373、
+     border l1/l2/l3。品牌色（--app-accent）与语义状态色不动；组件消费方式零改动。 */
   /* Surfaces */
-  --app-bg: #f9f8f4;
+  --app-bg: #f5f5f5;
   --app-surface: #ffffff;
-  --app-surface-subtle: #faf9f7;
+  --app-surface-subtle: #fafafa;
   --app-surface-raised: #ffffff;
   /* Inset strips such as table headers, which sit lower than the card. */
-  --app-surface-sunken: #f9f8f4;
+  --app-surface-sunken: #f5f5f5;
   /* Persistent application chrome: header, sidebar, and sticky sidebar areas. */
-  --app-shell-bg: #f9f8f4;
+  --app-shell-bg: #f5f5f5;
 
-  /* Fills (hover / selected / inline chips) */
-  --app-fill-strong: rgba(0, 0, 0, 0.09);
-  --app-fill: rgba(0, 0, 0, 0.06);
-  --app-fill-subtle: rgba(0, 0, 0, 0.04);
-  --app-fill-faint: rgba(0, 0, 0, 0.02);
+  /* Fills (hover / selected / inline chips) —— CPD overlay l2 / l1 / 半档 / 微档 */
+  --app-fill-strong: rgba(115, 115, 115, 0.12);
+  --app-fill: rgba(115, 115, 115, 0.08);
+  --app-fill-subtle: rgba(115, 115, 115, 0.04);
+  --app-fill-faint: rgba(115, 115, 115, 0.02);
 
-  /* Borders */
-  --app-border: #eae8e7;
-  --app-border-strong: #d8d4cf;
-  --app-border-hover: #d8d4cf;
-  --app-border-subtle: #f0eeeb;
+  /* Borders —— CPD border-neutral l1 / l2 / l3 */
+  --app-border: rgba(115, 115, 115, 0.12);
+  --app-border-strong: rgba(115, 115, 115, 0.18);
+  --app-border-hover: rgba(115, 115, 115, 0.36);
+  --app-border-subtle: rgba(115, 115, 115, 0.08);
 
-  /* Text */
-  --app-text: rgba(20, 20, 19, 0.88);
-  --app-text-secondary: rgba(20, 20, 19, 0.58);
-  --app-text-tertiary: rgba(20, 20, 19, 0.45);
-  --app-text-quaternary: rgba(20, 20, 19, 0.25);
+  /* Text —— CPD text-default / secondary / tertiary / disabled */
+  --app-text: #171717;
+  --app-text-secondary: #404040;
+  --app-text-tertiary: #737373;
+  /* 四级文字（占位/极弱提示）CPD 无对应档，取与旧 25% 黑等亮度、去暖色的中性值 */
+  --app-text-quaternary: #c7c7c7;
   --app-text-inverse: #ffffff;
+  --app-disabled-bg: rgba(115, 115, 115, 0.08);
+  --app-disabled-border: rgba(115, 115, 115, 0.12);
+  --app-disabled-text: #a1a1a1;
+  --app-disabled-opacity: 0.55;
 
   /* Built-in brand accent (matches the OS shell accent). */
-  --app-accent: #ff7f16;
-  --app-accent-hover: #ff9d4d;
+  /* [WorkBuddy|2026-10-27] 原因：全局默认品牌色由橘改紫（用户裁决：对齐设计规范 CPD brand-600/500，同时消解 S1 零橘色的徽标例外候选） 概述：--app-accent #ff7f16→#4b3fe3、--app-accent-hover #ff9d4d→#6a6fff；派生令牌（text/soft/border/focus-ring）经 color-mix 自动跟随 */
+  --app-accent: #4b3fe3;
+  --app-accent-hover: #6a6fff;
   --app-accent-active: color-mix(in srgb, var(--app-accent) 80%, black);
   /* Accent text is mixed toward black for contrast on light surfaces. */
   --app-accent-text: color-mix(in srgb, var(--app-accent) 72%, black);
@@ -145,33 +157,43 @@
 }
 
 html.dark-mode {
-  --app-accent: #ff9d4d;
+  /* [WorkBuddy|2026-10-27] 原因：全局默认品牌色由橘改紫（暗色取 CPD brand-500/400 提亮保对比） 概述：--app-accent #ff9d4d→#6a6fff，新增暗色 --app-accent-hover #8894ff（此前继承亮色值） */
+  --app-accent: #6a6fff;
+  --app-accent-hover: #8894ff;
   --app-shadow-panel: 0 2px 6px rgb(0 0 0 / 12%), 0 24px 64px rgb(0 0 0 / 36%);
+  /* [WorkBuddy|2026-10-30] 原因：同亮色——暗色中性阶梯未对齐 CPD 新版。
+     概述：canvas=--bg-base-secondary #0E0E11（最深）、content=--bg-base-default
+     #18181B、raised=tertiary #242428、overlay l1–l4、text #EDEDED/#A1A1A1/#8A8A8A、
+     border l1/l2/l3；品牌色与语义状态色不动。 */
   /* Surfaces */
-  --app-bg: #141414;
-  --app-surface: #1f1f1f;
-  --app-surface-subtle: #1a1a1a;
-  --app-surface-raised: #262626;
-  --app-surface-sunken: #262626;
-  --app-shell-bg: #1a1a1a;
+  --app-bg: #0e0e11;
+  --app-surface: #18181b;
+  --app-surface-subtle: #141417;
+  --app-surface-raised: #242428;
+  --app-surface-sunken: #0e0e11;
+  --app-shell-bg: #0e0e11;
 
-  /* Fills */
-  --app-fill-strong: rgba(255, 255, 255, 0.16);
-  --app-fill: rgba(255, 255, 255, 0.12);
-  --app-fill-subtle: rgba(255, 255, 255, 0.08);
+  /* Fills —— CPD overlay l3 / l2 / l1 / 微档 */
+  --app-fill-strong: rgba(255, 255, 255, 0.14);
+  --app-fill: rgba(255, 255, 255, 0.1);
+  --app-fill-subtle: rgba(255, 255, 255, 0.06);
   --app-fill-faint: rgba(255, 255, 255, 0.04);
 
-  /* Borders */
-  --app-border: rgba(255, 255, 255, 0.12);
-  --app-border-strong: rgba(255, 255, 255, 0.15);
-  --app-border-hover: rgba(255, 255, 255, 0.3);
-  --app-border-subtle: rgba(255, 255, 255, 0.08);
+  /* Borders —— CPD border-neutral l1 / l2 / l3 */
+  --app-border: rgba(255, 255, 255, 0.1);
+  --app-border-strong: rgba(255, 255, 255, 0.14);
+  --app-border-hover: rgba(255, 255, 255, 0.36);
+  --app-border-subtle: rgba(255, 255, 255, 0.06);
 
-  /* Text */
-  --app-text: rgba(255, 255, 255, 0.85);
-  --app-text-secondary: rgba(255, 255, 255, 0.65);
-  --app-text-tertiary: rgba(255, 255, 255, 0.45);
-  --app-text-quaternary: rgba(255, 255, 255, 0.35);
+  /* Text —— CPD text-default / secondary / tertiary */
+  --app-text: #ededed;
+  --app-text-secondary: #a1a1a1;
+  --app-text-tertiary: #8a8a8a;
+  /* 四级文字：中性化，亮度与旧 35% 白接近 */
+  --app-text-quaternary: rgba(255, 255, 255, 0.32);
+  --app-disabled-bg: rgba(255, 255, 255, 0.08);
+  --app-disabled-border: rgba(255, 255, 255, 0.12);
+  --app-disabled-text: #a1a1a1;
 
   /* Accent text is mixed toward white for contrast on dark surfaces. */
   --app-accent-text: color-mix(in srgb, var(--app-accent) 60%, white);

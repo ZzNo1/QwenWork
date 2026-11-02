@@ -3769,11 +3769,12 @@ export default function ChatPage() {
       locale,
     );
     const extColorPrimary = extScalar[ChatScalar.themeColorPrimary]?.value;
+    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（与全局 accent 对齐） 概述：聊天主题主色兜底值 #FF7F16→#4B3FE3，仅 defaultConfig 缺省时生效
     const configuredColorPrimary = toChatThemeHex(
       isDark
         ? previewTheme.dark?.accent ?? previewTheme.accent
         : previewTheme.accent,
-      defaultConfig.theme.colorPrimary ?? "#FF7F16",
+      defaultConfig.theme.colorPrimary ?? "#4B3FE3",
     );
     const colorPrimary = toChatThemeHex(
       extColorPrimary,

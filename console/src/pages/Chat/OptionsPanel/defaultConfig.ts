@@ -4,7 +4,8 @@ const defaultConfig = {
   theme: {
     // The upstream chat theme generator parses this value as a HEX color.
     // Runtime theme colors are normalized before they are passed to it.
-    colorPrimary: "#FF7F16",
+    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（与全局 accent 对齐，CPD brand-600） 概述：聊天主题主色默认值 #FF7F16→#4B3FE3（需保持 HEX 形态供上游解析）
+    colorPrimary: "#4B3FE3",
     darkMode: false,
     prefix: "qwenpaw",
     leftHeader: {

@@ -7,16 +7,17 @@ export interface ThemePreset {
 }
 
 export const THEME_PRESETS: readonly ThemePreset[] = [
+  // [WorkBuddy|2026-10-27] 原因：默认主题品牌色由橘改紫（对齐设计规范 CPD brand-600/500/400） 概述：QwenPaw 预设 accent 家族替换，其余预设与结构不变
   {
     id: "qwenpaw",
     name: "QwenPaw",
     theme: {
-      accent: "#ff7f16",
-      accent_hover: "#e96f0b",
-      accent_bg: "rgba(255, 127, 22, 0.1)",
+      accent: "#4b3fe3",
+      accent_hover: "#6a6fff",
+      accent_bg: "rgba(75, 63, 227, 0.1)",
       dark: {
-        accent: "#ff9d4d",
-        accent_bg: "rgba(255, 157, 77, 0.16)",
+        accent: "#6a6fff",
+        accent_bg: "rgba(106, 111, 255, 0.16)",
         surface: "#1f1f1f",
       },
     },

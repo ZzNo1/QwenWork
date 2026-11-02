@@ -103,10 +103,11 @@ export function getAppThemeToken(
   // click targets (antd defaults: 32 / 24 / 40).
   const controlScale = Math.max(1, fontSize / UI_FONT_SIZE_DEFAULT);
   return {
+    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（对齐设计规范 CPD brand-600/500） 概述：colorPrimary 兜底值替换 #FF7F16/#FF9D4D→#4B3FE3/#6A6FFF，用户保存的自定义主题优先级不变
     colorPrimary:
       userTheme.dark?.accent && isDark
         ? userTheme.dark.accent
-        : userTheme.accent ?? (isDark ? "#FF9D4D" : "#FF7F16"),
+        : userTheme.accent ?? (isDark ? "#6A6FFF" : "#4B3FE3"),
     borderRadius: 10,
     borderRadiusLG: 16,
     fontFamily:

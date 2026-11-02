@@ -11,7 +11,8 @@ const t = ((key: string) => key) as unknown as Parameters<
 
 describe("defaultConfig static shape", () => {
   it("carries the brand theme defaults", () => {
-    expect(defaultConfig.theme.colorPrimary).toBe("#FF7F16");
+    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（对齐设计规范） 概述：断言 colorPrimary 更新为 #4B3FE3（本文件两处）
+    expect(defaultConfig.theme.colorPrimary).toBe("#4B3FE3");
     expect(defaultConfig.theme.darkMode).toBe(false);
     expect(defaultConfig.theme.prefix).toBe("qwenpaw");
     expect(defaultConfig.theme.leftHeader).toEqual({
@@ -65,7 +66,7 @@ describe("getDefaultConfig", () => {
     ]);
     // Untouched defaults survive the spread.
     expect(cfg.sender).not.toHaveProperty("maxLength");
-    expect(cfg.theme.colorPrimary).toBe("#FF7F16");
+    expect(cfg.theme.colorPrimary).toBe("#4B3FE3");
     expect(cfg.welcome.avatar).toBe("/online.svg");
     expect(cfg.api).toEqual({ baseURL: "", token: "" });
   });

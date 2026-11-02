@@ -93,7 +93,8 @@ describe("getAppThemeToken", () => {
   it("uses the shared control radius when unset", () => {
     const token = getAppThemeToken({}, false);
 
-    expect(token.colorPrimary).toBe("#FF7F16");
+    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（对齐设计规范） 概述：断言 colorPrimary 更新为 #4B3FE3
+    expect(token.colorPrimary).toBe("#4B3FE3");
     expect(token.borderRadius).toBe(10);
   });
 

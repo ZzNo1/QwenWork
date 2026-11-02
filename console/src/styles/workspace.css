@@ -40,13 +40,16 @@ h3 {
   border-radius: var(--app-radius-panel) !important;
   box-shadow: var(--app-shadow-panel) !important;
 }
+/* [WorkBuddy|2026-10-26] 原因：弹层容器统一 16px 圆角在侧栏紧凑下拉（视图切换等）
+   上过大且与内部选项高亮圆角不协调；用户裁决按设计规范统一为 8px。
+   概述：仅改 border-radius 值（16px → 8px），玻璃底/模糊/阴影保持不变。 */
 :is(
     .ant-popover-inner,
     .qwenpaw-popover-inner,
     .ant-dropdown-menu,
     .qwenpaw-dropdown-menu
   ) {
-  border-radius: 16px !important;
+  border-radius: 8px !important;
   background: var(--app-glass) !important;
   backdrop-filter: blur(20px);
   box-shadow: var(--app-shadow-panel) !important;
