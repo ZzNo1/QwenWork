@@ -1,0 +1,130 @@
+/**
+ * TopBar 样式与桥接令牌（docs/design/topbar-refactor/PLAN.md §4.5 / 决策 12）。
+ *
+ * 桥接策略（同 ChatSidebar --sb-* 先例）：
+ * - 尺寸/间距：--tb-* 字面令牌，集中于 .topBar 根类作用域；
+ * - 颜色：一律 var(--app-*)，暗色由全局 tokens.css 自动接管，零组件内主题分支；
+ * - 品牌紫 #4b3fe3 字面（同 --sb-brand 先例）：按钮焦点环；
+ * - close hover 红：取 CPD Design --brand-red-700 (#E63737) 字面登记（PLAN §4.5）；
+ * - 焦点环用品牌紫而非 --app-focus-ring（规避默认主题橘色，同 ChatSidebar 先例）。
+ */
+.topBar {
+  /* 尺寸令牌（PLAN 决策 12：2026-10-30 高度 40px → 32px，Logo / 版本号移出本组件） */
+  --tb-h: 32px;
+  /* [ZzNo1|2026-10-30] 原因：手测反馈迭代#4 概述：左内边距 12px → 10px（用户指定 0 0 0 10px） */
+  --tb-pad-x: 10px;
+  --tb-gap: 4px;
+  /* [WorkBuddy|2026-11-01] 用户裁决：顶栏功能钮宽 32 → 30px（与顶栏 40px 高度、图标 16px 保持协调） */
+  --tb-btn-w: 30px;
+  --tb-ctrl-w: 40px;
+
+  /* 颜色桥接：中性 → --app-* */
+  --tb-bg: var(--app-shell-bg);
+  --tb-text: var(--app-text);
+  --tb-text-secondary: var(--app-text-secondary);
+  --tb-hover: var(--app-fill);
+
+  /* 品牌字面令牌（同 --sb-brand 先例；close 红 = CPD Design --brand-red-700 字面） */
+  --tb-brand: #4b3fe3;
+  --tb-danger: #e63737;
+
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: var(--tb-h);
+  /* 左内边距由令牌承担，右侧 0 让窗口三键贴右缘（Windows 惯例） */
+  padding: 0 0 0 var(--tb-pad-x);
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  user-select: none;
+}
+
+.tbLeft {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--tb-gap);
+  /* [ZzNo1|2026-10-30] 原因：手测反馈迭代#4 概述：左区整体下移 2px 做视觉居中微调 */
+  padding: 2px 0 0 0;
+}
+
+/* 左区功能按钮（收起侧边栏 / 会话搜索）：32×32 命中区，hover 走语义填充色 */
+.tbBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tb-btn-w);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tb-text-secondary);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--tb-hover);
+    color: var(--tb-text);
+  }
+
+  /* [ZzNo1|2026-10-30] 原因：设置页时顶栏入口无对应目标 概述：禁用态视觉（按钮 disabled，不响应点击） */
+  &:disabled {
+    color: var(--app-disabled-text);
+    opacity: var(--app-disabled-opacity);
+    background: transparent;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--tb-brand);
+    outline-offset: -2px;
+  }
+}
+
+/* 右区显式 stretch 撑满顶栏高度，子项（三键）随之撑满 */
+.tbRight {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: stretch;
+}
+
+.tbWindowControls {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+}
+
+.tbCtrlBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tb-ctrl-w);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tb-text-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--tb-hover);
+    color: var(--tb-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--tb-brand);
+    outline-offset: -2px;
+  }
+}
+
+.tbCtrlClose {
+  &:hover {
+    background: var(--tb-danger);
+    color: #fff;
+  }
+}

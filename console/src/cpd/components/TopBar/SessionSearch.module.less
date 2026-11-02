@@ -1,0 +1,219 @@
+/**
+ * SessionSearch 浮层样式（PLAN 决策 12 / 13）。
+ *
+ * 排版参照用户提供参考图（顶部搜索行 + 「所有任务」元信息行 + 三列会话行），
+ * 视觉一律遵循 CPD Design 令牌：浮层底 --app-surface-raised、边框 --app-border-subtle、
+ * 阴影 --app-shadow-md、悬浮 --app-fill-subtle；尺寸集中在 --ss-* 字面令牌。
+ * 2026-10-30（决策 13）：改为全屏遮罩 + 页面居中卡片；元信息行去掉下边框，
+ * 工作目录前缀改为文件夹图标；遮罩色 rgba(0,0,0,0.32) 为字面登记（CPD 无 modal 遮罩 token）。
+ */
+.sessionSearch {
+  --ss-w: 860px;
+  --ss-row-h: 40px;
+  --ss-pad-x: 16px;
+  --ss-radius: 14px;
+  --ss-bg: var(--app-surface-raised);
+  --ss-border: var(--app-border-subtle);
+  --ss-fill: var(--app-fill-subtle);
+  --ss-fill-strong: var(--app-fill);
+  --ss-text: var(--app-text);
+  --ss-text-tertiary: var(--app-text-tertiary);
+  --ss-brand: #4b3fe3;
+
+  /* [ZzNo1|2026-10-30] 原因：手测反馈#5——居中位置不符合预期 概述：还原为决策 12 的贴顶定位（顶栏下方 6px、水平居中），遮罩与滚动锁定保留 */
+  position: fixed;
+  top: calc(var(--tb-h) + 6px);
+  left: 50%;
+  z-index: 1001;
+  display: flex;
+  width: min(var(--ss-w), calc(100vw - 24px));
+  max-height: min(640px, calc(100vh - var(--tb-h) - 24px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ss-border);
+  border-radius: var(--ss-radius);
+  background: var(--ss-bg);
+  box-shadow: var(--app-shadow-md);
+  color: var(--ss-text);
+  transform: translateX(-50%);
+}
+
+/* 全屏遮罩：阻断页面其他操作（仅遮罩，不再承担居中布局）。
+   遮罩色 rgba(0,0,0,0.45) 为字面登记（CPD Design 无 modal 遮罩 token，取 antd Modal 默认量级，
+   保证明暗两主题都能明显感知层级） */
+.ssOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.45);
+  overscroll-behavior: contain;
+}
+
+.ssSearchRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px var(--ss-pad-x);
+  border-bottom: 1px solid var(--ss-border);
+}
+
+.ssSearchIcon {
+  flex: none;
+  color: var(--ss-text-tertiary);
+}
+
+.ssInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ss-text);
+  font-size: 14px;
+  line-height: 1.4;
+
+  &::placeholder {
+    color: var(--ss-text-tertiary);
+  }
+}
+
+.ssMetaRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px var(--ss-pad-x);
+}
+
+.ssMetaTitle {
+  color: var(--ss-text-tertiary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ssKeys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ss-text-tertiary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ssKey {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border: 1px solid var(--ss-border);
+  border-radius: 4px;
+  background: var(--ss-fill);
+  color: var(--ss-text);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ssKeyLabel {
+  margin-right: 6px;
+}
+
+.ssCount {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ssList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 6px 6px;
+  /* 隐藏滚动条但保留滚动（同侧栏 / 设置页偏好） */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.ssRow {
+  display: flex;
+  width: 100%;
+  height: var(--ss-row-h);
+  align-items: center;
+  gap: 16px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ss-text);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ss-fill);
+  }
+
+  /* 键盘 / 鼠标高亮项（同一视觉，图2 灰底选中行；同特异性后定义以覆盖 hover） */
+  &.ssRowActive {
+    background: var(--ss-fill-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ss-brand);
+    outline-offset: -2px;
+  }
+}
+
+.ssRowTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 元信息：文件夹图标 + 工作目录（2026-10-30 决策 13 去掉智能体名） */
+.ssRowMeta {
+  display: inline-flex;
+  flex: 0 1 38%;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--ss-text-tertiary);
+  font-size: 12px;
+}
+
+.ssRowMetaIcon {
+  flex: none;
+}
+
+.ssRowMetaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ssRowDate {
+  flex: none;
+  min-width: 64px;
+  color: var(--ss-text-tertiary);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ssEmpty {
+  padding: 40px 16px;
+  color: var(--ss-text-tertiary);
+  font-size: 13px;
+  text-align: center;
+}
