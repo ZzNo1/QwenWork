@@ -249,6 +249,8 @@
     "agent": "工作区",
     "workspace": "文件",
     "skills": "技能",
+    "knowledgeBase": "知识库",
+    "projects": "项目",
     "skillPool": "技能池",
     "marketplace": "扩展",
     "market": "技能市场",
@@ -5752,6 +5754,10 @@
     }
   },
   "cpd": {
+    "placeholder": {
+      "description": "功能建设中，敬请期待",
+      "pluginHint": "该页面后续将以插件形式接入"
+    },
     "topbar": {
       "window": "窗口控制",
       "search": "搜索会话",
@@ -5783,6 +5789,32 @@
       "sessionError": "上一轮执行失败",
       "pointsBalance": "积分余额",
       "refresh": "刷新"
+    },
+    "workingDirectoryPicker": {
+      "defaultWorkspace": "默认工作空间",
+      "searchPlaceholder": "搜索名称或路径",
+      "emptyDirectories": "暂无已配置工作目录",
+      "emptySearchResults": "未找到匹配的工作目录",
+      "listLoadFailed": "工作目录列表加载失败",
+      "currentLoadFailed": "当前工作目录加载失败",
+      "retry": "重试",
+      "defaultTag": "默认",
+      "newDirectory": "新建工作目录",
+      "openLocalDirectory": "打开本地文件夹",
+      "openLocalHint": "目录将复制到智能体工作空间",
+      "clearDirectory": "不指定工作目录",
+      "lockedHint": "当前会话已锁定工作目录，无法切换。如需使用其他工作目录，请新建会话。",
+      "newDirectoryTitle": "新建工作目录",
+      "newDirectoryHint": "将在智能体工作空间下创建",
+      "directoryNamePlaceholder": "请输入工作目录名称",
+      "emptyDirectoryName": "工作目录名称不能为空",
+      "duplicateDirectoryName": "已存在同名工作目录，请更换名称或直接在列表中选择",
+      "createSuccess": "工作目录创建成功",
+      "createFailed": "工作目录创建失败",
+      "emptyFolder": "文件夹为空或未包含可导入文件",
+      "importSuccess": "本地文件夹导入成功",
+      "importFailed": "本地文件夹导入失败",
+      "importing": "正在复制文件夹，请稍候"
     }
   }
 }

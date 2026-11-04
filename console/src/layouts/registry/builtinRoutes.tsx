@@ -34,6 +34,8 @@ const CronJobsPage = lazyImportWithRetry("../../pages/Control/CronJobs");
 const HeartbeatPage = lazyImportWithRetry("../../pages/Control/Heartbeat");
 const AgentConfigPage = lazyImportWithRetry("../../pages/Agent/Config");
 const SkillsPage = lazyImportWithRetry("../../pages/Agent/Skills");
+const KnowledgeBasePage = lazyImportWithRetry("../../pages/KnowledgeBase");
+const ProjectsPage = lazyImportWithRetry("../../pages/Projects");
 const SkillPoolPage = lazyImportWithRetry("../../pages/Settings/SkillPool");
 const ToolsPage = lazyImportWithRetry("../../pages/Agent/Tools");
 const CheckpointsPage = lazyImportWithRetry("../../pages/Agent/Checkpoints");
@@ -172,6 +174,25 @@ export const BUILTIN_ROUTES: Route[] = [
     path: "/skills",
     component: SkillsPage,
     meta: routeMeta("nav.skills", "Skills", "workspace", "agent"),
+  },
+  // [WorkBuddy|2026-11-03] 原因：技能后追加知识库 / 项目入口（用户裁决），页面先占位
+  // 概述：路由 id / path 与菜单项一一对应，后续插件接管时只换组件
+  {
+    id: "core.knowledge-base",
+    path: "/knowledge-base",
+    component: KnowledgeBasePage,
+    meta: routeMeta(
+      "nav.knowledgeBase",
+      "Knowledge Base",
+      "workspace",
+      "agent",
+    ),
+  },
+  {
+    id: "core.projects",
+    path: "/projects",
+    component: ProjectsPage,
+    meta: routeMeta("nav.projects", "Projects", "workspace", "agent"),
   },
   {
     id: "core.skill-pool",

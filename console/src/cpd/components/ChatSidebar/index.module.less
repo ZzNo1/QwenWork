@@ -32,7 +32,8 @@
   /* 标题行右侧按钮组高度（用户裁决 2026-10-26：26px；行总高 = padding 4+2 + 26 = 32，
      与项目行 / 会话行同高） */
   --sb-group-head-actions-h: 26px;
-  --sb-group-head-pad: 4px 4px 2px 10px;
+  /* [WorkBuddy|2026-11-03] 用户裁决：4/4/2/10 → 3/4/3/10（上下对称，总高仍 32） */
+  --sb-group-head-pad: 3px 4px 3px 10px;
   --sb-foot-h: 48px;
   --sb-foot-row-h: 40px;
   --sb-scroll-width: 6px;
@@ -168,6 +169,8 @@
   flex: none;
   /* 版本号靠右（用户裁决 2026-10-31） */
   margin-left: auto;
+  /* [WorkBuddy|2026-11-02] 用户裁决：版本号右侧留 6px，避免贴住侧栏右缘 */
+  padding-right: 6px;
   color: var(--sb-text-tertiary);
   font-size: calc(11px * var(--app-font-scale));
   font-weight: 500;
@@ -757,10 +760,56 @@
   display: flex;
   align-items: center;
   padding: var(--sb-group-head-pad);
+  /* [WorkBuddy|2026-11-03] 用户裁决：分组行悬浮底色与会话行 / 项目标题行一致
+     （--sb-fill-hover + 8px 圆角；行高 32 由 4+26+2 的内边距构成，与行基元同高） */
+  border-radius: var(--sb-radius-8);
+  transition: background var(--sb-dur-fast) ease;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+  }
+}
+
+/* 分区折叠触发区（用户裁决 2026-11-02）：标题文字 + 统计数 + 箭头整体为按钮，
+   点文字或箭头均可切换；箭头位于标题文字之后（SPEC「标题前不得放图标」仍成立） */
+.sbGroupHeadToggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: var(--sb-group-head-actions-h);
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 折叠箭头：展开朝下，收起旋转 -90° 朝右；颜色随悬浮加深 */
+.sbGroupHeadChevron {
+  flex: none;
+  color: var(--sb-text-tertiary);
+  transition:
+    transform var(--sb-dur-fast) var(--sb-ease),
+    color var(--sb-dur-fast) ease;
+}
+
+.sbGroupHeadToggle[aria-expanded="false"] .sbGroupHeadChevron {
+  transform: rotate(-90deg);
+}
+
+.sbGroupHeadToggle:hover .sbGroupHeadChevron {
+  color: var(--sb-text-secondary);
 }
 
 .sbGroupHeadLabel {
-  flex: 1;
+  /* 2026-11-02：由 flex:1 改为内容宽度，折叠箭头才能紧跟标题文字；
+     右侧操作钮仍由 .sbGroupHeadActions 的 margin-left:auto 贴行末 */
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--sb-text-secondary);
@@ -1545,6 +1594,7 @@
   .sbProjectRow,
   .sbProjectNew,
   .sbProjectCount,
+  .sbGroupHeadChevron,
   .sbSearchWrap,
   .sbAgentCard,
   .sbAgentCardToggle,

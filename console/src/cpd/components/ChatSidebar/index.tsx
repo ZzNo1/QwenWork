@@ -41,19 +41,26 @@ import styles from "./index.module.less";
 const INBOX_BADGE_POLLING_MS = 6000;
 
 /**
- * 导航白名单（2026-10-26 用户裁决）：侧栏只展示 定时任务 / 技能，
- * 其余项隐藏并保留在设置侧栏访问（registry 数据源与过滤管线零改动，
- * 仅在本组件消费端裁剪展示集）。
+ * 导航白名单（2026-10-26 用户裁决，2026-11-03 扩为四项）：侧栏展示
+ * 定时任务 / 技能 / 知识库 / 项目，其余项隐藏并保留在设置侧栏访问
+ * （registry 数据源与过滤管线零改动，仅在本组件消费端裁剪展示集）。
+ * 后两项为占位入口：菜单与路由已登记，页面后续以插件形式接入。
  *
  * 2026-10-28 用户裁决：**收件箱移出导航**，入口迁移至底栏通知按钮
  * （Bell / BellDot，未读与待审批联动沿用本组件 6s 轮询），
- * 故白名单收敛为两项；core.inbox 仍在 registry 固定项中（设置侧栏可见）。
+ * 故白名单不含 core.inbox；core.inbox 仍在 registry 固定项中（设置侧栏可见）。
  *
  * 注意：`filterSidebarMenuItems` 对 core.* 项只放行固定项（仅 core.inbox）
- * 与工作台勾选集合，技能默认不在勾选集合里——白名单必须同时并入 focus 集合
+ * 与工作台勾选集合，技能等默认不在勾选集合里——白名单必须同时并入 focus 集合
  * 才会出现在菜单树中（此前只过滤不注入，导致「技能」从未渲染）。
  */
-const SIDEBAR_NAV_ALLOWLIST = ["core.cron-jobs", "core.skills"] as const;
+const SIDEBAR_NAV_ALLOWLIST = [
+  "core.cron-jobs",
+  "core.skills",
+  // [WorkBuddy|2026-11-03] 用户裁决：技能后追加「知识库 / 项目」占位入口（后续插件接入）
+  "core.knowledge-base",
+  "core.projects",
+] as const;
 const SIDEBAR_NAV_ALLOWLIST_IDS = new Set<string>(SIDEBAR_NAV_ALLOWLIST);
 
 /**

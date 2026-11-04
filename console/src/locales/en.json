@@ -249,6 +249,8 @@
     "agent": "Workspace",
     "workspace": "Files",
     "skills": "Skills",
+    "knowledgeBase": "Knowledge Base",
+    "projects": "Projects",
     "skillPool": "Skill Pool",
     "marketplace": "Extension",
     "market": "Skill Market",
@@ -5732,6 +5734,10 @@
     }
   },
   "cpd": {
+    "placeholder": {
+      "description": "Under construction",
+      "pluginHint": "This page will be available as a plugin"
+    },
     "topbar": {
       "window": "Window controls",
       "search": "Search sessions",
@@ -5763,6 +5769,32 @@
       "sessionError": "Last turn failed",
       "pointsBalance": "Points balance",
       "refresh": "Refresh"
+    },
+    "workingDirectoryPicker": {
+      "defaultWorkspace": "Default workspace",
+      "searchPlaceholder": "Search by name or path",
+      "emptyDirectories": "No configured working directories",
+      "emptySearchResults": "No matching working directories",
+      "listLoadFailed": "Failed to load working directories",
+      "currentLoadFailed": "Failed to load the current working directory",
+      "retry": "Retry",
+      "defaultTag": "Default",
+      "newDirectory": "New working directory",
+      "openLocalDirectory": "Open local folder",
+      "openLocalHint": "The folder will be copied to the agent workspace",
+      "clearDirectory": "No working directory",
+      "lockedHint": "This session's working directory is locked. To use another working directory, start a new session.",
+      "newDirectoryTitle": "New working directory",
+      "newDirectoryHint": "It will be created in the agent workspace",
+      "directoryNamePlaceholder": "Enter a working directory name",
+      "emptyDirectoryName": "Working directory name cannot be empty",
+      "duplicateDirectoryName": "A working directory with this name already exists. Choose another name or select it from the list.",
+      "createSuccess": "Working directory created",
+      "createFailed": "Failed to create working directory",
+      "emptyFolder": "The folder is empty or has no importable files",
+      "importSuccess": "Local folder imported",
+      "importFailed": "Failed to import local folder",
+      "importing": "Copying folder. Please wait"
     }
   }
 }

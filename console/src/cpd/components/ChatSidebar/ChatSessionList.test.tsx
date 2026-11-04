@@ -170,6 +170,110 @@ describe("ChatSessionList P3", () => {
     expect(heads[0].textContent).toContain("Sessions(1)");
   });
 
+  it("分区折叠：会话整组收起/展开，刷新后恢复默认展开", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Beta"),
+    ];
+    const { unmount } = renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 收起「会话」：非置顶行隐藏，置顶分区不受影响
+    fireEvent.click(screen.getByRole("button", { name: "Sessions(1)" }));
+    expect(screen.queryByText("Beta")).toBeNull();
+    expect(screen.getByText("Pinned alpha")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "Sessions(1)" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+
+    // 再次点击展开
+    fireEvent.click(screen.getByRole("button", { name: "Sessions(1)" }));
+    expect(screen.getByText("Beta")).toBeTruthy();
+
+    // 仅内存态：收起后重新挂载（模拟刷新）恢复展开
+    fireEvent.click(screen.getByRole("button", { name: "Sessions(1)" }));
+    expect(screen.queryByText("Beta")).toBeNull();
+    unmount();
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+    expect(screen.getByText("Beta")).toBeTruthy();
+  });
+
+  it("切换视图后三区统一展开（用户裁决 2026-11-03）", () => {
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Beta")];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 先收起「会话」分区
+    fireEvent.click(screen.getByRole("button", { name: "Sessions(1)" }));
+    expect(screen.queryByText("Beta")).toBeNull();
+
+    // 切到目录视图，再切回列表视图
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch session view" }),
+    );
+    fireEvent.click(screen.getByText("Directory view"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch session view" }),
+    );
+    fireEvent.click(screen.getByText("List view"));
+
+    // 切换后分区恢复展开
+    expect(
+      screen
+        .getByRole("button", { name: "Sessions(1)" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(screen.getByText("Beta")).toBeTruthy();
+  });
+
+  it("置顶任务分区可折叠，非置顶会话不受影响", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Pinned(1)" }));
+    expect(screen.queryByText("Pinned alpha")).toBeNull();
+    expect(screen.getByText("Beta")).toBeTruthy();
+  });
+
+  it("dir 视图：工作目录分区整体收起项目行，标题与视图切换钮保留", () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Alpha", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getAllByTestId("project-row")).toHaveLength(2);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Working directories(2)" }),
+    );
+    expect(screen.queryAllByTestId("project-row")).toHaveLength(0);
+    expect(screen.queryByText("Alpha")).toBeNull();
+    expect(screen.getByTestId("session-group-head").textContent).toContain(
+      "Working directories(2)",
+    );
+    expect(
+      screen.getByRole("button", { name: "Switch session view" }),
+    ).toBeTruthy();
+  });
+
   it("搜索框已隐藏（用户裁决 2026-10-29）：列表头不渲染搜索输入", () => {
     mocks.sessionData.sortedSessions = [makeSession("s1", "Beta")];
     renderWithProviders(

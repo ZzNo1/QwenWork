@@ -14,6 +14,9 @@ const EXPECTED_ROUTES = [
   ["core.cron-jobs", "/cron-jobs"],
   ["core.heartbeat", "/heartbeat"],
   ["core.skills", "/skills"],
+  // [WorkBuddy|2026-11-03] 技能后新增知识库 / 项目占位路由（用户裁决）
+  ["core.knowledge-base", "/knowledge-base"],
+  ["core.projects", "/projects"],
   ["core.skill-pool", "/skill-pool"],
   ["core.tools", "/tools"],
   ["core.mcp", "/mcp"],

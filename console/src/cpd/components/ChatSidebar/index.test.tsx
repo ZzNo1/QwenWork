@@ -169,6 +169,9 @@ vi.mock("@/layouts/useSidebarSessionListData", () => ({
     handleEditChange: vi.fn(),
     handleEditSubmit: vi.fn(),
     handleEditCancel: vi.fn(),
+    // 空态防抖的 250ms 主动刷新会调用该回调；补齐 mock 避免测试卸载后
+    // 定时器触发未捕获异常（2026-11-02 专项门禁暴露）
+    refreshSessions: vi.fn(),
   }),
 }));
 
@@ -187,6 +190,13 @@ describe("ChatSidebar P2 壳体", () => {
       { key: "core.cron-jobs", label: "定时任务", icon: null, path: "/tasks" },
       { key: "core.files", label: "文件", icon: null, path: "/files" },
       { key: "core.skills", label: "技能", icon: null, path: "/skills" },
+      {
+        key: "core.knowledge-base",
+        label: "知识库",
+        icon: null,
+        path: "/knowledge-base",
+      },
+      { key: "core.projects", label: "项目", icon: null, path: "/projects" },
       { key: "core.inbox", label: "收件箱", icon: null, path: "/inbox" },
       { key: "core.models", label: "模型", icon: null, path: "/models" },
     ];
@@ -200,12 +210,15 @@ describe("ChatSidebar P2 壳体", () => {
       MockResizeObserver as unknown as typeof ResizeObserver;
   });
 
-  it("导航白名单：只展示定时任务 / 技能，收件箱移出导航", () => {
+  it("导航白名单：定时任务 / 技能 / 知识库 / 项目，收件箱移出导航", () => {
     renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
 
     const nav = screen.getByRole("navigation");
     expect(nav.textContent).toContain("定时任务");
     expect(nav.textContent).toContain("技能");
+    // 2026-11-03 用户裁决：技能后追加两个占位入口
+    expect(nav.textContent).toContain("知识库");
+    expect(nav.textContent).toContain("项目");
     // 收件箱已迁入底栏通知钮（用户裁决 2026-10-28），导航内不再出现
     expect(nav.textContent).not.toContain("收件箱");
     // 非白名单项（文件 / 模型）不渲染

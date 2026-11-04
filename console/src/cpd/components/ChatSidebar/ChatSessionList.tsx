@@ -28,8 +28,8 @@ import {
 } from "@/stores/sessionListStore";
 import { getSessionIdFromPath } from "@/utils/sessionRoute";
 import ProjectRow from "./ProjectRow";
+import SectionHeader from "./SectionHeader";
 import SessionRow from "./SessionRow";
-import ViewToggle from "./ViewToggle";
 import styles from "./index.module.less";
 
 /**
@@ -52,6 +52,13 @@ const DEFAULT_PROJECT_KEY = "__default__";
 /** 项目折叠状态持久化键（R-V4：cpd 命名空间；存折叠集，新组默认展开） */
 const PROJECT_COLLAPSED_KEY = "cpd.sidebar.projectCollapsed";
 
+/**
+ * 可折叠分区键（用户裁决 2026-11-02）：
+ * 置顶 / 会话 / 工作目录三区统一支持折叠，仅内存态（刷新恢复展开）。
+ * 未来「协作项目」分区新增一个 key 即可复用同一套标题与折叠机制。
+ */
+type SidebarSectionKey = "pinned" | "sessions" | "projects";
+
 /** 扁平化行：分区标题 / 会话 / 分区内空态 / 项目行 */
 type FlatRow =
   | {
@@ -60,6 +67,10 @@ type FlatRow =
       label: string;
       count: number;
       showViewToggle: boolean;
+      /** 可折叠分区的标识；搜索结果等临时分区不传 */
+      sectionKey?: SidebarSectionKey;
+      /** 折叠态（仅可折叠分区有效） */
+      collapsed?: boolean;
     }
   | {
       kind: "session";
@@ -90,6 +101,7 @@ interface SessionRowData {
   fallbackName: string;
   viewMode: SidebarViewMode;
   onViewModeChange: (mode: SidebarViewMode) => void;
+  onToggleSection: (key: SidebarSectionKey) => void;
   onToggleProject: (key: string) => void;
   onNewInProject: (path: string, label: string | null) => void;
   /** 会话 → 待处理语义（approval=工具审批 / confirm=策略确认），按根会话上浮 */
@@ -113,22 +125,20 @@ const VirtualRow = React.memo(function VirtualRow({
   if (!row) return null;
 
   if (row.kind === "header") {
+    const sectionKey = row.sectionKey;
     return (
       <div style={style}>
-        <div className={styles.sbGroupHead} data-testid="session-group-head">
-          <span className={styles.sbGroupHeadLabel}>
-            {row.label}
-            <span className={styles.sbGroupHeadCount}>({row.count})</span>
-          </span>
-          <div className={styles.sbGroupHeadActions}>
-            {row.showViewToggle && (
-              <ViewToggle
-                viewMode={data.viewMode}
-                onChange={data.onViewModeChange}
-              />
-            )}
-          </div>
-        </div>
+        <SectionHeader
+          label={row.label}
+          count={row.count}
+          collapsed={sectionKey ? row.collapsed : undefined}
+          onToggle={
+            sectionKey ? () => data.onToggleSection(sectionKey) : undefined
+          }
+          showViewToggle={row.showViewToggle}
+          viewMode={data.viewMode}
+          onViewModeChange={data.onViewModeChange}
+        />
       </div>
     );
   }
@@ -258,10 +268,12 @@ function readCollapsedProjects(): Set<string> {
  * 会话列表（PLAN-V2 P3/P4）：
  * - 视图：list（分区平铺）/ dir（按有效项目目录分组，D10 口径）——
  *   切换入口固定在各分区标题行末（ViewToggle），空态下同样可见
- * - 分区：置顶任务(n)（无置顶不渲染）；list 视图「会话(n)」/ dir 视图「项目(n)」
+ * - 分区：置顶任务(n)（无置顶不渲染）；list 视图「会话(n)」/ dir 视图「工作目录(n)」
+ * - 分区折叠（用户裁决 2026-11-02）：置顶 / 会话 / 工作目录三区可收起展开，
+ *   仅内存态（刷新恢复展开）；折叠只隐藏分区内行，标题与视图切换钮保留
  * - 搜索时视图语义让位搜索：平铺「搜索结果(n)」，输入只更新列表区
  * - C2：项目行悬浮新建钮 → pending 目录 + 父级新建
- * - C3：会话行「移动到项目」菜单 + DnD（SessionGroupDnd 复用，落区 = 项目行）
+ * - C3 已移除（项目 = 工作目录，会话选定后不可变更）
  * - 虚拟滚动 + 高度兜底；数据管线完全复用（useSessionListData 等）
  */
 export default function ChatSessionList({
@@ -277,6 +289,32 @@ export default function ChatSessionList({
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
     readCollapsedProjects,
   );
+  /**
+   * 分区折叠集（用户裁决 2026-11-02：仅内存态，刷新后恢复全部展开）：
+   * 置顶 / 会话 / 工作目录三区独立记忆，切视图互不影响。
+   */
+  const [collapsedSections, setCollapsedSections] = useState<
+    Set<SidebarSectionKey>
+  >(() => new Set());
+  /**
+   * 切换视图后三区统一展开（用户裁决 2026-11-03）：
+   * 只在 viewMode 真正变化时重置，首次挂载不多跑一次 setState。
+   */
+  const previousViewModeRef = useRef<SidebarViewMode>(viewMode);
+  useEffect(() => {
+    if (previousViewModeRef.current === viewMode) return;
+    previousViewModeRef.current = viewMode;
+    setCollapsedSections(new Set());
+  }, [viewMode]);
+  /** 分区展开/收起（未来协作项目分区复用同一入口） */
+  const toggleSection = useCallback((key: SidebarSectionKey) => {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
   /** 项目展开/收起过渡状态（用户裁决 2026-10-27）：行进出场动画的驱动源 */
   const [enteringProject, setEnteringProject] = useState<string | null>(null);
   const [closingProject, setClosingProject] = useState<string | null>(null);
@@ -472,25 +510,33 @@ export default function ChatSessionList({
     }
 
     if (pinnedSessions.length > 0) {
+      const pinnedCollapsed = collapsedSections.has("pinned");
       rows.push({
         kind: "header",
         key: "pinned",
         label: t("cpd.sidebar.pinnedSection", "Pinned"),
         count: pinnedSessions.length,
         showViewToggle: false,
+        sectionKey: "pinned",
+        collapsed: pinnedCollapsed,
       });
-      for (const session of pinnedSessions) {
-        rows.push({ kind: "session", session, nested: false });
+      if (!pinnedCollapsed) {
+        for (const session of pinnedSessions) {
+          rows.push({ kind: "session", session, nested: false });
+        }
       }
     }
 
     if (viewMode === "dir") {
+      const projectsCollapsed = collapsedSections.has("projects");
       rows.push({
         kind: "header",
         key: "projects",
         label: t("cpd.sidebar.projectsSection", "Working directories"),
         count: dirGroups.length,
         showViewToggle: true,
+        sectionKey: "projects",
+        collapsed: projectsCollapsed,
       });
       if (dirGroups.length === 0) {
         rows.push({
@@ -500,6 +546,7 @@ export default function ChatSessionList({
         });
         return rows;
       }
+      if (projectsCollapsed) return rows;
       for (const group of dirGroups) {
         const expanded = !collapsedProjects.has(group.key);
         rows.push({
@@ -530,12 +577,15 @@ export default function ChatSessionList({
       return rows;
     }
 
+    const sessionsCollapsed = collapsedSections.has("sessions");
     rows.push({
       kind: "header",
       key: "sessions",
       label: t("cpd.sidebar.sessionsSection", "Sessions"),
       count: unpinnedSessions.length,
       showViewToggle: true,
+      sectionKey: "sessions",
+      collapsed: sessionsCollapsed,
     });
     if (unpinnedSessions.length === 0) {
       rows.push({
@@ -543,7 +593,7 @@ export default function ChatSessionList({
         key: "sessions-empty",
         message: emptyMessage,
       });
-    } else {
+    } else if (!sessionsCollapsed) {
       for (const session of unpinnedSessions) {
         rows.push({ kind: "session", session, nested: false });
       }
@@ -551,6 +601,7 @@ export default function ChatSessionList({
     return rows;
   }, [
     collapsedProjects,
+    collapsedSections,
     closingProject,
     dirGroups,
     enteringProject,
@@ -711,6 +762,7 @@ export default function ChatSessionList({
       fallbackName: t("chat.newChat", "New Chat"),
       viewMode,
       onViewModeChange: persistViewMode,
+      onToggleSection: toggleSection,
       onToggleProject: toggleProject,
       onNewInProject: handleNewInProject,
       pendingBySession,
@@ -729,6 +781,7 @@ export default function ChatSessionList({
       flatRows,
       currentSessionId,
       persistViewMode,
+      toggleSection,
       toggleProject,
       handleNewInProject,
       unseenSessionIds,

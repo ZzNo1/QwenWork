@@ -30,6 +30,8 @@ import {
   Download as SparkDownloadLine,
   Mail as SparkEmailLine,
   Folder as SparkFile2Line,
+  FolderKanban as SparkProjectLine,
+  Library as SparkLibraryLine,
   History as SparkHistoryLine,
   Globe as SparkInternetLine,
   WandSparkles as SparkMagicWandLine,
@@ -153,6 +155,27 @@ export const BUILTIN_MENU: MenuItem[] = [
     icon: SparkMagicWandLine,
     route: "core.skills",
     order: 10,
+  },
+  // [WorkBuddy|2026-11-03] 原因：用户裁决在「技能」后追加「知识库 / 项目」两个入口，
+  //   页面后续以插件形式接入 概述：此处只登记菜单 + 占位路由（先于 tools 的 20 排序），
+  //   插件接管时可替换对应路由组件，菜单契约保持稳定
+  {
+    id: "core.knowledge-base",
+    location: "primary.agentScoped",
+    parentId: "core.workspace-group",
+    label: navLabel("nav.knowledgeBase"),
+    icon: SparkLibraryLine,
+    route: "core.knowledge-base",
+    order: 15,
+  },
+  {
+    id: "core.projects",
+    location: "primary.agentScoped",
+    parentId: "core.workspace-group",
+    label: navLabel("nav.projects"),
+    icon: SparkProjectLine,
+    route: "core.projects",
+    order: 16,
   },
   {
     id: "core.tools",

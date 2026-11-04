@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+/**
+ * 分区标题行测试（用户裁决 2026-11-02）：
+ * - 标题 + 统计数沿用规范结构，折叠箭头位于标题文字之后；
+ * - 标题区整体为按钮，点文字或箭头均可切换，aria-expanded 同步；
+ * - 不可折叠分区（搜索结果）不渲染折叠按钮；
+ * - 折叠态下视图切换钮仍可见。
+ */
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import SectionHeader from "./SectionHeader";
+import { renderWithProviders } from "@/test/common_setup";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, fallback?: string) => fallback ?? key,
+  }),
+}));
+
+describe("SectionHeader 分区折叠", () => {
+  it("渲染标题与统计数，展开态 aria-expanded=true", () => {
+    renderWithProviders(
+      <SectionHeader
+        label="Sessions"
+        count={3}
+        collapsed={false}
+        onToggle={vi.fn()}
+        showViewToggle={false}
+        viewMode="list"
+        onViewModeChange={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Sessions(3)" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("session-group-head").textContent).toContain(
+      "Sessions(3)",
+    );
+  });
+
+  it("收起态 aria-expanded=false，点击标题区再次切换", () => {
+    const onToggle = vi.fn();
+    renderWithProviders(
+      <SectionHeader
+        label="Sessions"
+        count={3}
+        collapsed
+        onToggle={onToggle}
+        showViewToggle={false}
+        viewMode="list"
+        onViewModeChange={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Sessions(3)" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("不传折叠回调时渲染静态标题（搜索结果等临时分区）", () => {
+    renderWithProviders(
+      <SectionHeader
+        label="Search results"
+        count={2}
+        showViewToggle={false}
+        viewMode="list"
+        onViewModeChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByTestId("session-group-head").textContent).toContain(
+      "Search results(2)",
+    );
+  });
+
+  it("折叠态下视图切换钮仍可见", () => {
+    renderWithProviders(
+      <SectionHeader
+        label="Working directories"
+        count={4}
+        collapsed
+        onToggle={vi.fn()}
+        showViewToggle
+        viewMode="dir"
+        onViewModeChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Switch session view" }),
+    ).toBeTruthy();
+  });
+});
