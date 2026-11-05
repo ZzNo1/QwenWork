@@ -5759,14 +5759,16 @@
       "pluginHint": "该页面后续将以插件形式接入"
     },
     "topbar": {
-      "window": "窗口控制",
-      "search": "搜索会话",
-      "searchPlaceholder": "搜索任务标题或工作目录",
-      "searchAll": "所有任务",
-      "searchEmpty": "未找到匹配的任务",
-      "searchCount": "{{count}} 个",
-      "searchKeySelect": "选择",
-      "searchKeyOpen": "打开"
+      "window": "窗口控制"
+    },
+    "sessionSearch": {
+      "trigger": "搜索会话",
+      "placeholder": "搜索任务标题或工作目录",
+      "allTasks": "所有任务",
+      "empty": "未找到匹配的任务",
+      "count": "{{count}} 个",
+      "keySelect": "选择",
+      "keyOpen": "打开"
     },
     "sidebar": {
       "resizeLabel": "调整侧栏宽度",
@@ -5791,7 +5793,7 @@
       "refresh": "刷新"
     },
     "workingDirectoryPicker": {
-      "defaultWorkspace": "默认工作空间",
+      "defaultWorkspace": "默认工作目录",
       "searchPlaceholder": "搜索名称或路径",
       "emptyDirectories": "暂无已配置工作目录",
       "emptySearchResults": "未找到匹配的工作目录",
@@ -5801,11 +5803,11 @@
       "defaultTag": "默认",
       "newDirectory": "新建工作目录",
       "openLocalDirectory": "打开本地文件夹",
-      "openLocalHint": "目录将复制到智能体工作空间",
-      "clearDirectory": "不指定工作目录",
+      "openLocalSuccess": "已切换到所选工作目录",
+      "clearDirectory": "默认工作目录",
       "lockedHint": "当前会话已锁定工作目录，无法切换。如需使用其他工作目录，请新建会话。",
       "newDirectoryTitle": "新建工作目录",
-      "newDirectoryHint": "将在智能体工作空间下创建",
+      "newDirectoryHint": "将在智能体工作目录下创建",
       "directoryNamePlaceholder": "请输入工作目录名称",
       "emptyDirectoryName": "工作目录名称不能为空",
       "duplicateDirectoryName": "已存在同名工作目录，请更换名称或直接在列表中选择",

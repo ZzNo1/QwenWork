@@ -5,12 +5,12 @@ import { useTranslation } from "react-i18next";
 import { MessageCirclePlus, ShieldCheck } from "lucide-react";
 import api from "@/api";
 import type { PendingApproval } from "@/api/modules/console";
-import brandLogo from "@/cpd/assets/brand-logo.png";
 import {
   SIDEBAR_WIDTH_COLLAPSED,
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
 } from "@/cpd/constants/sidebarTokens";
+import { useAppVersion } from "@/cpd/hooks/useAppVersion";
 import { useSidebarAuth } from "@/cpd/hooks/useSidebarAuth";
 import { useSidebarWidthPreference } from "@/cpd/hooks/useSidebarWidthPreference";
 import { setPendingProjectDirectory } from "@/features/project-directory/pendingProjectDirectory";
@@ -29,7 +29,10 @@ import {
   type ExtendedSession,
 } from "@/stores/sessionListStore";
 import { useSidebarStore } from "@/stores/sidebarStore";
-import { getSidebarCollapsedPreference } from "@/utils/sidebarCollapsedPreference";
+import {
+  getSidebarCollapsedPreference,
+  setSidebarCollapsedPreference,
+} from "@/utils/sidebarCollapsedPreference";
 import { buildChatPath } from "@/utils/sessionRoute";
 import AgentSelectorRow from "./AgentSelectorRow";
 import ChatSessionList from "./ChatSessionList";
@@ -39,6 +42,22 @@ import styles from "./index.module.less";
 
 /** 收件箱徽标轮询间隔（沿用旧侧栏） */
 const INBOX_BADGE_POLLING_MS = 6000;
+
+/**
+ * 待审批内容签名（性能，2026-11-05）：6s 轮询每次返回**新数组引用**，若内容
+ * 未变直接沿用上一次 state 引用（React bail out），避免周期性整树重渲染——
+ * 下游链路是 pendingApprovals → pendingBySession(新 Map) → rowData → 可视区
+ * 全部行重渲染，悬浮滚动 / 折叠动画会周期性掉帧。只签名字段取
+ * pendingBySession 消费的键 + 语义相关字段（severity/timeout 影响后续展示）。
+ */
+function pendingApprovalsSignature(list: PendingApproval[]): string {
+  return list
+    .map(
+      (item) =>
+        `${item.root_session_id}|${item.session_id}|${item.source_type}|${item.severity}|${item.timeout_seconds}`,
+    )
+    .join(";");
+}
 
 /**
  * 导航白名单（2026-10-26 用户裁决，2026-11-03 扩为四项）：侧栏展示
@@ -57,7 +76,7 @@ const INBOX_BADGE_POLLING_MS = 6000;
 const SIDEBAR_NAV_ALLOWLIST = [
   "core.cron-jobs",
   "core.skills",
-  // [WorkBuddy|2026-11-03] 用户裁决：技能后追加「知识库 / 项目」占位入口（后续插件接入）
+  // [ZzNo1|2026-11-03] 用户裁决：技能后追加「知识库 / 项目」占位入口（后续插件接入）
   "core.knowledge-base",
   "core.projects",
 ] as const;
@@ -94,7 +113,8 @@ export default function ChatSidebar({
   const [collapsed, setCollapsed] = useState(getSidebarCollapsedPreference);
   const { authEnabled, hubAdmin, hubUsername, authUsername, localAvatar } =
     useSidebarAuth();
-  const [version, setVersion] = useState("");
+  // 版本号（2026-11-05）：品牌区上移顶栏后，侧栏仅设置面板「关于」区消费
+  const version = useAppVersion();
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasPendingApprovals, setHasPendingApprovals] = useState(false);
   /** 待处理审批原文（会话行待审批/待确认标识数据源，随轮询刷新） */
@@ -179,14 +199,6 @@ export default function ChatSidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentMenu, focusItemIds, language, routes, selectedSettingsMenu]);
 
-  // ── 版本号（快捷设置面板展示，沿用旧行为）────────────────────────────────
-  useEffect(() => {
-    api
-      .getVersion()
-      .then((response) => setVersion(response?.version ?? ""))
-      .catch(() => {});
-  }, []);
-
   // ── 收件箱状态轮询（6s，沿用旧逻辑）──────────────────────────────────────
   // 2026-10-28：收件箱入口迁入底栏通知钮后，轮询结果（未读数 / 待审批）仍由壳体
   // 生产、经 SidebarFoot 消费（Bell ⇄ BellDot 与 approvals tab 跳转）；
@@ -211,7 +223,14 @@ export default function ChatSidebar({
         const pushRes = pushResult.value;
         const hasUnreadEvents = (inboxRes?.events?.length || 0) > 0;
         const approvals = pushRes?.pending_approvals || [];
-        setPendingApprovals(approvals);
+        // 内容守卫（性能，2026-11-05）：同内容沿用旧引用，避免每 6s 一次
+        // 无意义的 pendingApprovals 变更引发全列表行重渲染
+        setPendingApprovals((prev) => {
+          const unchanged =
+            pendingApprovalsSignature(prev) ===
+            pendingApprovalsSignature(approvals);
+          return unchanged ? prev : approvals;
+        });
         setUnreadCount(
           inboxRes?.unread_count ??
             inboxRes?.total ??
@@ -250,11 +269,10 @@ export default function ChatSidebar({
   }, []);
 
   /**
-   * [ZzNo1|2026-10-30] 原因：顶栏（TopBar）新增收起侧边栏入口，需与侧栏折叠状态联动。
-   * 概述：监听顶栏派发的 `qwenpaw:sidebar-collapsed-changed` 并同步本地 state；
-   *      偏好由事件发起方（TopBar）写入，本监听不写偏好，避免双写。
-   * [WorkBuddy|2026-10-30] 本轮把侧栏内最后一处折叠钮也迁到 TopBar 后，此监听是
-   *      侧栏唯一的折叠入口，保留不得删除（用户明确要求保留该改动）。
+   * 折叠联动事件监听（既有协议：任一入口写入偏好后广播 `qwenpaw:sidebar-collapsed-changed`）。
+   * [ZzNo1|2026-10-30] 初版为顶栏收起钮联动；
+   * [ZzNo1|2026-11-05] 收起钮从顶栏迁入底栏（用户裁决）后，事件发起方变为
+   * 本组件 `handleToggleCollapsed`，监听保留以维持既有事件契约（未来入口复用）。
    */
   useEffect(() => {
     const handleExternalCollapsedChange = () => {
@@ -269,6 +287,18 @@ export default function ChatSidebar({
         "qwenpaw:sidebar-collapsed-changed",
         handleExternalCollapsedChange,
       );
+  }, []);
+
+  /**
+   * 收起 / 展开侧边栏（2026-11-05 用户裁决：入口从 TopBar 迁入底栏动作组）。
+   * 写偏好 → 派发联动事件 → 同步本地 state；折叠态下底栏只保留展开钮
+   * （通知 / 设置按 2026-10-29 裁决隐藏），保证始终有展开入口。
+   */
+  const handleToggleCollapsed = useCallback(() => {
+    const nextCollapsed = !getSidebarCollapsedPreference();
+    setSidebarCollapsedPreference(nextCollapsed);
+    setCollapsed(nextCollapsed);
+    window.dispatchEvent(new CustomEvent("qwenpaw:sidebar-collapsed-changed"));
   }, []);
 
   /**
@@ -391,21 +421,11 @@ export default function ChatSidebar({
         onPointerDown={handleResizerPointerDown}
       />
 
-      {/* 品牌区（用户裁决 2026-10-30 还原）：Logo + 版本号，仅展示、不承载操作；
-          折叠钮已迁至 TopBar，由顶栏承担收起/展开 */}
-      {/* 顶行品牌区注释保留历史：2026-10-27 曾整体移除 LOGO / 版本号 / 收起钮 */}
+      {/* 品牌区（2026-11-05 用户裁决）：Logo / 系统名称 / 版本号整体迁至 TopBar，
+          侧栏不再渲染品牌区块；收起钮同期迁入底栏动作组 */}
 
       <div className={styles.sidebarMain}>
-        <div className={styles.sbBrand}>
-          <img
-            className={styles.sbBrandLogo}
-            src={brandLogo}
-            alt="ClawPartner"
-          />
-          {version && <span className={styles.sbBrandVersion}>v{version}</span>}
-        </div>
-
-        {/* 顶行：智能体选择器（收起的折叠钮 2026-10-30 迁至 TopBar） */}
+        {/* 顶行：智能体选择器（收起钮 2026-11-05 迁至底栏） */}
         <div className={styles.sbTopRow}>
           <AgentSelectorRow />
         </div>
@@ -458,6 +478,8 @@ export default function ChatSidebar({
 
       <SidebarFoot
         version={version}
+        collapsed={collapsed}
+        onToggleCollapsed={handleToggleCollapsed}
         hubMode={hubMode}
         authEnabled={authEnabled}
         authUsername={authUsername}

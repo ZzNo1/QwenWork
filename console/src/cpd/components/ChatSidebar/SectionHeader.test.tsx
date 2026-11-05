@@ -92,4 +92,47 @@ describe("SectionHeader 分区折叠", () => {
       screen.getByRole("button", { name: "Switch session view" }),
     ).toBeTruthy();
   });
+
+  it("搜索钮（2026-11-05）：位于视图切换钮前方，点击触发 onSearch", () => {
+    const onSearch = vi.fn();
+    renderWithProviders(
+      <SectionHeader
+        label="Sessions"
+        count={3}
+        collapsed={false}
+        onToggle={vi.fn()}
+        showViewToggle
+        viewMode="list"
+        onViewModeChange={vi.fn()}
+        onSearch={onSearch}
+      />,
+    );
+
+    // DOM 顺序：折叠标题区 → 搜索 → 视图切换（搜索钮在视图切换钮前方）
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    expect(buttons[1].getAttribute("aria-label")).toBe("Search sessions");
+    expect(buttons[2].getAttribute("aria-label")).toBe("Switch session view");
+
+    fireEvent.click(screen.getByRole("button", { name: "Search sessions" }));
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("不传 onSearch 时不渲染搜索钮（非视图分区 / 搜索结果分区）", () => {
+    renderWithProviders(
+      <SectionHeader
+        label="Pinned"
+        count={1}
+        collapsed={false}
+        onToggle={vi.fn()}
+        showViewToggle={false}
+        viewMode="list"
+        onViewModeChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Search sessions" }),
+    ).toBeNull();
+  });
 });

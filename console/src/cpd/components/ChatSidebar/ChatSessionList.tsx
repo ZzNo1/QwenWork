@@ -15,6 +15,8 @@ import type { PendingApproval } from "@/api/modules/console";
 import { setPendingProjectDirectory } from "@/features/project-directory/pendingProjectDirectory";
 import { useSidebarViewPreference } from "@/cpd/hooks/useSidebarViewPreference";
 import type { SidebarViewMode } from "@/cpd/hooks/useSidebarViewPreference";
+import { buildSessionListSignature } from "@/cpd/utils/sessionListSignature";
+import SessionSearch from "@/cpd/components/SessionSearch";
 import { useSessionAttention } from "@/hooks/useSessionAttention";
 import {
   useSessionListData,
@@ -103,7 +105,10 @@ interface SessionRowData {
   onViewModeChange: (mode: SidebarViewMode) => void;
   onToggleSection: (key: SidebarSectionKey) => void;
   onToggleProject: (key: string) => void;
-  onNewInProject: (path: string, label: string | null) => void;
+  /** path=null 表示默认工作目录组（清除 pending 回落默认链） */
+  onNewInProject: (path: string | null, label: string | null) => void;
+  /** 打开会话搜索浮层（2026-11-05：入口迁入视图分区标题行） */
+  onOpenSearch: () => void;
   /** 会话 → 待处理语义（approval=工具审批 / confirm=策略确认），按根会话上浮 */
   pendingBySession: ReadonlyMap<string, "approval" | "confirm">;
   onSelect: (sessionId: string) => void;
@@ -138,6 +143,9 @@ const VirtualRow = React.memo(function VirtualRow({
           showViewToggle={row.showViewToggle}
           viewMode={data.viewMode}
           onViewModeChange={data.onViewModeChange}
+          // 搜索入口只挂在带视图切换钮的分区标题行（会话 / 工作目录），
+          // 置顶分区与搜索结果分区不渲染（2026-11-05 用户裁决）
+          onSearch={row.showViewToggle ? data.onOpenSearch : undefined}
         />
       </div>
     );
@@ -159,12 +167,10 @@ const VirtualRow = React.memo(function VirtualRow({
           count={row.count}
           expanded={row.expanded}
           onToggle={() => data.onToggleProject(row.key)}
-          // C2：默认组无「在此新建」语义（等同普通新建），不传悬浮钮
-          onNewHere={
-            row.path
-              ? () => data.onNewInProject(row.path!, row.label)
-              : undefined
-          }
+          // C2 项目内新建：override 组写入 pending 目录；默认组（path=null，
+          // 2026-11-05 用户裁决补齐）清除 pending、回落 agent 默认目录，
+          // 与菜单「新建任务」同语义（此前默认组无钮且悬浮时统计数凭空消失）
+          onNewHere={() => data.onNewInProject(row.path, row.label)}
         />
       </div>
     );
@@ -191,7 +197,7 @@ const VirtualRow = React.memo(function VirtualRow({
           (!!data.currentSessionId && session.realId === data.currentSessionId)
         }
         pinned={!!session.pinned}
-        // [WorkBuddy|2026-10-28] 原因：会话行执行中标识未点亮——sessionApi 的
+        // [ZzNo1|2026-10-28] 原因：会话行执行中标识未点亮——sessionApi 的
         // chatSpecToSession 只映射后端 status（idle/running）而从不设置 generating，
         // applyChatsToSessionList 的 carry-over 又仅在旧值已为 true 时保留，侧栏读到的
         // generating 恒为 falsy，spinner 永不出现（旧组件 SessionItem 以
@@ -272,9 +278,12 @@ function readCollapsedProjects(): Set<string> {
  * - 分区折叠（用户裁决 2026-11-02）：置顶 / 会话 / 工作目录三区可收起展开，
  *   仅内存态（刷新恢复展开）；折叠只隐藏分区内行，标题与视图切换钮保留
  * - 搜索时视图语义让位搜索：平铺「搜索结果(n)」，输入只更新列表区
- * - C2：项目行悬浮新建钮 → pending 目录 + 父级新建
+ * - C2：项目行悬浮新建钮 → pending 目录 + 父级新建；默认工作目录组
+ *   （2026-11-05 补齐）→ 清除 pending 回落默认链（与菜单「新建任务」同语义）
+ * - 会话搜索入口（2026-11-05）：视图分区标题行悬浮显形 → 打开居中搜索浮层
  * - C3 已移除（项目 = 工作目录，会话选定后不可变更）
- * - 虚拟滚动 + 高度兜底；数据管线完全复用（useSessionListData 等）
+ * - 虚拟滚动 + 高度兜底；数据管线完全复用（useSessionListData 等）；
+ *   轮询引用稳定化见 stableSessions（性能 2026-11-05）
  */
 export default function ChatSessionList({
   onSessionClick,
@@ -285,6 +294,9 @@ export default function ChatSessionList({
   const location = useLocation();
   const currentSessionId = getSessionIdFromPath(location.pathname) ?? undefined;
   const [searchQuery, setSearchQuery] = useState("");
+  /** 会话搜索浮层开关（2026-11-05：入口从 TopBar 迁入视图分区标题行） */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const handleOpenSearch = useCallback(() => setSearchOpen(true), []);
   const { viewMode, persistViewMode } = useSidebarViewPreference();
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
     readCollapsedProjects,
@@ -322,6 +334,26 @@ export default function ChatSessionList({
 
   const storeSessionsRaw = useSessionListStore((state) => state.sessions);
   const storeSessions = storeSessionsRaw as ExtendedChatSession[];
+  /**
+   * 轮询引用稳定化（性能，2026-11-05 用户反馈大数据量动画卡顿）：
+   * 3s 轮询每次写入新对象数组（内容可能没变），引用全变会让下游 memo 链
+   * （resolvedSessions → sortedSessions → effectiveSessions → attention
+   * Set → dirGroups/flatRows/rowData）全部失效，可视区全部行重渲染，悬浮
+   * 滚动 / 折叠动画周期性掉帧。以内容签名为判据：签名相同沿用旧数组引用，
+   * 数据真正变化（状态/名称/目录/时间等）时才放行新引用。
+   */
+  const stableSessionsRef = useRef<{
+    signature: string;
+    sessions: ExtendedChatSession[];
+  }>({ signature: "", sessions: [] });
+  const stableSessions = useMemo(() => {
+    const signature = buildSessionListSignature(storeSessions);
+    if (signature === stableSessionsRef.current.signature) {
+      return stableSessionsRef.current.sessions;
+    }
+    stableSessionsRef.current = { signature, sessions: storeSessions };
+    return storeSessions;
+  }, [storeSessions]);
   const setSessions = useCallback((sessions: ExtendedChatSession[]) => {
     syncSessionsGlobal(sessions as ExtendedSession[]);
   }, []);
@@ -340,7 +372,7 @@ export default function ChatSessionList({
     handleEditSubmit,
     handleEditCancel,
     refreshSessions,
-  } = useSessionListData(storeSessions, setSessions, {
+  } = useSessionListData(stableSessions, setSessions, {
     active: true,
     currentSessionId,
     onSessionClick,
@@ -693,14 +725,23 @@ export default function ChatSessionList({
    * pending 键用空 composer 的约定 sessionId "new"（queueSessionId = chatId ?? "new"，
    * Chat 页同源约定）；首条消息创建会话时 sessionApi.onSessionCreated 回调会把
    * pending("new") 迁移到真实 sessionId 并随 request_context 持久化（链路零改动）。
+   *
+   * 默认工作目录组（path=null，2026-11-05 用户裁决补齐）：清除 pending，
+   * 新会话回落 agent 默认目录 → workspace 兜底，落库后归「默认工作目录」组；
+   * Chat 页 WorkingDirectoryPicker 监听广播事件重读，触发器显示「默认工作目录」
+   * （与该组件「不指定工作目录」操作同语义，picker 侧零改动）。
    */
   const handleNewInProject = useCallback(
-    (path: string, label: string | null) => {
+    (path: string | null, label: string | null) => {
       const agentId = useAgentStore.getState().selectedAgent ?? "default";
-      setPendingProjectDirectory(agentId, "new", [{ path, label }]);
+      setPendingProjectDirectory(
+        agentId,
+        "new",
+        path ? [{ path, label }] : null,
+      );
       // 联动右侧聊天区工作目录：目录选择器的 refresh 只依赖 scope 字段值，
       // 感知不到 sessionStorage 的 pending 变更，需广播事件让它重读
-      // （监听方：features/project-directory/SessionProjectDirectory.tsx）
+      // （监听方：WorkingDirectoryPicker / 原 SessionProjectDirectory）
       window.dispatchEvent(new Event("qwenpaw:pending-project-dir-changed"));
       onNewInProject();
     },
@@ -765,6 +806,7 @@ export default function ChatSessionList({
       onToggleSection: toggleSection,
       onToggleProject: toggleProject,
       onNewInProject: handleNewInProject,
+      onOpenSearch: handleOpenSearch,
       pendingBySession,
       onSelect: handleSessionClick,
       onEditStart: handleEditStart,
@@ -784,6 +826,7 @@ export default function ChatSessionList({
       toggleSection,
       toggleProject,
       handleNewInProject,
+      handleOpenSearch,
       unseenSessionIds,
       pendingBySession,
       viewMode,
@@ -847,12 +890,19 @@ export default function ChatSessionList({
             itemCount={flatRows.length}
             itemSize={getRowHeight}
             itemData={rowData}
-            overscanCount={10}
+            /* [ZzNo1|2026-11-05] 性能：10→6 收窄预渲染行数（每行 ~25 个
+               DOM 节点，折叠/展开宽度动画期间逐帧 reflow 的子树规模随之缩小）；
+               6 行 ≈ 204px 缓冲，快速滚动挂载频率仍在可接受范围 */
+            overscanCount={6}
           >
             {VirtualRow}
           </VariableSizeList>
         )}
       </div>
+
+      {/* 会话搜索浮层（2026-11-05 用户裁决：入口从 TopBar 迁入分区标题行，
+          点击后仍打开居中搜索弹窗，交互逻辑不变） */}
+      {searchOpen && <SessionSearch onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }

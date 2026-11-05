@@ -5739,14 +5739,16 @@
       "pluginHint": "This page will be available as a plugin"
     },
     "topbar": {
-      "window": "Window controls",
-      "search": "Search sessions",
-      "searchPlaceholder": "Search task titles or working directories",
-      "searchAll": "All tasks",
-      "searchEmpty": "No matching tasks",
-      "searchCount": "{{count}} items",
-      "searchKeySelect": "select",
-      "searchKeyOpen": "open"
+      "window": "Window controls"
+    },
+    "sessionSearch": {
+      "trigger": "Search sessions",
+      "placeholder": "Search task titles or working directories",
+      "allTasks": "All tasks",
+      "empty": "No matching tasks",
+      "count": "{{count}} items",
+      "keySelect": "select",
+      "keyOpen": "open"
     },
     "sidebar": {
       "resizeLabel": "Resize sidebar width",
@@ -5771,7 +5773,7 @@
       "refresh": "Refresh"
     },
     "workingDirectoryPicker": {
-      "defaultWorkspace": "Default workspace",
+      "defaultWorkspace": "Default working directory",
       "searchPlaceholder": "Search by name or path",
       "emptyDirectories": "No configured working directories",
       "emptySearchResults": "No matching working directories",
@@ -5781,11 +5783,11 @@
       "defaultTag": "Default",
       "newDirectory": "New working directory",
       "openLocalDirectory": "Open local folder",
-      "openLocalHint": "The folder will be copied to the agent workspace",
-      "clearDirectory": "No working directory",
+      "openLocalSuccess": "Switched to the selected working directory",
+      "clearDirectory": "Default working directory",
       "lockedHint": "This session's working directory is locked. To use another working directory, start a new session.",
       "newDirectoryTitle": "New working directory",
-      "newDirectoryHint": "It will be created in the agent workspace",
+      "newDirectoryHint": "It will be created in the agent working directory",
       "directoryNamePlaceholder": "Enter a working directory name",
       "emptyDirectoryName": "Working directory name cannot be empty",
       "duplicateDirectoryName": "A working directory with this name already exists. Choose another name or select it from the list.",

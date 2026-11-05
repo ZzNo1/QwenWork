@@ -35,8 +35,30 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: string) => fallback ?? key,
+    t: (
+      key: string,
+      fallback?: string | { defaultValue?: string; count?: number },
+    ) => {
+      if (typeof fallback === "string") return fallback;
+      if (fallback && typeof fallback === "object") {
+        // 搜索浮层（SessionSearch）用对象签名传 count/defaultValue
+        return (fallback.defaultValue ?? key).replace(
+          "{{count}}",
+          String(fallback.count ?? ""),
+        );
+      }
+      return key;
+    },
+    // 搜索浮层读取 locale 决定日期格式，mock 需提供
+    i18n: { language: "en", resolvedLanguage: "en" },
   }),
+}));
+
+vi.mock("@/pages/Chat/sessionApi", () => ({
+  default: {
+    getSessionList: vi.fn().mockResolvedValue([]),
+    getEffectiveSessionId: (id: string) => id,
+  },
 }));
 
 vi.mock("@/layouts/useSidebarSessionListData", () => ({
@@ -454,6 +476,42 @@ describe("ChatSessionList P3", () => {
     expect(screen.getByText("Alpha")).toBeTruthy();
   });
 
+  it("搜索钮（2026-11-05）：视图分区标题行渲染，点击打开搜索浮层", async () => {
+    mocks.sessionData.sortedSessions = [makeSession("s1", "Alpha")];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 列表视图「会话」标题行（带视图切换钮）才有搜索入口
+    const searchButton = screen.getByRole("button", {
+      name: "Search sessions",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(searchButton);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Search sessions" }),
+      ).toBeTruthy();
+    });
+  });
+
+  it("置顶分区标题行不渲染搜索钮（仅视图分区提供入口）", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 两个分区标题行，仅「会话」行有搜索钮
+    expect(screen.getAllByTestId("session-group-head")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: "Search sessions" }),
+    ).toHaveLength(1);
+  });
+
   it("空态：无会话时仍渲染分区标题（视图切换入口常驻）并展示提示文案", () => {
     renderWithProviders(
       <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
@@ -473,9 +531,10 @@ describe("ChatSessionList P3", () => {
         projectDirSource: "session",
         projectDirLabel: "Proj A",
       }),
-      makeSession("s2", "Beta"), // 默认工作区：无「在此新建」语义
+      makeSession("s2", "Beta"), // 默认工作目录组（2026-11-05 补齐新建钮）
     ];
     const onNewInProject = vi.fn();
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
     renderWithProviders(
       <ChatSessionList
         onSessionClick={vi.fn()}
@@ -483,12 +542,13 @@ describe("ChatSessionList P3", () => {
       />,
     );
 
-    // 仅 override 项目组渲染悬浮新建钮（默认工作区组不渲染）
+    // override 项目组与默认工作目录组都渲染悬浮新建钮
+    // （2026-11-05 用户裁决：默认组补齐，修复悬浮时统计数消失且无钮补位）
     const newButtons = screen.getAllByRole("button", { name: "New chat here" });
-    expect(newButtons).toHaveLength(1);
+    expect(newButtons).toHaveLength(2);
 
+    // override 组：写入 pending 目录
     fireEvent.click(newButtons[0]);
-
     expect(mocks.setPendingProjectDirectory).toHaveBeenCalledWith(
       "agent-1",
       "new",
@@ -497,6 +557,26 @@ describe("ChatSessionList P3", () => {
     expect(onNewInProject).toHaveBeenCalledTimes(1);
     // 点击新建钮不得触发行折叠：组内会话仍可见
     expect(screen.getByText("Alpha")).toBeTruthy();
+
+    // 默认工作目录组：清除 pending（null）+ 广播事件
+    // （与菜单「新建任务」/ WorkingDirectoryPicker「不指定工作目录」同语义）
+    mocks.setPendingProjectDirectory.mockClear();
+    dispatchSpy.mockClear();
+    fireEvent.click(newButtons[1]);
+    expect(mocks.setPendingProjectDirectory).toHaveBeenCalledWith(
+      "agent-1",
+      "new",
+      null,
+    );
+    expect(onNewInProject).toHaveBeenCalledTimes(2);
+    expect(
+      dispatchSpy.mock.calls.some(
+        ([event]) =>
+          (event as Event).type === "qwenpaw:pending-project-dir-changed",
+      ),
+    ).toBe(true);
+
+    dispatchSpy.mockRestore();
   });
 
   it("dir 视图：项目折叠状态持久化（重新挂载后保持）", async () => {

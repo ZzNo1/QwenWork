@@ -227,6 +227,11 @@ describe("ChatSidebar P2 壳体", () => {
     // 底栏通知 / 设置快捷入口已就位
     expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open settings" })).toBeTruthy();
+    // 导航图标替换（2026-11-05 用户裁决）：四项分别使用 lucide 指定图标
+    expect(document.querySelector(".lucide-alarm-clock-check")).toBeTruthy();
+    expect(document.querySelector(".lucide-sparkles")).toBeTruthy();
+    expect(document.querySelector(".lucide-book-open-text")).toBeTruthy();
+    expect(document.querySelector(".lucide-users")).toBeTruthy();
   });
 
   it("渲染 aside / 拖拽热区 / 智能体行 / 新建对话 / 导航 / 底栏", () => {
@@ -237,12 +242,12 @@ describe("ChatSidebar P2 壳体", () => {
     expect(screen.getByRole("separator").getAttribute("aria-orientation")).toBe(
       "vertical",
     );
-    // 顶部品牌区已按用户裁决 2026-10-30 还原：Logo + 版本号（无操作）
-    expect(screen.getByAltText("ClawPartner")).toBeTruthy();
-    // 折叠钮已迁至 TopBar（2026-10-30）：侧栏内不再渲染
+    // 品牌区已整体迁至 TopBar（2026-11-05 用户裁决）：侧栏内不再渲染 Logo / 版本号
+    expect(screen.queryByAltText("ClawPartner")).toBeNull();
+    // 收起/展开钮迁入底栏（2026-11-05）：展开态渲染收起钮
     expect(
-      screen.queryByRole("button", { name: /Collapse sidebar/ }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Collapse sidebar" }),
+    ).toBeTruthy();
     // 智能体行展示当前选中智能体
     expect(screen.getByRole("button", { name: /Agent One/ })).toBeTruthy();
     // 新建对话按钮
@@ -291,12 +296,12 @@ describe("ChatSidebar P2 壳体", () => {
     dispatchSpy.mockRestore();
   });
 
-  it("折叠联动：监听 TopBar 派发的折叠事件并同步宽度", async () => {
+  it("折叠联动：监听折叠事件并同步宽度（事件契约保留）", async () => {
     renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
     const aside = screen.getByRole("complementary") as HTMLElement;
     expect(aside.style.width).toBe(`${SIDEBAR_WIDTH}px`);
 
-    // 顶栏写入偏好后派发事件（TopBar 的既有实现）
+    // 任一入口写入偏好后派发事件（当前发起方为底栏收起钮）
     setSidebarCollapsedPreference(true);
     act(() => {
       window.dispatchEvent(
@@ -316,6 +321,25 @@ describe("ChatSidebar P2 壳体", () => {
     await waitFor(() => {
       expect(aside.style.width).toBe(`${SIDEBAR_WIDTH}px`);
     });
+  });
+
+  it("底栏收起钮（2026-11-05 迁入）：点击写入偏好并折叠 / 展开侧栏", async () => {
+    renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
+    const aside = screen.getByRole("complementary") as HTMLElement;
+    expect(aside.style.width).toBe(`${SIDEBAR_WIDTH}px`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    await waitFor(() => {
+      expect(aside.style.width).toBe(`${SIDEBAR_WIDTH_COLLAPSED}px`);
+    });
+    expect(localStorage.getItem("qwenpaw_sidebar_collapsed")).toBe("true");
+
+    // 折叠态下底栏保留展开钮（唯一展开入口）
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    await waitFor(() => {
+      expect(aside.style.width).toBe(`${SIDEBAR_WIDTH}px`);
+    });
+    expect(localStorage.getItem("qwenpaw_sidebar_collapsed")).toBeNull();
   });
 
   it("拖拽调宽：钳制在 200-300 且松手后持久化", () => {

@@ -32,8 +32,11 @@
   /* 标题行右侧按钮组高度（用户裁决 2026-10-26：26px；行总高 = padding 4+2 + 26 = 32，
      与项目行 / 会话行同高） */
   --sb-group-head-actions-h: 26px;
-  /* [WorkBuddy|2026-11-03] 用户裁决：4/4/2/10 → 3/4/3/10（上下对称，总高仍 32） */
-  --sb-group-head-pad: 3px 4px 3px 10px;
+  /* [ZzNo1|2026-11-03] 用户裁决：4/4/2/10 → 3/4/3/10（上下对称，总高仍 32）
+     [ZzNo1|2026-11-05] 右内边距 4→7px：视图切换钮图标的垂直中心线收拢到
+     距右缘 20px——与项目行新建钮（right 10 + 20/2）、会话行 more（10+3+7）
+     统一（用户反馈切换钮与分组新增钮不在一条线上，要求切换钮左移对齐）。 */
+  --sb-group-head-pad: 3px 7px 3px 10px;
   --sb-foot-h: 48px;
   --sb-foot-row-h: 40px;
   --sb-scroll-width: 6px;
@@ -139,47 +142,8 @@
   opacity: 1;
 }
 
-/* ── 品牌区（用户裁决 2026-10-30 还原：Logo + 版本号，无操作）────────────── */
-.sbBrand {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  /* [WorkBuddy|2026-11-01] 用户裁决：padding 归零、行高 40、下间距 2
-     （Logo 36 + 上下各 2，紧贴顶栏且与智能体行拉开 2px） */
-  height: 40px;
-  padding: 0;
-  margin-bottom: 2px;
-}
-
-.sbBrandLogo {
-  display: block;
-  flex: 0 1 auto;
-  width: auto;
-  height: 36px;
-  /* 侧栏拖到最窄（230px）时为版本号预留 64px：超出则等比缩小，不裁切、不溢出 */
-  max-width: calc(100% - 64px);
-  min-width: 0;
-  object-fit: contain;
-  object-position: left center;
-  /* 品牌锁定稿（紫渐变字标 + 深色副标）保持原图色彩，不加滤镜 */
-}
-
-.sbBrandVersion {
-  flex: none;
-  /* 版本号靠右（用户裁决 2026-10-31） */
-  margin-left: auto;
-  /* [WorkBuddy|2026-11-02] 用户裁决：版本号右侧留 6px，避免贴住侧栏右缘 */
-  padding-right: 6px;
-  color: var(--sb-text-tertiary);
-  font-size: calc(11px * var(--app-font-scale));
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* ── 智能体选择行 + 下拉浮层（SPEC §3.5/§3.9）────────────────────────────── */
-/* 顶行：智能体选择器（折叠钮 2026-10-30 已迁至 TopBar，本行只剩选择器）；
+/* 顶行：智能体选择器（品牌区 2026-11-05 整体迁至 TopBar，本行只剩选择器）；
    行间距沿用原 agentRowWrap 的 4px */
 .sbTopRow {
   display: flex;
@@ -622,20 +586,27 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  /* [WorkBuddy|2026-10-31] 原因：用户裁决去掉主区顶部 8px 留白（品牌区紧贴顶栏）
+  /* [ZzNo1|2026-10-31] 原因：用户裁决去掉主区顶部 8px 留白（品牌区紧贴顶栏）
      概述：padding 8px 8px 0 → 0 8px，左右内边距与行基元保持一致 */
   padding: 0 8px;
 }
 
 /* ── 会话列表（P3 list 视图，SPEC §3.4/§3.5/§3.6/§3.7）──────────────────── */
-/* 列表容器：滚动下沉到虚拟列表自身；外层只负责占位与内边距 */
+/* 列表容器：滚动下沉到虚拟列表自身；外层只负责占位与内边距。
+   [ZzNo1|2026-11-05] 原因：滚动条悬浮在列表内部、与侧栏右缘有 8px 宽间隙
+   （用户反馈对标 WorkBuddy 应贴右缘）。概述：右侧内边距归零（左 8px 保持行内容
+   与上方导航对齐），滚动容器延展至 aside 右缘——**内容留白与滚动条槽位由
+   .sbVirtualList 的常驻 8px gutter 承担**（行背景恒止于右缘内 8px，滚动条
+   在该留白内滑出，出现/消失不引起布局位移，见下方 .sbVirtualList 注释）。
+   ⚠️ 已确认取舍：滚动条与右缘拖宽热区（.sbResizer 6px，z-20）完全重叠，
+   滚动条退化为纯指示器（不可拖拽，滚轮滚动不受影响），右缘指针操作优先命中调宽。 */
 .sbScroll {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
   margin: 0 -8px;
-  padding: 0 8px 8px;
+  padding: 0 0 8px 8px;
   overflow: hidden;
 }
 
@@ -663,8 +634,17 @@
   font-size: var(--app-font-caption);
 }
 
-/* 虚拟列表：6px 悬浮滚动条（SPEC §3.4：常态透明，悬浮可见） */
+/* 虚拟列表：6px 悬浮滚动条（SPEC §3.4：常态透明，悬浮可见）。
+   [ZzNo1|2026-11-05] 排版交互（用户裁决）：右侧**常驻 8px 留白** =
+   滚动条 6px（--sb-scroll-width）+ 2px 呼吸间距；内容与行 hover 背景恒止于
+   侧栏右缘内 8px（与导航行同缘），滚动条在该留白内悬浮滑出——滚动条
+   出现 / 消失不引起任何布局位移（scrollbar-gutter: stable 让内容未溢出时
+   也保留槽位）。注：react-window 外层仅内联 overflow:auto，本属性非内联、
+   可正常生效；2px 用 calc 从总留白 8px 反推，滚动条宽度变化时留白不变。 */
 .sbVirtualList {
+  padding-right: calc(8px - var(--sb-scroll-width));
+  scrollbar-gutter: stable;
+
   &::-webkit-scrollbar {
     width: var(--sb-scroll-width);
   }
@@ -760,7 +740,7 @@
   display: flex;
   align-items: center;
   padding: var(--sb-group-head-pad);
-  /* [WorkBuddy|2026-11-03] 用户裁决：分组行悬浮底色与会话行 / 项目标题行一致
+  /* [ZzNo1|2026-11-03] 用户裁决：分组行悬浮底色与会话行 / 项目标题行一致
      （--sb-fill-hover + 8px 圆角；行高 32 由 4+26+2 的内边距构成，与行基元同高） */
   border-radius: var(--sb-radius-8);
   transition: background var(--sb-dur-fast) ease;
@@ -833,6 +813,44 @@
   height: var(--sb-group-head-actions-h);
   margin-left: auto;
   gap: 2px;
+}
+
+/* 会话搜索钮（2026-11-05 用户裁决：从 TopBar 迁入视图分区标题行，
+   位于视图切换钮前方）：
+   - 槽位常驻（宽度始终占位），默认 opacity 0 + pointer-events none，
+     悬浮标题行 / 键盘聚焦时显形——出现与消失均不引起任何布局位移；
+   - 几何与 .sbViewBtn 一致（26px 高、左右 6px），两钮图标同线。 */
+.sbSearchBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sb-group-head-actions-h);
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--sb-radius-4);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sb-dur-fast) ease;
+
+  &:hover {
+    background: var(--sb-fill-hover);
+    color: var(--sb-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sb-brand-text);
+    outline-offset: -2px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.sbGroupHead:hover .sbSearchBtn {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* 视图切换（SPEC §3.8）：分区标题行末 20px 图标钮 + 紧凑下拉菜单 */
@@ -945,11 +963,39 @@
 
 .sbProjectCount {
   flex: none;
-  padding-right: 4px;
+  /* [ZzNo1|2026-11-05] 用户裁决：统计数左移，数字视觉中心与分区标题行的
+     视图切换图标中心（距右缘 20px）同线——右缘 10+7 + 数字半宽 ≈ 20 */
+  padding-right: 7px;
   color: var(--sb-text-tertiary);
   font-size: var(--app-font-caption);
   font-variant-numeric: tabular-nums;
   transition: opacity var(--sb-dur-fast) ease;
+}
+
+/* 项目行标题（2026-11-05 用户裁决：过长目录名与会话行统一为循环滚动交互）。
+   结构同 .sbSessionTitle 三层：视口（省略号）→ 轨道（溢出时双副本）→ 文本。
+   项目行悬浮让位是统计数 opacity 交叉（无布局宽度过渡），滚动无需错峰延迟。 */
+.sbProjectTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbProjectTitleTrack[data-marquee="on"] {
+  display: inline-flex;
+  width: max-content;
+
+  .sbProjectTitleText {
+    padding-right: 24px; /* 与 useTitleMarquee 的 MARQUEE_GAP 同步 */
+  }
+}
+
+.sbProjectRow:hover .sbProjectTitleTrack[data-marquee="on"],
+.sbProjectRow:focus-visible .sbProjectTitleTrack[data-marquee="on"] {
+  will-change: transform;
+  animation: sbTitleMarquee var(--sb-marquee-duration, 8s) linear infinite;
 }
 
 /* 项目内新建钮（SPEC §3.7b）：与统计数同位互斥，绝对定位右缘 10px；
@@ -957,6 +1003,8 @@
 .sbProjectNew {
   position: absolute;
   top: 50%;
+  /* 图标中心线 = right 10 + 钮宽 20/2 = 距右缘 20px：与分区标题视图切换钮
+     （7+6+7）、会话行 more（10+3+7）统一（2026-11-05 对齐基线） */
   right: 10px;
   display: inline-flex;
   align-items: center;
@@ -993,8 +1041,11 @@
   opacity: 1;
 }
 
-/* 悬浮 / 键盘聚焦新建钮时统计数让位，避免同位重叠 */
-.sbProjectRow:hover .sbProjectCount,
+/* 悬浮 / 键盘聚焦新建钮时统计数让位，避免同位重叠。
+   [ZzNo1|2026-11-05] 原因：默认工作目录组补齐新建钮后，让位规则加
+   :has(.sbProjectNew) 守卫——未渲染新建钮的行（防御性）悬浮时统计数不再
+   凭空消失（此前默认组悬浮 = 统计数隐藏 + 无钮补位 → 行尾空白）。 */
+.sbProjectRow:has(.sbProjectNew):hover .sbProjectCount,
 .sbProjectRow:has(.sbProjectNew:focus-visible) .sbProjectCount {
   opacity: 0;
 }
@@ -1150,11 +1201,16 @@
 /* 悬浮该行（含行尾 more 按钮区）/ 键盘聚焦该行时滚动。
    2026-10-30 用户反馈修正：原实现只在悬浮标题文字本身时滚动——鼠标落在
    行尾按钮上时标题已被压缩却停在省略号态；改为整行悬浮即滚动（仍仅当前行，
-   不会整栏一起滚）。overflow 判定已包含压缩后宽度，见 useTitleMarquee。 */
+   不会整栏一起滚）。overflow 判定已包含压缩后宽度，见 useTitleMarquee。
+   [ZzNo1|2026-11-05] 性能：启动延迟 200ms（= 让位过渡时长）——行尾槽位
+   展开是 width 布局动画（每帧 reflow），与 transform 滚动动画同帧叠加会掉帧；
+   错峰后先完成让位（标题收缩 + mask 渐隐 + more 淡入）再开始匀速滚动，
+   大数据量下悬浮不再"卡一卡的"。 */
 .sbSession:hover .sbSessionTitleTrack[data-marquee="on"],
 .sbSession:focus-visible .sbSessionTitleTrack[data-marquee="on"] {
   will-change: transform;
-  animation: sbTitleMarquee var(--sb-marquee-duration, 8s) linear infinite;
+  animation: sbTitleMarquee var(--sb-marquee-duration, 8s) linear
+    var(--sb-dur-normal) infinite;
 }
 
 @keyframes sbTitleMarquee {
@@ -1253,6 +1309,9 @@
   /* 默认 14px：置顶 pin / 运行中 spinner 常驻占用 */
   width: 14px;
   height: 14px;
+  /* [ZzNo1|2026-11-05] 图标中心线对齐基线：行内 10 + 3 + 7 = 距右缘 20px，
+     与分区标题视图切换钮、项目行新建钮统一（用户反馈三条行尾钮未对齐） */
+  margin-right: 3px;
 }
 
 /* 普通行（无 pin / 非运行中）行尾槽位收拢（用户裁决 2026-10-27，两种视图共用）：
@@ -1410,6 +1469,7 @@
 }
 
 .sbFootAction {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1431,10 +1491,27 @@
     color: var(--sb-text);
   }
 
-  /* 存在未读 / 待审批时强调图标（BellDot 圆点同色，保持中性不破 S1） */
+  /* 存在未读 / 待审批时强调图标（BellDot 圆点同色，保持中性不破 S1）；
+     2026-11-05 起叠加通知红点，见 .sbNotifyDot */
   &.hasUnread {
     color: var(--sb-text);
   }
+}
+
+/* 通知红点（2026-11-05 用户反馈：仅换 BellDot 图标肉眼不可感知，补通知样式）：
+   8px 语义错误色圆点（双主题走 --app-error 令牌，S1 零橘色不受影响），
+   + 2px 侧栏底色描边环（悬浮背景上不粘连、边缘干净）；
+   静态表达状态——沿用 2026-10-28「移除摇动动效、静态表达」裁决，不做脉冲。 */
+.sbNotifyDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--app-error);
+  box-shadow: 0 0 0 2px var(--sb-bg);
+  pointer-events: none;
 }
 
 .sbAvatar {
@@ -1531,12 +1608,8 @@
     display: none;
   }
 
-  /* 折叠态：品牌区与顶行（智能体选择器）整体隐藏——48px rail 放不下，
-     展开入口由 TopBar 顶栏承担（用户裁决 2026-10-30） */
-  .sbBrand {
-    display: none;
-  }
-
+  /* 折叠态：顶行（智能体选择器）隐藏——48px rail 放不下；
+     品牌区已于 2026-11-05 整体迁至 TopBar，不在此列 */
   .sbTopRow {
     display: none;
   }
@@ -1546,8 +1619,13 @@
     display: none;
   }
 
-  /* 底栏窄 rail（用户裁决 2026-10-29）：仅保留居中用户头像，点击仍弹出
-     设置菜单下拉（Popover 触发器不变）；用户名与快捷动作组（设置/通知）隐藏 */
+  /* 底栏窄 rail（用户裁决 2026-10-29 / 2026-11-05）：头像 + 展开钮竖排；
+     通知 / 设置隐藏，**展开钮必须保留**——收起钮迁入底栏后这是唯一展开入口。
+     foot 高度由 48px 固定改为自适应（展开钮 32 + 间距 2 + 头像 40 + 底部 8）。 */
+  .sidebarFoot {
+    height: auto;
+  }
+
   .sbUser {
     flex: none;
     width: var(--sb-item-h);
@@ -1559,12 +1637,27 @@
     display: none;
   }
 
+  /* 动作组竖排、整体置于头像上方（column-reverse：DOM 中动作组在头像之后） */
   .sbFootActions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* 仅保留展开钮，通知 / 设置按既有裁决隐藏 */
+  .sbFootAction {
     display: none;
   }
 
+  .sbFootAction.sbCollapseAction {
+    display: inline-flex;
+  }
+
   .sbUserRow {
+    flex-direction: column-reverse;
     justify-content: center;
+    gap: 2px;
   }
 
   /* 行内文字与计数隐去，图标居中（padding / gap 归零消除 4px 视觉偏移） */
@@ -1615,9 +1708,12 @@
     animation: none;
   }
 
-  /* 标题循环滚动一并停用（保留 title 原生 tooltip 兜底） */
+  /* 标题循环滚动一并停用（保留 title 原生 tooltip 兜底）；
+     项目行标题滚动（2026-11-05 统一交互）同步停用 */
   .sbSession:hover .sbSessionTitleTrack[data-marquee="on"],
-  .sbSession:focus-visible .sbSessionTitleTrack[data-marquee="on"] {
+  .sbSession:focus-visible .sbSessionTitleTrack[data-marquee="on"],
+  .sbProjectRow:hover .sbProjectTitleTrack[data-marquee="on"],
+  .sbProjectRow:focus-visible .sbProjectTitleTrack[data-marquee="on"] {
     animation: none;
   }
 

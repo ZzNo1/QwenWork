@@ -6,6 +6,21 @@ const MARQUEE_SPEED = 40;
 const MARQUEE_GAP = 24;
 /** 单圈最短时长（ms），避免小幅溢出滚得过急 */
 const MIN_DURATION_MS = 4000;
+/**
+ * 溢出判定的进入阈值（px）：文本需超出可用宽度 1px 以上才判定溢出。
+ * 退出判定用 EXIT_MARGIN（见 measure）：双阈值迟滞。
+ */
+const ENTER_MARGIN_PX = 1;
+/**
+ * 溢出退出的余量阈值（px）：已判定溢出的标题，需文本比可用宽度小 4px
+ * 以上才退出溢出（2026-11-05 性能修复）。
+ *
+ * 背景：侧栏折叠/展开与悬浮让位都是 200ms 宽度过渡，可用宽度逐帧变化；
+ * 单阈值判定会在阈值附近来回翻转 → overflow 状态抖动 → 第二份文本副本
+ * 反复挂载/卸载（DOM 抖动 + 行级重渲染）。双阈值迟滞保证宽度单向变化
+ * 期间至多翻转一次。
+ */
+const EXIT_MARGIN_PX = 4;
 
 export interface TitleMarqueeState {
   /** 文本是否溢出可用宽度（溢出才启用滚动 + 第二份副本） */
@@ -29,6 +44,8 @@ export interface TitleMarqueeState {
  *   省略号、不滚动）——此时**照常测量压缩后的宽度**，让「静止态刚好放得下、
  *   悬浮后放不下」的标题也能启用滚动展示（原实现跳过悬浮测量，导致该场景
  *   永远不判定溢出）；宽度过渡期间由 rAF 合并，避免逐帧抖动；
+ * - 溢出判定双阈值迟滞（2026-11-05）：进入 +1px / 退出余量 4px，杜绝宽度
+ *   过渡期间 overflow 在阈值附近来回翻转导致的副本反复挂卸；
  * - 动画为纯 transform（合成层），will-change 仅在动画期由样式挂载。
  */
 export function useTitleMarquee(name: string) {
@@ -56,16 +73,20 @@ export function useTitleMarquee(name: string) {
       const range = document.createRange();
       range.selectNodeContents(textEl);
       const textWidth = range.getBoundingClientRect().width;
-      const overflow = textWidth > available + 1;
       const durationMs = Math.max(
         MIN_DURATION_MS,
         Math.round(((textWidth + MARQUEE_GAP) / MARQUEE_SPEED) * 1000),
       );
-      setState((prev) =>
-        prev.overflow === overflow && prev.durationMs === durationMs
+      setState((prev) => {
+        // 双阈值迟滞：进入溢出需超出 ENTER_MARGIN_PX；已溢出的退出需余量
+        // EXIT_MARGIN_PX（宽度过渡期间防 overflow 来回翻转 → 副本反复挂卸）
+        const overflow =
+          textWidth > available + ENTER_MARGIN_PX ||
+          (prev.overflow && textWidth > available - EXIT_MARGIN_PX);
+        return prev.overflow === overflow && prev.durationMs === durationMs
           ? prev
-          : { overflow, durationMs },
-      );
+          : { overflow, durationMs };
+      });
     };
 
     measure();

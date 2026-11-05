@@ -1,5 +1,8 @@
 /**
- * SessionSearch — 顶栏搜索入口弹出的全量会话搜索浮层（PLAN 决策 12 / 13）。
+ * SessionSearch — 全量会话搜索浮层（PLAN 决策 12 / 13）。
+ *
+ * 入口（2026-11-05 用户裁决）：从顶栏迁入聊天侧栏「视图分区标题行」
+ * （悬浮显形的搜索钮），组件本身与交互逻辑不变。
  *
  * 数据：`useSessionListStore`（与 ChatSidebar 同源，按当前选中智能体维度），
  * 打开时主动刷新一次（设置页等无 ChatSidebar 场景 store 可能为空或过期）。
@@ -170,7 +173,7 @@ export default function SessionSearch({ onClose }: SessionSearchProps) {
         className={styles.sessionSearch}
         role="dialog"
         aria-modal="true"
-        aria-label={t("cpd.topbar.search", "Search sessions")}
+        aria-label={t("cpd.sessionSearch.trigger", "Search sessions")}
       >
         <div className={styles.ssSearchRow}>
           <Search size={16} className={styles.ssSearchIcon} aria-hidden />
@@ -179,30 +182,30 @@ export default function SessionSearch({ onClose }: SessionSearchProps) {
             className={styles.ssInput}
             value={query}
             placeholder={t(
-              "cpd.topbar.searchPlaceholder",
+              "cpd.sessionSearch.placeholder",
               "Search task titles or working directories",
             )}
-            aria-label={t("cpd.topbar.searchPlaceholder", "Search")}
+            aria-label={t("cpd.sessionSearch.placeholder", "Search")}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleInputKeyDown}
           />
         </div>
         <div className={styles.ssMetaRow}>
           <span className={styles.ssMetaTitle}>
-            {t("cpd.topbar.searchAll", "All tasks")}
+            {t("cpd.sessionSearch.allTasks", "All tasks")}
           </span>
           <span className={styles.ssKeys}>
             <kbd className={styles.ssKey}>↑</kbd>
             <kbd className={styles.ssKey}>↓</kbd>
             <span className={styles.ssKeyLabel}>
-              {t("cpd.topbar.searchKeySelect", "select")}
+              {t("cpd.sessionSearch.keySelect", "select")}
             </span>
             <kbd className={styles.ssKey}>Enter</kbd>
             <span className={styles.ssKeyLabel}>
-              {t("cpd.topbar.searchKeyOpen", "open")}
+              {t("cpd.sessionSearch.keyOpen", "open")}
             </span>
             <span className={styles.ssCount}>
-              {t("cpd.topbar.searchCount", {
+              {t("cpd.sessionSearch.count", {
                 count: filteredSessions.length,
                 defaultValue: "{{count}} items",
               })}
@@ -212,7 +215,7 @@ export default function SessionSearch({ onClose }: SessionSearchProps) {
         <div ref={listRef} className={styles.ssList}>
           {filteredSessions.length === 0 ? (
             <div className={styles.ssEmpty}>
-              {t("cpd.topbar.searchEmpty", "No matching tasks")}
+              {t("cpd.sessionSearch.empty", "No matching tasks")}
             </div>
           ) : (
             filteredSessions.map((session, index) => {

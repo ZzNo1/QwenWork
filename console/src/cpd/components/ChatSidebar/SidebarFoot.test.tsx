@@ -36,6 +36,8 @@ const baseProps = {
   localAvatar: "avatar.png",
   unreadCount: 0,
   hasPendingApprovals: false,
+  collapsed: false,
+  onToggleCollapsed: vi.fn(),
 };
 
 describe("SidebarFoot 快捷动作组", () => {
@@ -50,21 +52,32 @@ describe("SidebarFoot 快捷动作组", () => {
     // lucide 图标类名 kebab-case：Bell → .lucide-bell
     expect(bell.querySelector(".lucide-bell")).toBeTruthy();
     expect(bell.querySelector(".lucide-bell-dot")).toBeNull();
+    // 无未读不渲染通知红点（2026-11-05 补强的视觉通知样式）
+    expect(screen.queryByTestId("notify-dot")).toBeNull();
 
     fireEvent.click(bell);
     expect(mocks.navigate).toHaveBeenCalledWith("/inbox");
   });
 
-  it("有未读 / 待审批：BellDot 图标并跳转 approvals tab", () => {
+  it("有未读 / 待审批：BellDot 图标 + 通知红点，并跳转 approvals tab", () => {
     renderWithProviders(
       <SidebarFoot {...baseProps} unreadCount={2} hasPendingApprovals />,
     );
 
     const bell = screen.getByRole("button", { name: "Notifications" });
     expect(bell.querySelector(".lucide-bell-dot")).toBeTruthy();
+    // 红点装饰元素挂在按钮内（仅图标替换感知弱，2026-11-05 用户反馈）
+    expect(screen.getByTestId("notify-dot")).toBeTruthy();
+    expect(bell.contains(screen.getByTestId("notify-dot"))).toBe(true);
 
     fireEvent.click(bell);
     expect(mocks.navigate).toHaveBeenCalledWith("/inbox?tab=approvals");
+  });
+
+  it("仅待审批（未读数为 0）同样显示通知红点", () => {
+    renderWithProviders(<SidebarFoot {...baseProps} hasPendingApprovals />);
+
+    expect(screen.getByTestId("notify-dot")).toBeTruthy();
   });
 
   it("设置钮：快捷进入设置页并携带 returnTo", () => {
@@ -81,12 +94,44 @@ describe("SidebarFoot 快捷动作组", () => {
     );
   });
 
-  it("底栏不再包含折叠钮（折叠入口已统一迁至 TopBar）", () => {
+  it("收起/展开钮（2026-11-05 从 TopBar 迁入）：展开态为收起 label，点击回调", () => {
+    const onToggleCollapsed = vi.fn();
+    renderWithProviders(
+      <SidebarFoot {...baseProps} onToggleCollapsed={onToggleCollapsed} />,
+    );
+
+    const collapse = screen.getByRole("button", { name: "Collapse sidebar" });
+    // 图标固定 panel-left，不随折叠态切换（用户裁决 2026-11-05）
+    expect(collapse.querySelector(".lucide-panel-left")).toBeTruthy();
+    fireEvent.click(collapse);
+    expect(onToggleCollapsed).toHaveBeenCalledTimes(1);
+  });
+
+  it("折叠态：展示展开钮（唯一展开入口）并切换 label，图标仍为 panel-left", () => {
+    renderWithProviders(<SidebarFoot {...baseProps} collapsed />);
+
+    const expand = screen.getByRole("button", { name: "Expand sidebar" });
+    expect(expand.querySelector(".lucide-panel-left")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Collapse sidebar" }),
+    ).toBeNull();
+  });
+
+  it("快捷动作组顺序：通知 → 设置 → 收起", () => {
     renderWithProviders(<SidebarFoot {...baseProps} />);
 
-    expect(
-      screen.queryByRole("button", { name: /Collapse sidebar/ }),
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: /Expand sidebar/ })).toBeNull();
+    const actions = screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label") ?? button.title)
+      .filter((label) =>
+        ["Notifications", "Open settings", "Collapse sidebar"].includes(
+          label ?? "",
+        ),
+      );
+    expect(actions).toEqual([
+      "Notifications",
+      "Open settings",
+      "Collapse sidebar",
+    ]);
   });
 });

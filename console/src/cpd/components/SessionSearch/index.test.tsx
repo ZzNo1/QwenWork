@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
-import SessionSearch from "./SessionSearch";
+import SessionSearch from "./index";
 import { renderWithProviders } from "@/test/common_setup";
 
 const mocks = vi.hoisted(() => ({

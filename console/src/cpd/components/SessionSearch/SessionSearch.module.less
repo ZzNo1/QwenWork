@@ -20,14 +20,18 @@
   --ss-text-tertiary: var(--app-text-tertiary);
   --ss-brand: #4b3fe3;
 
-  /* [ZzNo1|2026-10-30] 原因：手测反馈#5——居中位置不符合预期 概述：还原为决策 12 的贴顶定位（顶栏下方 6px、水平居中），遮罩与滚动锁定保留 */
+  /* [ZzNo1|2026-11-05] 原因：入口迁入侧栏后浮层仍用 var(--tb-h)（仅定义在
+     .topBar 作用域），侧栏上下文中变量缺失 → top 失效回退贴顶（用户反馈）。
+     概述：改为显式 --ss-top 令牌，距视口顶部 72px（用户二次微调终稿）。 */
+  --ss-top: 72px;
+
   position: fixed;
-  top: calc(var(--tb-h) + 6px);
+  top: var(--ss-top);
   left: 50%;
   z-index: 1001;
   display: flex;
   width: min(var(--ss-w), calc(100vw - 24px));
-  max-height: min(640px, calc(100vh - var(--tb-h) - 24px));
+  max-height: min(640px, calc(100vh - var(--ss-top) - 24px));
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--ss-border);

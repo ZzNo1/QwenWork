@@ -100,4 +100,41 @@ describe("useTitleMarquee", () => {
     // (200 + 24) / 40 * 1000 = 5600ms
     expect(screen.getByTestId("state").textContent).toBe("on:5600");
   });
+
+  it("双阈值迟滞（2026-11-05）：阈值附近的宽度波动不翻转溢出态", async () => {
+    // 初始溢出：文本 300 > 可用 120 + 1
+    textWidth = 300;
+    availableWidth = 120;
+    render(<Harness name="阈值抖动防护用例" />);
+    expect(screen.getByTestId("state").textContent).toBe("on:8100");
+
+    // 宽度恢复到 302：300 < 302（放得下）但未超出退出余量（300 > 302 - 4）
+    // → 迟滞保持溢出，不翻转为 off（避免副本反复挂卸）
+    availableWidth = 302;
+    act(() => triggerResize?.());
+    await waitFor(() => {
+      expect(screen.getByTestId("state").textContent).toBe("on:8100");
+    });
+
+    // 宽度恢复到 305：300 ≤ 305 - 4，余量充分 → 退出溢出
+    availableWidth = 305;
+    act(() => triggerResize?.());
+    await waitFor(() => {
+      expect(screen.getByTestId("state").textContent).toBe("off");
+    });
+
+    // 反向：从 off 进入需超出 1px——300 > 301 不成立（等于 301 不算）
+    availableWidth = 299;
+    act(() => triggerResize?.());
+    await waitFor(() => {
+      expect(screen.getByTestId("state").textContent).toBe("off");
+    });
+
+    // 300 > 298 + 1 = 299 成立 → 进入溢出
+    availableWidth = 298;
+    act(() => triggerResize?.());
+    await waitFor(() => {
+      expect(screen.getByTestId("state").textContent).toBe("on:8100");
+    });
+  });
 });

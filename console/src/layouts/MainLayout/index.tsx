@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Layout, Spin } from "antd";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-// [WorkBuddy|2026-10-24] 原因：侧边栏重构（docs/design/sidebar-refactor/PLAN-V2.md P1） 概述：以 cpd 新组件 ChatSidebar 替换旧 Sidebar 挂载，旧组件保留至 P5 验收通过后删除
+// [ZzNo1|2026-10-24] 原因：侧边栏重构（docs/design/sidebar-refactor/PLAN-V2.md P1） 概述：以 cpd 新组件 ChatSidebar 替换旧 Sidebar 挂载，旧组件保留至 P5 验收通过后删除
 import ChatSidebar from "@/cpd/components/ChatSidebar";
 // [ZzNo1|2026-10-29] 原因：顶部区域重构（docs/design/topbar-refactor/PLAN.md） 概述：挂载全局 TopBar 常驻顶栏，旧 Header 同步下线（源码保留不删）
 import TopBar from "@/cpd/components/TopBar";
@@ -58,10 +58,10 @@ export default function MainLayout({ hubMode = false }: { hubMode?: boolean }) {
         <RouteDocumentTitle title={pageTitle} />
         <AmbientLight />
         {/* [ZzNo1|2026-10-29] 原因：顶部区域重构（PLAN §4.1 方案A） 概述：TopBar 横跨全宽常驻最顶，内容行下沉至 mainBody */}
-        {/* [ZzNo1|2026-10-30] 原因：设置页侧栏菜单显示时顶栏入口无对应目标 概述：向 TopBar 传入 actionsDisabled 禁用收起/搜索按钮 */}
-        <TopBar actionsDisabled={settingsCenterActive} />
+        {/* [ZzNo1|2026-11-05] 原因：收起/搜索入口迁入聊天侧栏，顶栏改为常驻品牌信息（Logo/名称/版本号） 概述：移除 actionsDisabled 传参，设置页禁用逻辑随入口一并删除 */}
+        <TopBar />
         <div className={styles.mainBody}>
-          {/* [WorkBuddy|2026-10-24] 原因：侧边栏重构 P1 接线 概述：挂载点替换为新 ChatSidebar，props 契约不变 */}
+          {/* [ZzNo1|2026-10-24] 原因：侧边栏重构 P1 接线 概述：挂载点替换为新 ChatSidebar，props 契约不变 */}
           {!settingsCenterActive && (
             <ChatSidebar selectedKey={selectedKey} hubMode={hubMode} />
           )}
@@ -72,10 +72,7 @@ export default function MainLayout({ hubMode = false }: { hubMode?: boolean }) {
             }`}
           >
             {/* [ZzNo1|2026-10-29] 原因：顶部区域重构（PLAN §2 决策1） 概述：旧 Header 整体下线（Header.tsx 源码保留不删），顶部区域职责由全局 TopBar 承接 */}
-            <Content
-
-              className="page-container"
-            >
+            <Content className="page-container">
               <ConsolePollService />
               <AgentStatusPollingController />
               <Slot name="content.statusBar" kind="fill" />
@@ -97,7 +94,6 @@ export default function MainLayout({ hubMode = false }: { hubMode?: boolean }) {
                         <Route
                           key={r.id}
                           path={r.path}
-
                           element={
                             <PageShell
                               title={getRouteTitle(r, i18n.language)}

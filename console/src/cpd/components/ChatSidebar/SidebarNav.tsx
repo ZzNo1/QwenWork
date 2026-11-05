@@ -1,10 +1,30 @@
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Tooltip } from "antd";
-import { Puzzle } from "lucide-react";
+import {
+  AlarmClockCheck,
+  BookOpenText,
+  Puzzle,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import type { FlatMenuEntry } from "@/layouts/registry/adapter";
 import { openExternalLink } from "@/utils/openExternalLink";
 import styles from "./index.module.less";
+
+/**
+ * 导航图标覆盖（2026-11-05 用户裁决：替换四项菜单图标）：
+ * 定时任务 → alarm-clock-check / 技能 → sparkles / 知识库 → book-open-text /
+ * 项目 → users。在 cpd 消费端覆盖而非改 registry（builtinMenu 为存量公共
+ * 数据源，设置侧栏等其它消费方保持原图标；设置侧栏属并行任务不越界）。
+ */
+const NAV_ICON_OVERRIDES: Record<string, ReactNode> = {
+  "core.cron-jobs": <AlarmClockCheck size={16} aria-hidden />,
+  "core.skills": <Sparkles size={16} aria-hidden />,
+  "core.knowledge-base": <BookOpenText size={16} aria-hidden />,
+  "core.projects": <Users size={16} aria-hidden />,
+};
 
 export interface SidebarNavProps {
   /** registry 管线拍平并排序后的导航项 */
@@ -52,7 +72,9 @@ export default function SidebarNav({
             }}
           >
             <span className={styles.sbNavIcon}>
-              {entry.icon ?? <Puzzle size={16} />}
+              {NAV_ICON_OVERRIDES[entry.key] ?? entry.icon ?? (
+                <Puzzle size={16} />
+              )}
             </span>
             <span className={styles.sbLabel}>{entry.label}</span>
           </button>

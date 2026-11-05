@@ -1,6 +1,6 @@
 # QwenPaw Console 前端 Vibe Coding 开发规约
 
-> 版本：v1.1 | 生效日期：2026-10-22 | 适用于 `console/` 下全部前端代码改动
+> 版本：v1.2 | 生效日期：2026-11-05（v1.1 首版 2026-10-22）| 适用于 `console/` 下全部前端代码改动
 >
 > 受众：所有参与 Console 前端开发的工程师与 AI 编码代理（vibe coding 工具）
 >
@@ -166,7 +166,8 @@ cpd/pages ──→ cpd/components ──→ cpd/hooks / stores / utils / api
 // [<改动人>|<YYYY-MM-DD>] 原因：<为什么改> 概述：<改了什么>
 ```
 
-- 注释**必须使用中文**（改动人、原因、概述均为中文；改动人可保留工号/花拼等团队惯用标识）。
+- 注释**必须使用中文**（改动人、原因、概述均为中文）。
+- **改动人硬性约束（2026-11-05 用户裁决）**：改动人**必须使用 git 账号名**，**禁止使用应用 / 工具 / 产品名称**（如 WorkBuddy、Cursor、Copilot 等）。AI 辅助生成的改动同样以**执行人的 git 账号**署名——注释里出现应用名称一律视为不合格，code review 直接打回。
 - 任务/需求编号不写入行内注释，统一由 §7 提交规范的 commit message 承载。
 
 正例（`src/layouts/registry/builtinRoutes.tsx`）：
@@ -287,6 +288,7 @@ const SessionExportPage = lazyImportWithRetry("@/cpd/pages/SessionExport");
 - [ ] 目录 / 组件 / 文件命名符合 §3 表格（大驼峰 / useXxx / xxxStore / Xxx.module.less）
 - [ ] 样式统一遵循 `cpd/design/CPD Design` 设计规约 token，无自造色值 / 间距 / 圆角（R-C5）
 - [ ] 存量文件改动仅限 §2.5 白名单，且每处带 §4 中文四要素注释（locales 豁免，靠 commit 溯源）
+- [ ] 四要素注释的**改动人使用 git 账号名**（如 `ZzNo1`），未出现任何应用 / 工具 / 产品名称
 - [ ] 未复制任何存量代码（R-V2）；未引入未经报备的新依赖（R-C7）
 - [ ] 用户可见文案全部走 i18n，`zh.json` 与 `en.json` 两个文件同步补齐，key 带 `cpd.` 前缀
 - [ ] `npm run lint` 通过
@@ -303,7 +305,7 @@ const SessionExportPage = lazyImportWithRetry("@/cpd/pages/SessionExport");
 1. 所有新文件放 console/src/cpd/：跨页面共用组件→cpd/components/<Module>/；页面私有→cpd/pages/<Page>/（层次对应 src/pages）；hooks→cpd/hooks（useXxx.ts）；store→cpd/stores（xxxStore.ts）；接口→cpd/api；类型→cpd/types；常量→cpd/constants；工具→cpd/utils。
 2. 命名：目录与组件大驼峰 PascalCase；组件 export default function PascalName()；样式 Xxx.module.less + camelCase 类名；测试同名 .test.tsx 同目录；import 用 @/ 别名。
 3. 样式统一遵循 console/src/cpd/design/CPD Design（TraeWork 设计系统）：颜色/间距/圆角/字体一律用其 token，禁止硬编码色值与自造样式值；卡片类 UI 遵循 design/CARD-SPEC.md；深色主题靠根元素 data-theme="dark" 切换 token，禁止按主题写 CSS 分支。
-4. 修改存量文件（cpd 之外）仅限接线白名单：路由注册(builtinRoutes.tsx)、页面挂载、Provider 注入、i18n 文案；i18n 只改 src/locales/zh.json 与 src/locales/en.json 两个文件，key 必须 cpd. 前缀；非 JSON 文件必须在改动行上方加中文注释：// [<改动人>|<日期>] 原因：<...> 概述：<...>。
+4. 修改存量文件（cpd 之外）仅限接线白名单：路由注册(builtinRoutes.tsx)、页面挂载、Provider 注入、i18n 文案；i18n 只改 src/locales/zh.json 与 src/locales/en.json 两个文件，key 必须 cpd. 前缀；非 JSON 文件必须在改动行上方加中文注释：// [<改动人>|<日期>] 原因：<...> 概述：<...>；**改动人必须写 git 账号名（如 ZzNo1），禁止写应用 / 工具 / 产品名称（如 WorkBuddy）**。
 5. 禁止：any、@ts-ignore、class 组件、内联 style、硬编码文案、新增全局样式、复制存量代码、注释掉代码保留。TS 校验严格遵循 console 现有配置（strict + noUnusedLocals + noUnusedParameters），禁止开发期间临时关闭/放宽配置再恢复。
 6. 完成定义（缺一不可）：cd console && npm run lint && npm run format:check && npm run test:run 全部通过；涉及路由/构建再跑 npm run build。禁止用类型断言或放宽规则消除报错，必须修根因。
 完整规约见 console/docs/vibe-coding-guide.md。
@@ -396,3 +398,5 @@ feat(console): wire session export route and locales (需求#123)
 | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
 | v1.0 | 2026-10-22 | 首版：cpd 隔离区、命名、留痕、门禁、提交、防耦合全量条款                                                                                                     | WorkBuddy（AI 辅助起草，待团队评审定稿） |
 | v1.1 | 2026-10-22 | 样式统一遵循 cpd/design/CPD Design 规约；i18n 只改 zh/en 两个文件；改动注释改为中文四要素（去掉 CPD 标记与任务号）；R-C1 明确禁止临时开关 TS/ESLint 校验配置 | 按团队反馈修订                           |
+
+| v1.2 | 2026-11-05 | §4.2 新增**改动人硬性约束**：必须使用 git 账号名（如 `ZzNo1`），禁止使用应用 / 工具 / 产品名称（AI 辅助改动同样以执行人 git 账号署名）；附录 A 自查清单与附录 B 注入模板同步 | 按用户裁决修订 |
