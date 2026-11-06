@@ -11,7 +11,7 @@ const t = ((key: string) => key) as unknown as Parameters<
 
 describe("defaultConfig static shape", () => {
   it("carries the brand theme defaults", () => {
-    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（对齐设计规范） 概述：断言 colorPrimary 更新为 #4B3FE3（本文件两处）
+    // [ZzNo1|2026-10-27] 原因：默认品牌色由橘改紫（对齐设计规范） 概述：断言 colorPrimary 更新为 #4B3FE3（本文件两处）
     expect(defaultConfig.theme.colorPrimary).toBe("#4B3FE3");
     expect(defaultConfig.theme.darkMode).toBe(false);
     expect(defaultConfig.theme.prefix).toBe("qwenpaw");
@@ -28,9 +28,8 @@ describe("defaultConfig static shape", () => {
     expect(defaultConfig.sender.attachments).toBe(true);
     expect(defaultConfig.sender).not.toHaveProperty("maxLength");
     expect(defaultConfig.sender.longTextUpload).toBe(false);
-    expect(defaultConfig.sender.disclaimer).toBe(
-      "Works for you, grows with you",
-    );
+    // [ZzNo1|2026-11-06] 原因：输入框下方改为元信息行 概述：断言 disclaimer 标语配置已移除
+    expect(defaultConfig.sender).not.toHaveProperty("disclaimer");
   });
 
   it("carries the welcome defaults with two prompts and an api stub", () => {
@@ -55,9 +54,9 @@ describe("configProvider i18n accessors", () => {
 });
 
 describe("getDefaultConfig", () => {
-  it("overrides the translatable welcome/sender fields while keeping the rest", () => {
+  it("overrides the translatable welcome fields while keeping the rest", () => {
+    // [ZzNo1|2026-11-06] 原因：sender 不再有 disclaimer 配置 概述：移除该断言，保留其余 welcome 覆盖断言
     const cfg = getDefaultConfig(t);
-    expect(cfg.sender.disclaimer).toBe("chat.disclaimer");
     expect(cfg.welcome.greeting).toBe("chat.greeting");
     expect(cfg.welcome.description).toBe("chat.description");
     expect(cfg.welcome.prompts).toEqual([
@@ -72,10 +71,8 @@ describe("getDefaultConfig", () => {
   });
 
   it("does not mutate the shared defaultConfig object", () => {
+    // [ZzNo1|2026-11-06] 原因：disclaimer 已移除 概述：不再断言该字段不被 mutate
     getDefaultConfig(t);
-    expect(defaultConfig.sender.disclaimer).toBe(
-      "Works for you, grows with you",
-    );
     expect(defaultConfig.welcome.greeting).toBe(
       "Hello, how can I help you today?",
     );
@@ -83,9 +80,9 @@ describe("getDefaultConfig", () => {
 
   it("reflects whatever the translate function returns", () => {
     const zh = vi.fn((key: string) => `ZH:${key}`) as unknown as typeof t;
+    // [ZzNo1|2026-11-06] 原因：disclaimer 已移除 概述：移除 ZH:chat.disclaimer 断言
     const cfg = getDefaultConfig(zh);
     expect(cfg.welcome.greeting).toBe("ZH:chat.greeting");
-    expect(cfg.sender.disclaimer).toBe("ZH:chat.disclaimer");
     expect(zh).toHaveBeenCalledWith("chat.greeting");
   });
 });

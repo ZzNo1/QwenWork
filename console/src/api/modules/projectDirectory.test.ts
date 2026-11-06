@@ -94,6 +94,31 @@ describe("projectDirectoryApi", () => {
     );
   });
 
+  // [ZzNo1|2026-11-02] 原因：验证 B2' 前端可选参数不破坏默认行为 概述：断言显式 false 才附加 activate，默认 payload 保持原样
+  it("only sends activate:false when explicitly requested", async () => {
+    await projectDirectoryApi.create("quiet", false);
+    expect(request).toHaveBeenCalledWith(
+      "/workspace/project-directory/create",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "quiet", activate: false }),
+      },
+    );
+
+    await projectDirectoryApi.importLocal("/src/old", "quiet", false);
+    expect(request).toHaveBeenCalledWith(
+      "/workspace/project-directory/import-local",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          path: "/src/old",
+          name: "quiet",
+          activate: false,
+        }),
+      },
+    );
+  });
+
   it("browseDirs URL-encodes path and appends show_hidden when set", async () => {
     await projectDirectoryApi.browseDirs("/ho me", true);
     expect(request).toHaveBeenCalledWith(
@@ -148,6 +173,30 @@ describe("projectDirectoryApi", () => {
     expect(init.method).toBe("POST");
     expect(init.body).toBeInstanceOf(FormData);
     expect((init.body as FormData).get("file")).toBe(file);
+  });
+
+  // [ZzNo1|2026-11-02] 原因：验证上传接口 activate=false 的 URL 传参 概述：断言查询参数仅在显式关闭时追加
+  it("uploadZip appends activate=false only when requested", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ path: "/p", name: "p" }),
+    } as unknown as Response);
+
+    const file = new File(["data"], "proj.zip", {
+      type: "application/zip",
+    });
+    await projectDirectoryApi.uploadZip(file, "proj", false);
+
+    const [url] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      `/api/workspace/project-directory/upload-zip?name=${encodeURIComponent(
+        "proj",
+      )}&activate=false`,
+    );
   });
 
   it("uploadZip throws when response not ok, propagating text", async () => {

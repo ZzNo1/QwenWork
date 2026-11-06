@@ -255,6 +255,7 @@
   background: var(--app-fill-strong);
   color: var(--app-text-tertiary);
 }
+/* [ZzNo1|2026-11-06] 原因：下方行整体高度偏高 概述：触发器高度 32→28px、字号改为 12px */
 .trigger {
   .model-focus();
   display: inline-flex;
@@ -263,13 +264,13 @@
   min-width: 0;
   max-width: 100%;
   height: auto;
-  min-height: max(32px, calc(32px * var(--app-font-scale)));
+  min-height: var(--spacer-28, 28px);
   padding: 0 9px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
   background: transparent;
   color: var(--app-text-secondary);
-  font-size: var(--app-font-body);
+  font-size: var(--body-md-font-size, 12px);
   line-height: 1.35;
   cursor: pointer;
   white-space: nowrap;
@@ -287,13 +288,36 @@
     white-space: nowrap;
   }
 }
+/* [ZzNo1|2026-11-06] 原因：模型选择器使用 DeepSeek 蓝鲸图标 概述：plain 形态鲸鱼 SVG 固定 14px */
+.plainIcon {
+  width: var(--icon-size-14, 14px);
+  height: var(--icon-size-14, 14px);
+  flex: 0 0 var(--icon-size-14, 14px);
+  object-fit: contain;
+}
+
+/* [ZzNo1|2026-11-06] 原因：模型选择器移到输入框下方后需无描边 概述：新增 .plainTrigger 覆盖描边，内边距 0 6px、圆角 8px */
+.plainTrigger {
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    border: 0;
+    background: var(--app-fill);
+    color: var(--app-text);
+  }
+}
+/* [ZzNo1|2026-11-06] 原因：下方行图标需统一尺寸 概述：思考指示器 18→14px */
 .thinkingIndicator {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  width: var(--icon-size-14, 14px);
+  height: var(--icon-size-14, 14px);
+  flex: 0 0 var(--icon-size-14, 14px);
   color: var(--app-text-secondary);
   &[data-state="off"],
   &[data-state="unsupported"] {

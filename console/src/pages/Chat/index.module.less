@@ -196,22 +196,11 @@
   align-items: center;
 }
 
-/* Desktop sender controls share one height and reserve space for their labels.
- * The project control may give back width; approval stays on one line. */
-.senderProjectControl,
+/* [ZzNo1|2026-11-06] 原因：工作目录选择器移出 actionAffix 概述：移除 .senderProjectControl 宽度约束，仅保留审批控件规则 */
 .senderApprovalControl {
   box-sizing: border-box;
   min-height: max(34px, calc(34px * var(--app-font-scale))) !important;
   white-space: nowrap !important;
-}
-
-.senderProjectControl {
-  min-width: 0;
-  max-width: min(220px, 24vw);
-  flex: 1 1 150px !important;
-}
-
-.senderApprovalControl {
   flex: 0 0 auto !important;
 }
 
@@ -257,6 +246,11 @@
       flex: 1;
       display: flex;
       align-items: center;
+    }
+
+    /* [ZzNo1|2026-11-06] 原因：输入框下方行整体偏高 概述：SDK 无标语时的 input-blank 占位由 16px 收至 4px */
+    [class$="-chat-anywhere-input-blank"] {
+      height: var(--spacer-4, 4px);
     }
   }
 
@@ -494,7 +488,7 @@
     gap: 4px;
   }
 
-  .senderProjectControl,
+  /* [ZzNo1|2026-11-06] 原因：工作目录选择器移出 actionAffix 概述：移动端高度规则只保留审批控件 */
   .senderApprovalControl {
     min-height: var(--app-icon-button) !important;
   }

@@ -122,6 +122,8 @@ vi.mock("@agentscope-ai/chat", () => ({
         {props.options?.theme?.rightHeader}
         {props.options?.sender?.prefix}
         {props.options?.sender?.actionAffix}
+        {/* [ZzNo1|2026-11-06] 原因：工作目录选择器移入输入框下方 afterUI 概述：mock 渲染该槽位，保持选择器断言可达 */}
+        {props.options?.sender?.afterUI}
       </div>
     );
   }),
@@ -423,7 +425,8 @@ vi.mock("./components/ApprovalLevelToggle", () => ({
   default: () => <div data-testid="approval-toggle" />,
 }));
 
-vi.mock("../../features/project-directory/SessionProjectDirectory", () => ({
+// [ZzNo1|2026-11-02] 原因：Chat composer 改用新工作目录选择器 概述：覆盖测试 mock 目标同步切换到 cpd 新组件
+vi.mock("@/cpd/components/WorkingDirectoryPicker", () => ({
   default: (props: unknown) => {
     mockSessionProjectDirectory(props);
     return <div data-testid="session-project-directory" />;

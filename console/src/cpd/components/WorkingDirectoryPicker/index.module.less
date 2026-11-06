@@ -1,0 +1,305 @@
+/* CPD token 优先；当前应用未全局加载的 token 回落到同源 --app-* 语义 token。 */
+.triggerAnchor {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.trigger {
+  display: inline-flex;
+  min-width: 0;
+  min-height: var(--spacer-28, 28px);
+  align-items: center;
+  gap: var(--spacer-6, 6px);
+  padding: 0 var(--spacer-6, 6px);
+  border: 0;
+  border-radius: var(--radius-8, 8px);
+  background: transparent;
+  color: var(--text-secondary, var(--app-text-secondary));
+  cursor: pointer;
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-md-font-size, 12px);
+  line-height: var(--body-md-line-height, 18px);
+  box-shadow: none;
+
+  > svg {
+    width: var(--icon-size-14, 14px) !important;
+    height: var(--icon-size-14, 14px) !important;
+    flex: 0 0 var(--icon-size-14, 14px);
+    color: var(--icon-secondary, var(--app-text-secondary));
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--bg-overlay-l1, var(--app-fill));
+    color: var(--text-default, var(--app-text));
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bg-overlay-l2, var(--app-fill-strong));
+    color: var(--text-default, var(--app-text));
+  }
+
+  &:focus-visible {
+    outline: var(--border-width-default, 1px) solid
+      var(--border-brand, var(--app-accent-text));
+    outline-offset: var(--spacer-2, 2px);
+  }
+
+  &:disabled {
+    /* [ZzNo1|2026-11-06] 原因：锁定态不应降低文字可读性 概述：移除 opacity，仅保留禁用鼠标手势 */
+    cursor: not-allowed;
+  }
+}
+
+.compact {
+  padding: var(--spacer-4, 4px);
+}
+
+.triggerName {
+  overflow: hidden;
+  max-width: calc(var(--spacer-40, 40px) * 5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tooltipContent {
+  display: flex;
+  max-width: calc(var(--spacer-40, 40px) * 8);
+  flex-direction: column;
+  gap: var(--spacer-4, 4px);
+  overflow-wrap: anywhere;
+}
+
+.popover {
+  /* 项目 ConfigProvider 使用 prefixCls="qwenpaw"，真实类名为 qwenpaw-*，双前缀同覆盖。
+     antd 的同名规则同为两级选择器（.qwenpaw-popover .qwenpaw-popover-inner），
+     且运行时注入晚于打包 CSS，故此处必须 !important 才能稳定生效。 */
+  :global(.qwenpaw-popover-inner),
+  :global(.ant-popover-inner) {
+    overflow: hidden !important;
+    padding: var(--spacer-4, 4px) !important;
+    border-radius: var(--radius-12, 12px) !important;
+    background: var(--bg-menu, var(--app-surface)) !important;
+  }
+
+  :global(.qwenpaw-popover-inner-content),
+  :global(.ant-popover-inner-content) {
+    color: var(--text-default, var(--app-text));
+  }
+}
+
+.panel {
+  display: flex;
+  width: calc(var(--spacer-40, 40px) * 6.5);
+  max-width: calc(100vw - var(--spacer-16, 16px));
+  flex-direction: column;
+  background: var(--bg-menu, var(--app-surface));
+  color: var(--text-default, var(--app-text));
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size, var(--app-font-body));
+}
+
+.searchArea {
+  padding: var(--spacer-0, 0);
+
+  :global(.qwenpaw-input-affix-wrapper),
+  :global(.ant-input-affix-wrapper) {
+    padding: var(--spacer-6, 6px) var(--spacer-8, 8px);
+    border: 0;
+    border-radius: var(--radius-8, 8px);
+    background: var(--bg-overlay-l1, var(--app-fill));
+    box-shadow: none !important;
+  }
+
+  :global(.qwenpaw-input-affix-wrapper:hover),
+  :global(.ant-input-affix-wrapper:hover),
+  :global(.qwenpaw-input-affix-wrapper-focused),
+  :global(.ant-input-affix-wrapper-focused) {
+    border: 0;
+    background: var(--bg-overlay-l2, var(--app-fill-strong));
+    box-shadow: none !important;
+  }
+
+  :global(.qwenpaw-input),
+  :global(.ant-input) {
+    border: 0;
+    background: transparent;
+    box-shadow: none !important;
+    color: var(--text-default, var(--app-text));
+  }
+
+  :global(.qwenpaw-input)::placeholder,
+  :global(.ant-input)::placeholder {
+    color: var(--text-tertiary, var(--app-text-tertiary));
+  }
+
+  :global(.qwenpaw-input-prefix),
+  :global(.ant-input-prefix) {
+    color: var(--icon-secondary, var(--app-text-secondary));
+  }
+}
+
+.directoryList {
+  display: flex;
+  min-height: var(--spacer-32, 32px);
+  max-height: calc(var(--spacer-40, 40px) * 6);
+  flex-direction: column;
+  gap: var(--spacer-2, 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--spacer-4, 4px) var(--spacer-0, 0);
+}
+
+.pathTooltip {
+  :global(.qwenpaw-tooltip-inner),
+  :global(.ant-tooltip-inner) {
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+}
+
+.directoryItem {
+  display: grid;
+  width: 100%;
+  min-height: var(--spacer-32, 32px);
+  grid-template-columns: var(--icon-size-16, 16px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacer-6, 6px);
+  padding: var(--spacer-4, 4px) var(--spacer-8, 8px);
+  border: 0;
+  border-radius: var(--radius-8, 8px);
+  background: transparent;
+  color: var(--text-default, var(--app-text));
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+
+  &:hover {
+    background: var(--bg-overlay-l2, var(--app-fill-strong));
+  }
+
+  &:active {
+    background: var(--bg-overlay-l3, var(--app-fill-strong));
+  }
+
+  &:focus-visible {
+    outline: var(--border-width-default, 1px) solid
+      var(--border-brand, var(--app-accent-text));
+    outline-offset: calc(var(--spacer-2, 2px) * -1);
+  }
+}
+
+.folderIcon {
+  color: var(--icon-secondary, var(--app-text-secondary));
+}
+
+.directoryName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.listStatus {
+  display: flex;
+  min-height: var(--spacer-32, 32px);
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacer-8, 8px);
+  padding: var(--spacer-6, 6px) var(--spacer-8, 8px);
+  color: var(--text-tertiary, var(--app-text-tertiary));
+  font-size: var(--body-md-font-size, var(--app-font-caption));
+  text-align: center;
+
+  button {
+    padding: var(--spacer-0, 0);
+    border: 0;
+    background: transparent;
+    color: var(--text-brand, var(--app-accent-text));
+    cursor: pointer;
+    font: inherit;
+
+    &:focus-visible {
+      outline: var(--border-width-default, 1px) solid
+        var(--border-brand, var(--app-accent-text));
+      outline-offset: var(--spacer-2, 2px);
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-2, 2px);
+  padding: var(--spacer-4, 4px) var(--spacer-0, 0) var(--spacer-0, 0);
+  border-top: var(--border-width-default, 1px) solid
+    var(--border-neutral-l1, var(--app-border));
+}
+
+.actionItem {
+  display: flex;
+  width: 100%;
+  min-height: var(--spacer-32, 32px);
+  align-items: center;
+  gap: var(--spacer-8, 8px);
+  padding: var(--spacer-4, 4px) var(--spacer-8, 8px);
+  border: 0;
+  border-radius: var(--radius-8, 8px);
+  background: transparent;
+  color: var(--text-default, var(--app-text));
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-overlay-l2, var(--app-fill-strong));
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bg-overlay-l3, var(--app-fill-strong));
+  }
+
+  &:focus-visible {
+    outline: var(--border-width-default, 1px) solid
+      var(--border-brand, var(--app-accent-text));
+    outline-offset: calc(var(--spacer-2, 2px) * -1);
+  }
+
+  &:disabled {
+    color: var(--text-disabled, var(--app-disabled-text));
+    cursor: not-allowed;
+  }
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-8, 8px);
+}
+
+.modalHint {
+  margin: var(--spacer-0, 0);
+  color: var(--text-tertiary, var(--app-text-tertiary));
+  font-size: var(--body-md-font-size, var(--app-font-caption));
+  line-height: var(--body-md-line-height, 18px);
+}
+
+.modalError {
+  color: var(--status-error-default, var(--app-error-text));
+  font-size: var(--body-md-font-size, var(--app-font-caption));
+  line-height: var(--body-md-line-height, 18px);
+}
+
+.spin {
+  animation: workingDirectorySpin 1s linear infinite;
+}
+
+@keyframes workingDirectorySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

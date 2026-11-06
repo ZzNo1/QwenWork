@@ -149,7 +149,8 @@ import {
   stripScrollHeadlineTextBlocks,
 } from "./headlineFilter";
 import FilesDrawer from "../../features/files-workspace/FilesDrawer";
-import SessionProjectDirectory from "../../features/project-directory/SessionProjectDirectory";
+// [ZzNo1|2026-11-02] 原因：重构 Chat composer 工作目录选择器 概述：仅替换本页挂载组件，旧组件继续服务其他使用方
+import WorkingDirectoryPicker from "@/cpd/components/WorkingDirectoryPicker";
 import TerminalDock from "../../features/terminal/TerminalDock";
 import { useTerminalEnabled } from "../../features/terminal/useTerminalEnabled";
 import { migrateTerminalGroup } from "../../features/terminal/terminalIdentity";
@@ -264,6 +265,8 @@ import {
   stopBackgroundWatchersNotInSession,
 } from "../../hooks/useBackgroundTaskWatcher";
 import ApprovalLevelToggle from "./components/ApprovalLevelToggle";
+// [ZzNo1|2026-11-06] 原因：输入框下方元信息行需复用新组件 概述：新增 ComposerMetaRow import
+import ComposerMetaRow from "@/cpd/pages/Chat/ComposerMetaRow";
 import HarnessApprovalToggle from "./components/HarnessApprovalToggle";
 import HarnessModelSelector from "./components/HarnessModelSelector";
 import { useAgentRunningConfigApprovalLevel } from "../../hooks/useAgentRunningConfigApprovalLevel";
@@ -3769,7 +3772,7 @@ export default function ChatPage() {
       locale,
     );
     const extColorPrimary = extScalar[ChatScalar.themeColorPrimary]?.value;
-    // [WorkBuddy|2026-10-27] 原因：默认品牌色由橘改紫（与全局 accent 对齐） 概述：聊天主题主色兜底值 #FF7F16→#4B3FE3，仅 defaultConfig 缺省时生效
+    // [ZzNo1|2026-10-27] 原因：默认品牌色由橘改紫（与全局 accent 对齐） 概述：聊天主题主色兜底值 #FF7F16→#4B3FE3，仅 defaultConfig 缺省时生效
     const configuredColorPrimary = toChatThemeHex(
       isDark
         ? previewTheme.dark?.accent ?? previewTheme.accent
@@ -3784,10 +3787,7 @@ export default function ChatPage() {
       extScalar[ChatScalar.senderPlaceholder]?.value,
       locale,
     );
-    const extDisclaimer = resolveLocalized(
-      extScalar[ChatScalar.senderDisclaimer]?.value,
-      locale,
-    );
+    // [ZzNo1|2026-11-06] 原因：下方行占用 afterUI，原标语下线 概述：移除 extDisclaimer 读取
 
     // Whole-section render overrides (plugin can fully replace welcome / leftHeader)
     const extWelcomeRenderEntry = extScalar[ChatScalar.welcomeRender];
@@ -4071,6 +4071,7 @@ export default function ChatPage() {
             />
           </>
         ) : undefined,
+        // [ZzNo1|2026-11-06] 原因：模型选择器移到输入框下方 概述：QwenPaw 后端的 SessionThinking 从 prefix 移出，Harness 选择器保持原位
         prefix: (
           <>
             {whisperEnabled ? (
@@ -4085,18 +4086,13 @@ export default function ChatPage() {
                 compact={isMobile}
               />
             )}
-            {usesQwenPawBackend ? (
-              <SessionThinking
-                agentId={selectedAgent}
-                sessionId={queueSessionId}
-                chatId={backendChatId}
-              />
-            ) : backendCapabilities?.model_selection ? (
+            {!usesQwenPawBackend && backendCapabilities?.model_selection ? (
               <HarnessModelSelector providerId={selectedAgentBackend} />
             ) : null}
             {pluginSenderPrefix}
           </>
         ),
+        // [ZzNo1|2026-11-06] 原因：工作目录选择器移到输入框下方 概述：从 actionAffix 移除 WorkingDirectoryPicker，仅保留上下文与审批控件
         actionAffix: (
           <span
             className={`${styles.senderActionAffix} ${
@@ -4110,20 +4106,6 @@ export default function ChatPage() {
                   onNew={handleNewCommand}
                 />
               </span>
-            )}
-            {usesQwenPawBackend && (
-              <SessionProjectDirectory
-                scope={sessionScope}
-                compact={isMobile || compactSender}
-                className={[
-                  !isMobile && !compactSender
-                    ? styles.senderProjectControl
-                    : "",
-                  isMobile || compactSender ? styles.mobileComposerControl : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              />
             )}
             {usesQwenPawBackend ? (
               <ApprovalLevelToggle
@@ -4156,6 +4138,25 @@ export default function ChatPage() {
             ) : null}
           </span>
         ),
+        // [ZzNo1|2026-11-06] 原因：工作目录与模型选择器需展示在输入框下方 概述：afterUI 承载元信息行，原 disclaimer 标语配置同步下线
+        afterUI: usesQwenPawBackend ? (
+          <ComposerMetaRow
+            leading={
+              <WorkingDirectoryPicker
+                compact={isMobile || compactSender}
+                scope={sessionScope}
+              />
+            }
+            trailing={
+              <SessionThinking
+                agentId={selectedAgent}
+                chatId={backendChatId}
+                plain
+                sessionId={queueSessionId}
+              />
+            }
+          />
+        ) : undefined,
         ...(supportsAttachments
           ? {
               attachments: {
@@ -4192,8 +4193,8 @@ export default function ChatPage() {
               },
             }
           : {}),
+        // [ZzNo1|2026-11-06] 原因：标语配置已下线 概述：不再向 sender 传 disclaimer
         placeholder: extPlaceholder ?? t("chat.inputPlaceholder"),
-        ...(extDisclaimer !== undefined ? { disclaimer: extDisclaimer } : {}),
         suggestions: [...baseSuggestions, ...activePluginSuggestions],
       },
       session: {

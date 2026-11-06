@@ -60,13 +60,20 @@ export const projectDirectoryApi = {
       body: JSON.stringify({ path }),
     }),
 
-  /** Create a new empty project directory and git init it. */
-  create: (name: string) =>
+  /**
+   * Create a new empty project directory and git init it.
+   * `activate=false` keeps it out of the agent defaults (CPD picker).
+   */
+  // [ZzNo1|2026-11-02] 原因：工作目录选择器新建目录不得轮换 agent 默认 概述：新增 activate 可选参数，默认 true 保持原 payload
+  create: (name: string, activate = true) =>
     request<{ path: string; name: string }>(
       "/workspace/project-directory/create",
       {
         method: "POST",
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({
+          name,
+          ...(activate ? {} : { activate: false }),
+        }),
       },
     ),
 
@@ -75,14 +82,19 @@ export const projectDirectoryApi = {
 
   /**
    * Copy a local directory into coding_projects/ (excludes node_modules etc.)
-   * and set it as the active project.
+   * and set it as the active project. `activate=false` skips the latter.
    */
-  importLocal: (path: string, name?: string) =>
+  // [ZzNo1|2026-11-02] 原因：工作目录选择器导入目录不得轮换 agent 默认 概述：新增 activate 可选参数，默认 true 保持原 payload
+  importLocal: (path: string, name?: string, activate = true) =>
     request<{ path: string; name: string }>(
       "/workspace/project-directory/import-local",
       {
         method: "POST",
-        body: JSON.stringify({ path, name: name || undefined }),
+        body: JSON.stringify({
+          path,
+          name: name || undefined,
+          ...(activate ? {} : { activate: false }),
+        }),
       },
     ),
 
@@ -91,9 +103,11 @@ export const projectDirectoryApi = {
    * Must use fetch directly (not request()) so the browser can set the
    * multipart/form-data Content-Type boundary automatically.
    */
+  // [ZzNo1|2026-11-02] 原因：工作目录选择器上传目录不得轮换 agent 默认 概述：新增 activate 可选参数，true 时保持原 URL 不变
   uploadZip: async (
     zipFile: File,
     name: string,
+    activate = true,
   ): Promise<{ path: string; name: string }> => {
     const formData = new FormData();
     formData.append("file", zipFile);
@@ -101,7 +115,7 @@ export const projectDirectoryApi = {
       getApiUrl(
         `/workspace/project-directory/upload-zip?name=${encodeURIComponent(
           name,
-        )}`,
+        )}${activate ? "" : "&activate=false"}`,
       ),
       {
         method: "POST",

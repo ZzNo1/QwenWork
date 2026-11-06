@@ -18,17 +18,22 @@ import {
 } from "../session-settings/sessionModel";
 import ModelSelector from "../../pages/Chat/ModelSelector";
 import { ProviderIcon } from "../../pages/Settings/Models/components/ProviderIconComponent";
+// [ZzNo1|2026-11-06] 原因：模型选择器需要 DeepSeek 蓝鲸图标 概述：引入本地彩色鲸鱼 SVG，仅用于 plain 形态
+import deepSeekWhaleIcon from "@/cpd/assets/icons/deepseek-whale.svg";
 import { useTurnUsageStore } from "../../pages/Chat/turnUsageStore";
 import styles from "./thinking.module.less";
 
+// [ZzNo1|2026-11-06] 原因：模型选择器需在输入框下方无描边展示 概述：新增可选 plain 形态，默认 false 保持原行为
 export function SessionThinking({
   agentId,
   sessionId,
   chatId,
+  plain = false,
 }: {
   agentId: string;
   sessionId: string;
   chatId?: string | null;
+  plain?: boolean;
 }) {
   const { t } = useTranslation();
   const { message } = useAppMessage();
@@ -218,14 +223,23 @@ export function SessionThinking({
     >
       <button
         type="button"
-        className={styles.trigger}
+        // [ZzNo1|2026-11-06] 原因：下方行需去掉描边 概述：按 plain 追加 plainTrigger 类，其余调用方不受影响
+        className={`${styles.trigger} ${plain ? styles.plainTrigger : ""}`}
         aria-expanded={open}
         aria-label={t("thinkingControl.title")}
       >
-        {view?.provider_id && (
-          <ProviderIcon providerId={view.provider_id} size={16} />
-        )}
-        {view && !view.model && <Plug size={16} aria-hidden="true" />}
+        {/* [ZzNo1|2026-11-06] 原因：下方行需要 DeepSeek 蓝鲸图标 概述：plain 形态固定使用本地鲸鱼 SVG，原 provider 图标只在非 plain 形态使用 */}
+        {plain ? (
+          <img
+            alt=""
+            aria-hidden="true"
+            className={styles.plainIcon}
+            src={deepSeekWhaleIcon}
+          />
+        ) : view?.provider_id ? (
+          <ProviderIcon providerId={view.provider_id} size={14} />
+        ) : null}
+        {!plain && view && !view.model && <Plug size={14} aria-hidden="true" />}
         <span>
           {view?.model_name ||
             (view?.provider_id !== "hub-managed" ? view?.model : undefined) ||
@@ -234,7 +248,8 @@ export function SessionThinking({
         {view?.model && display.level !== "inherit" && (
           <ThinkingIndicator control={view.control} value={display} />
         )}
-        <ChevronDown size={12} />
+        {/* [ZzNo1|2026-11-06] 原因：下方行图标统一 14px 概述：展开箭头 12→14px */}
+        <ChevronDown size={14} />
       </button>
     </ModelPickerPopover>
   );

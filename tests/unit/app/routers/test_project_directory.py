@@ -250,6 +250,22 @@ class TestRequestModels:
         with pytest.raises(Exception):
             pd.CreateProjectRequest()
 
+    # [WorkBuddy|2026-11-02] 原因：验证 B2' 新增参数向后兼容 概述：断言 create/import 的 activate 默认 True 且可显式关闭
+    def test_project_request_activate_defaults_true(self):
+        assert pd.CreateProjectRequest(name="demo").activate is True
+        assert (
+            pd.CreateProjectRequest(name="demo", activate=False).activate
+            is False
+        )
+        assert pd.ImportLocalRequest(path="/tmp/demo").activate is True
+        assert (
+            pd.ImportLocalRequest(
+                path="/tmp/demo",
+                activate=False,
+            ).activate
+            is False
+        )
+
     def test_clone_request_name_optional(self):
         body = pd.CloneProjectRequest(url="https://x/repo.git")
         assert body.name is None

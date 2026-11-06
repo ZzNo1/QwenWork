@@ -221,6 +221,28 @@ class TestCreateProject:
         )
         assert response.status_code == 400
 
+    # [WorkBuddy|2026-11-02] 原因：新选择器新建目录不得轮换 agent 默认 概述：验证 activate=false 时目录创建成功但保存钩子不执行
+    def test_activate_false_skips_default_binding(
+        self,
+        client,
+        workspace_dirs,
+        mock_save_project_dir,
+        monkeypatch,
+    ):
+        async def fake_run(cmd, cwd=None, check=False, timeout=None):
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(pd, "run_command_async", fake_run)
+        response = client.post(
+            "/api/workspace/project-directory/create",
+            json={"name": "quiet", "activate": False},
+        )
+        assert response.status_code == 200
+        assert (
+            workspace_dirs / "coding_projects" / "quiet"
+        ).is_dir()
+        assert mock_save_project_dir == []
+
 
 # ---------------------------------------------------------------------------
 # POST /workspace/project-directory/import-local
@@ -337,6 +359,28 @@ class TestImportLocal:
         assert response.status_code == 200
         assert response.json()["name"] == "demo"
 
+    # [WorkBuddy|2026-11-02] 原因：新选择器导入目录不得轮换 agent 默认 概述：验证 activate=false 时目录完成复制但保存钩子不执行
+    def test_activate_false_skips_default_binding(
+        self,
+        client,
+        fake_home,
+        workspace_dirs,
+        mock_save_project_dir,
+    ):
+        source = _build_source(fake_home)
+        response = client.post(
+            "/api/workspace/project-directory/import-local",
+            json={
+                "path": str(source),
+                "name": "imported-quiet",
+                "activate": False,
+            },
+        )
+        assert response.status_code == 200
+        dest = workspace_dirs / "coding_projects" / "imported-quiet"
+        assert (dest / "README.md").exists()
+        assert mock_save_project_dir == []
+
 
 # ---------------------------------------------------------------------------
 # POST /workspace/project-directory/upload-zip
@@ -426,6 +470,32 @@ class TestUploadZip:
         )
         assert response.status_code == 400
         assert "Symlink in zip not allowed" in response.json()["detail"]
+
+    # [WorkBuddy|2026-11-02] 原因：新选择器上传目录不得轮换 agent 默认 概述：验证 activate=false 时解压成功但保存钩子不执行
+    def test_activate_false_skips_default_binding(
+        self,
+        client,
+        workspace_dirs,
+        mock_save_project_dir,
+        monkeypatch,
+    ):
+        async def fake_resolve_branch(cwd):
+            return "main", False
+
+        monkeypatch.setattr(
+            "qwenpaw.app.routers.git._resolve_branch",
+            fake_resolve_branch,
+        )
+        data = _zip_bytes({"README.md": "hi"})
+        response = client.post(
+            "/api/workspace/project-directory/upload-zip"
+            "?name=zipped-quiet&activate=false",
+            files={"file": ("proj.zip", data, "application/zip")},
+        )
+        assert response.status_code == 200
+        dest = workspace_dirs / "coding_projects" / "zipped-quiet"
+        assert (dest / "README.md").read_text(encoding="utf-8") == "hi"
+        assert mock_save_project_dir == []
 
 
 # ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ import api, { type ChatHistory, type ChatSpec } from "../../../api";
 import { createSdkSessionAdapter } from "../sdkSessionAdapter";
 import { groupChatsByDate } from "../../../utils/chatGroups";
 import type { ExtendedSession } from "../../../stores/sessionListStore";
+import { setPendingProjectDirectory } from "../../../features/project-directory/pendingProjectDirectory";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -42,6 +43,22 @@ describe("createSession owner-epoch singleflight", () => {
   beforeEach(() => {
     sessionApi.resetForTests();
     sessionApi.setActiveAgent("A");
+    sessionStorage.clear();
+  });
+
+  it("新会话创建时用 pending 目录补齐 projectDir，避免先落入默认分组", async () => {
+    setPendingProjectDirectory("A", "new", [
+      { path: "/team/docs", label: null },
+    ]);
+    vi.spyOn(api, "createChat").mockResolvedValue(createdChat("chat-docs"));
+
+    const result = await sessionApi.createSession({ name: "docs" });
+
+    expect(result.session).toMatchObject({
+      projectDir: "/team/docs",
+      projectDirSource: "session",
+      projectDirLabel: null,
+    });
   });
 
   afterEach(() => {

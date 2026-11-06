@@ -180,6 +180,8 @@ def _project_dirs_snapshot(workspace) -> dict:
 
 class CreateProjectRequest(BaseModel):
     name: str
+    # [WorkBuddy|2026-11-02] 原因：新工作目录选择器不应轮换 agent 默认目录 概述：新增 activate 开关，默认 True 保持存量行为
+    activate: bool = True
 
 
 class CreateDirectoryRequest(BaseModel):
@@ -315,7 +317,11 @@ async def set_project(body: SetProjectRequest, request: Request) -> dict:
 
 @router.post("/create", summary="Create a new empty project directory")
 async def create_project(body: CreateProjectRequest, request: Request) -> dict:
-    """Create a new empty directory and initialise a git repo inside it."""
+    """Create a new empty directory and initialise a git repo inside it.
+
+    ``activate=False`` keeps the new directory out of the agent defaults;
+    the default ``True`` preserves the existing Coding Mode behaviour.
+    """
     name = body.name.strip()
     if not name:
         raise HTTPException(
@@ -340,12 +346,13 @@ async def create_project(body: CreateProjectRequest, request: Request) -> dict:
         timeout=None,
     )
 
-    # Set as active project
-    await asyncio.to_thread(
-        _save_project_dir,
-        workspace.agent_id,
-        str(project_path),
-    )
+    # [WorkBuddy|2026-11-02] 原因：新选择器要求新建目录不改动 agent 默认 概述：按 activate 开关决定是否执行 _save_project_dir
+    if body.activate:
+        await asyncio.to_thread(
+            _save_project_dir,
+            workspace.agent_id,
+            str(project_path),
+        )
 
     return {
         "path": str(project_path),
@@ -476,6 +483,8 @@ async def clone_project(
 class ImportLocalRequest(BaseModel):
     path: str
     name: str | None = None  # override destination folder name
+    # [WorkBuddy|2026-11-02] 原因：新工作目录选择器不应轮换 agent 默认目录 概述：新增 activate 开关，默认 True 保持存量行为
+    activate: bool = True
 
 
 # Import-specific sensitive directory names (case-insensitive).
@@ -609,6 +618,9 @@ async def import_local(body: ImportLocalRequest, request: Request) -> dict:
     Common build artifacts (``node_modules``, ``dist``, etc.) are excluded
     to avoid copying large generated directories.  ``.git`` is preserved so
     the existing history is available in the copy.
+
+    ``activate=False`` keeps the imported directory out of the agent
+    defaults; the default ``True`` preserves the existing behaviour.
     """
     workspace = await get_agent_for_request(request)
     source = await asyncio.to_thread(
@@ -738,11 +750,13 @@ async def import_local(body: ImportLocalRequest, request: Request) -> dict:
             ", ".join(excluded_sensitive),
         )
 
-    await asyncio.to_thread(
-        _save_project_dir,
-        workspace.agent_id,
-        str(project_path),
-    )
+    # [WorkBuddy|2026-11-02] 原因：新选择器要求导入目录不改动 agent 默认 概述：按 activate 开关决定是否执行 _save_project_dir
+    if body.activate:
+        await asyncio.to_thread(
+            _save_project_dir,
+            workspace.agent_id,
+            str(project_path),
+        )
 
     result: dict = {
         "path": str(project_path),
@@ -763,14 +777,21 @@ async def upload_zip(
         ...,
         description="Destination folder name inside coding_projects/",
     ),
+    # [WorkBuddy|2026-11-02] 原因：新选择器上传目录不应轮换 agent 默认目录 概述：新增 activate 查询参数，默认 True 保持存量行为
+    activate: bool = Query(
+        True,
+        description="Set the extracted directory as the agent default",
+    ),
     file: UploadFile = File(
         ...,
         description="Zip archive of the project folder",
     ),
 ) -> dict:
-    """Extract *file* (zip) into ``coding_projects/<name>/`` and activate it.
+    """Extract *file* (zip) into ``coding_projects/<name>/``.
 
-    The endpoint guards against zip-slip by validating each member path before
+    ``activate=False`` keeps the extracted directory out of the agent
+    defaults; the default ``True`` preserves the existing behaviour. The
+    endpoint guards against zip-slip by validating each member path before
     extraction.
     """
     workspace = await get_agent_for_request(request)
@@ -820,11 +841,13 @@ async def upload_zip(
     if needs_init:
         await _auto_init_repo(project_path)
 
-    await asyncio.to_thread(
-        _save_project_dir,
-        workspace.agent_id,
-        str(project_path),
-    )
+    # [WorkBuddy|2026-11-02] 原因：新选择器要求上传目录不改动 agent 默认 概述：按 activate 开关决定是否执行 _save_project_dir
+    if activate:
+        await asyncio.to_thread(
+            _save_project_dir,
+            workspace.agent_id,
+            str(project_path),
+        )
     return {"path": str(project_path), "name": project_path.name}
 
 

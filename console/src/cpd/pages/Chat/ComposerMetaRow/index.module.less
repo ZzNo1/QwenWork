@@ -1,0 +1,28 @@
+/* composer 输入框下方元信息行：与输入框同宽，左目录、右模型。 */
+.row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacer-8, 8px);
+  /* [ZzNo1|2026-11-06] 原因：下方行与输入框间距偏大 概述：margin-top 由 6px 收至 4px */
+  margin-top: var(--spacer-4, 4px);
+}
+
+.leading {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  overflow: hidden;
+}
+
+.trailing {
+  display: inline-flex;
+  max-width: 60%;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+}

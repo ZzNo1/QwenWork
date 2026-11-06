@@ -20,6 +20,8 @@ import { useTurnUsageStore } from "../turnUsageStore";
 import { extractClientMessageId } from "../../../utils/clientMessageId";
 import { useMessageQueueStore } from "../../../stores/messageQueueStore";
 import { syncSessionsGlobal } from "../../../stores/sessionListStore";
+// [ZzNo1|2026-11-06] 原因：新建会话需在首条消息落库前就带上待绑定目录 概述：引入 pending 目录读取
+import { getPendingProjectDirs } from "../../../features/project-directory/pendingProjectDirectory";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1810,9 +1812,19 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
           }
           // Publish the same metadata as a list refresh on the first render;
           // missing timestamps would briefly place a new Chat in Earlier.
+          // [ZzNo1|2026-11-06] 原因：新建会话在首条消息落库前缺少目录字段会先落入默认分组 概述：用 pending 主目录补齐乐观会话的 projectDir/source/label
+          const pending = getPendingProjectDirs(owner.agentId, "new");
+          const pendingPrimary = pending?.dirs[0];
           const extended = {
             ...this.createEmptySession(chat.id, owner),
             ...chatSpecToSession(chat),
+            ...(pendingPrimary
+              ? {
+                  projectDir: pendingPrimary.path,
+                  projectDirSource: "session",
+                  projectDirLabel: pendingPrimary.label,
+                }
+              : {}),
             realId: chat.id,
             sessionId: chat.session_id || runtimeSessionId,
           };
