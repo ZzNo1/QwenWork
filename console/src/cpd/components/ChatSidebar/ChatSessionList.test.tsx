@@ -453,6 +453,49 @@ describe("ChatSessionList P3", () => {
     expect(screen.getByText("Gamma")).toBeTruthy();
   });
 
+  it("dir 视图：一键收起 / 展开全部项目（2026-11-05 新增）", () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Alpha", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+      makeSession("s2", "Beta", {
+        projectDir: "/work/proj-b",
+        projectDirSource: "session",
+        projectDirLabel: "Proj B",
+      }),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 默认全部展开 → 按钮语义为「收起全部项目」
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse all projects" }),
+    );
+    expect(screen.queryByText("Alpha")).toBeNull();
+    expect(screen.queryByText("Beta")).toBeNull();
+    expect(
+      JSON.parse(
+        window.localStorage.getItem("cpd.sidebar.projectCollapsed") ?? "[]",
+      ),
+    ).toEqual(expect.arrayContaining(["/work/proj-a", "/work/proj-b"]));
+
+    // 收起后按钮切换为「展开全部项目」，点击恢复全部可见
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand all projects" }),
+    );
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("Beta")).toBeTruthy();
+    expect(
+      JSON.parse(
+        window.localStorage.getItem("cpd.sidebar.projectCollapsed") ?? "[]",
+      ),
+    ).toEqual([]);
+  });
+
   it("dir 视图：点击项目行折叠/展开组内会话", async () => {
     window.localStorage.setItem("cpd.sidebar.view", "dir");
     mocks.sessionData.sortedSessions = [

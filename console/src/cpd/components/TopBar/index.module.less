@@ -71,22 +71,26 @@
   object-fit: contain;
 }
 
-/* 名称 + 版本号基线容器：align-items: baseline 让版本号文字基线与名称图片
-   底缘（字标基线）对齐（用户裁决 2026-11-05：与名称下划线对齐） */
+/* 名称 + 版本号容器（2026-11-05 用户裁决）：
+   - 高度锁定 = 名称高度 20px，容器在 32px 顶栏内居中 → 名称盒中线与 Logo
+     （28px，居中）中线严格重合；
+   - align-items: baseline → 版本号文字基线与名称图片底缘（字标基线）对齐；
+     版本号降部溢出容器底部但不裁切（顶栏内仍有空间）。 */
 .tbBrandText {
   display: inline-flex;
   flex: none;
   align-items: baseline;
+  height: 20px;
   gap: 10px;
 }
 
-/* 系统名称字标（ClawPartner 透明 PNG 派生资产）：22px 高（用户裁决 2026-11-05），
+/* 系统名称字标（ClawPartner 透明 PNG 派生资产）：20px 高（用户裁决 2026-11-05），
    宽高比 ≈ 7.34:1 */
 .tbName {
   display: block;
   flex: none;
   width: auto;
-  height: 22px;
+  height: 20px;
   object-fit: contain;
 }
 

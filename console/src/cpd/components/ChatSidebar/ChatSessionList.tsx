@@ -109,6 +109,10 @@ interface SessionRowData {
   onNewInProject: (path: string | null, label: string | null) => void;
   /** 打开会话搜索浮层（2026-11-05：入口迁入视图分区标题行） */
   onOpenSearch: () => void;
+  /** 一键展开 / 收起全部项目（2026-11-05：dir 视图标题行悬浮按钮） */
+  onToggleAllProjects: () => void;
+  /** 全部项目是否展开（决定一键按钮的图标与动作语义） */
+  allProjectsExpanded: boolean;
   /** 会话 → 待处理语义（approval=工具审批 / confirm=策略确认），按根会话上浮 */
   pendingBySession: ReadonlyMap<string, "approval" | "confirm">;
   onSelect: (sessionId: string) => void;
@@ -146,6 +150,13 @@ const VirtualRow = React.memo(function VirtualRow({
           // 搜索入口只挂在带视图切换钮的分区标题行（会话 / 工作目录），
           // 置顶分区与搜索结果分区不渲染（2026-11-05 用户裁决）
           onSearch={row.showViewToggle ? data.onOpenSearch : undefined}
+          // 一键展开/收起仅 dir 视图的「工作目录」标题行（2026-11-05 新增）
+          onToggleAllProjects={
+            row.showViewToggle && data.viewMode === "dir"
+              ? data.onToggleAllProjects
+              : undefined
+          }
+          allProjectsExpanded={data.allProjectsExpanded}
         />
       </div>
     );
@@ -679,6 +690,35 @@ export default function ChatSessionList({
   );
 
   /**
+   * 一键展开 / 收起全部项目（2026-11-05 用户裁决新增；dir 视图标题行悬浮按钮）：
+   * 图标与动作由「是否全部展开」决定——全部展开 → 收起全部（Minimize2）；
+   * 存在折叠组 → 展开全部（Maximize2）。直接提交折叠集合并持久化，
+   * 不做逐组进出场动画（批量场景下动画叠加反而卡顿）。
+   */
+  const allProjectsExpanded = useMemo(
+    () => dirGroups.every((group) => !collapsedProjects.has(group.key)),
+    [collapsedProjects, dirGroups],
+  );
+
+  const toggleAllProjects = useCallback(() => {
+    setCollapsedProjects((prev) => {
+      const expandAll = dirGroups.some((group) => prev.has(group.key));
+      const next = expandAll
+        ? new Set<string>()
+        : new Set(dirGroups.map((group) => group.key));
+      try {
+        window.localStorage.setItem(
+          PROJECT_COLLAPSED_KEY,
+          JSON.stringify([...next]),
+        );
+      } catch {
+        // 持久化失败不影响交互态
+      }
+      return next;
+    });
+  }, [dirGroups]);
+
+  /**
    * 项目展开 / 收起（用户裁决 2026-10-27：增加过渡动画）：
    * - 收起：先播 140ms 退场动画（行标记 exit），再提交折叠状态；
    * - 展开：立即提交（行标记 enter），220ms 后清除标记。
@@ -807,6 +847,8 @@ export default function ChatSessionList({
       onToggleProject: toggleProject,
       onNewInProject: handleNewInProject,
       onOpenSearch: handleOpenSearch,
+      onToggleAllProjects: toggleAllProjects,
+      allProjectsExpanded,
       pendingBySession,
       onSelect: handleSessionClick,
       onEditStart: handleEditStart,
@@ -827,6 +869,8 @@ export default function ChatSessionList({
       toggleProject,
       handleNewInProject,
       handleOpenSearch,
+      toggleAllProjects,
+      allProjectsExpanded,
       unseenSessionIds,
       pendingBySession,
       viewMode,

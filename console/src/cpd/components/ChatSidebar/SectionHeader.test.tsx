@@ -135,4 +135,52 @@ describe("SectionHeader 分区折叠", () => {
       screen.queryByRole("button", { name: "Search sessions" }),
     ).toBeNull();
   });
+
+  it("一键展开/收起（2026-11-05）：位于搜索钮前方，图标与语义随展开态切换", () => {
+    const onToggleAllProjects = vi.fn();
+    const { rerender } = renderWithProviders(
+      <SectionHeader
+        label="Working directories"
+        count={2}
+        collapsed={false}
+        onToggle={vi.fn()}
+        showViewToggle
+        viewMode="dir"
+        onViewModeChange={vi.fn()}
+        onSearch={vi.fn()}
+        onToggleAllProjects={onToggleAllProjects}
+        allProjectsExpanded
+      />,
+    );
+
+    // DOM 顺序：折叠标题区 → 一键展开/收起 → 搜索 → 视图切换
+    let buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(4);
+    expect(buttons[1].getAttribute("aria-label")).toBe("Collapse all projects");
+    expect(buttons[2].getAttribute("aria-label")).toBe("Search sessions");
+
+    // 全部展开态 → Minimize2（收起动作）
+    expect(buttons[1].querySelector(".lucide-minimize-2")).toBeTruthy();
+    fireEvent.click(buttons[1]);
+    expect(onToggleAllProjects).toHaveBeenCalledTimes(1);
+
+    // 存在折叠组 → Maximize2（展开动作）
+    rerender(
+      <SectionHeader
+        label="Working directories"
+        count={2}
+        collapsed={false}
+        onToggle={vi.fn()}
+        showViewToggle
+        viewMode="dir"
+        onViewModeChange={vi.fn()}
+        onSearch={vi.fn()}
+        onToggleAllProjects={onToggleAllProjects}
+        allProjectsExpanded={false}
+      />,
+    );
+    buttons = screen.getAllByRole("button");
+    expect(buttons[1].getAttribute("aria-label")).toBe("Expand all projects");
+    expect(buttons[1].querySelector(".lucide-maximize-2")).toBeTruthy();
+  });
 });

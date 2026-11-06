@@ -815,12 +815,13 @@
   gap: 2px;
 }
 
-/* 会话搜索钮（2026-11-05 用户裁决：从 TopBar 迁入视图分区标题行，
-   位于视图切换钮前方）：
+/* 标题行悬浮动作钮（2026-11-05）：会话搜索钮 + dir 视图「一键展开/收起全部项目」钮
+   （后者位于搜索钮前方）。共用几何与显隐规则：
    - 槽位常驻（宽度始终占位），默认 opacity 0 + pointer-events none，
      悬浮标题行 / 键盘聚焦时显形——出现与消失均不引起任何布局位移；
-   - 几何与 .sbViewBtn 一致（26px 高、左右 6px），两钮图标同线。 */
-.sbSearchBtn {
+   - 几何与 .sbViewBtn 一致（26px 高、左右 6px），各钮图标同线。 */
+.sbSearchBtn,
+.sbExpandAllBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -848,7 +849,8 @@
   }
 }
 
-.sbGroupHead:hover .sbSearchBtn {
+.sbGroupHead:hover .sbSearchBtn,
+.sbGroupHead:hover .sbExpandAllBtn {
   opacity: 1;
   pointer-events: auto;
 }
