@@ -20,11 +20,14 @@ import {
   ArrowLeft,
   Bot,
   Bug,
+  ChartNoAxesCombined,
   Cpu,
   Download,
   Gauge,
   Globe,
   HeartPulse,
+  History,
+  MessagesSquare,
   Mic,
   Plug,
   Radio,
@@ -53,6 +56,7 @@ import {
 import { useAgentStore } from "@/stores/agentStore";
 import { supportsPortabilityImport } from "@/utils/agentBackend";
 import GeneralSettings from "./GeneralSettings";
+import { useModelsMenuEnabled } from "./useSettingsFeatureFlags";
 import SettingsAgentSelector from "./SettingsAgentSelector";
 import styles from "./index.module.less";
 import {
@@ -83,6 +87,28 @@ interface SettingsGroupDefinition {
   fallback: string;
   pages: SettingsPageDefinition[];
 }
+
+/**
+ * [ZzNo1|2026-11-07] 原因：设置中心需要可逆地隐藏菜单项与页面（用户裁决：语音转写暂不放出）
+ * 概述：按「页面 key / 菜单（路由）id」隐藏设置侧边栏条目——核心页匹配 routeId 或 key，
+ * 扩展页（插件 settings 菜单）匹配菜单 key 或其 route；命中项不进侧栏、不进搜索，
+ * 直达路径 `/settings/<key>` 因 matchedActivePage 为空自动回落 `/settings/general`。
+ * ⚠️ 后续要隐藏其它设置项：把对应 key（如 "voice"）或菜单/路由 id（如 "core.voice-transcription"）
+ * 加进下面的集合即可，无需改其它逻辑。
+ */
+const HIDDEN_SETTINGS_IDS = new Set<string>([
+  "core.voice-transcription", // 语音转写（2026-11-07 用户裁决：不放出该页面）
+]);
+
+const isHiddenSettingsPage = (page: { key: string; routeId?: string }) =>
+  HIDDEN_SETTINGS_IDS.has(page.key) ||
+  (!!page.routeId && HIDDEN_SETTINGS_IDS.has(page.routeId));
+
+/**
+ * [ZzNo1|2026-11-09] 原因：用户裁决「扩展配置」分组（插件 settings 菜单聚合组）
+ * 暂时不放开入口 概述：置 false 时整组隐藏（页面仍可通过直链打开）；后续要放开改回 true。
+ */
+const SHOW_EXTENSION_SETTINGS_GROUP = false;
 
 const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
   {
@@ -188,6 +214,28 @@ const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
         routeId: "core.agent-config",
         Icon: SlidersHorizontal,
       },
+      // [ZzNo1|2026-11-07] 原因：聊天侧栏改白名单后「Agent 统计 / 检查点」两边均无入口
+      // 概述：补入「智能体配置」分组（两者均随所选智能体切换：AgentStats 展示当前智能体、
+      //   Checkpoints 监听 selectedAgent 重载）；「文件」已于 2026-11-09 迁回聊天侧栏（工作区）
+      {
+        key: "agent-stats",
+        labelKey: "nav.agentStats",
+        fallback: "Agent statistics",
+        descriptionKey: "settingsCenter.descriptions.agentStats",
+        descriptionFallback:
+          "Runtime statistics and trends for the current agent",
+        routeId: "core.agent-stats",
+        Icon: ChartNoAxesCombined,
+      },
+      {
+        key: "checkpoints",
+        labelKey: "checkpoints.nav",
+        fallback: "Checkpoints",
+        descriptionKey: "settingsCenter.descriptions.checkpoints",
+        descriptionFallback: "Checkpoints and rollback for the current agent",
+        routeId: "core.checkpoints",
+        Icon: History,
+      },
     ],
   },
   {
@@ -285,6 +333,18 @@ const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
         routeId: "core.debug",
         Icon: Bug,
       },
+      // [ZzNo1|2026-11-07] 原因：聊天侧栏改白名单后「会话」两边均无入口
+      // 概述：补入「全局设置」分组（会话页数据源为全局 /chats，不随所选智能体过滤，
+      //   带用户/通道筛选，属跨智能体的全局管理视图）
+      {
+        key: "sessions",
+        labelKey: "nav.sessions",
+        fallback: "Sessions",
+        descriptionKey: "settingsCenter.descriptions.sessions",
+        descriptionFallback: "Review and manage all sessions across agents",
+        routeId: "core.sessions",
+        Icon: MessagesSquare,
+      },
       {
         key: "voice",
         labelKey: "nav.voiceTranscription",
@@ -310,6 +370,8 @@ export default function SettingsCenter() {
   const navigate = useNavigate();
   const routes = useRoutes();
   const { loading: pluginsLoading } = usePlugins();
+  // [ZzNo1|2026-11-09] 用户裁决：模型菜单由接口 enabled 控制（失败默认展示）
+  const modelsMenuEnabled = useModelsMenuEnabled();
   const rawAgentMenu = useMenuItems("primary.agentScoped");
   const rawSettingsMenu = useMenuItems("primary.settings");
   const canImport = useAgentStore(({ selectedAgent, agents }) =>
@@ -330,6 +392,9 @@ export default function SettingsCenter() {
     const coreGroups = SETTINGS_GROUPS.map((group) => ({
       ...group,
       pages: group.pages
+        .filter((page) => !isHiddenSettingsPage(page))
+        // [ZzNo1|2026-11-09] 模型菜单接口开关：enabled=false 时不进侧栏（失败默认展示）
+        .filter((page) => page.key !== "models" || modelsMenuEnabled)
         .filter((page) => !page.routeId || componentByRouteId.has(page.routeId))
         .map((page) => {
           const menuIcon = page.routeId
@@ -347,6 +412,9 @@ export default function SettingsCenter() {
     const extensionPages = flattenMenu(rawSettingsMenu, routes, 16).flatMap(
       (entry): SettingsPageDefinition[] => {
         const item = findMenuItem(rawSettingsMenu, entry.key);
+        // 隐藏项（2026-11-07）：扩展页同样按菜单 key / route 过滤，避免隐蔽回补
+        if (HIDDEN_SETTINGS_IDS.has(entry.key)) return [];
+        if (item?.route && HIDDEN_SETTINGS_IDS.has(item.route)) return [];
         if (item?.route && representedRoutes.has(item.route)) return [];
         if (!entry.path && !entry.href) return [];
         return [
@@ -363,7 +431,8 @@ export default function SettingsCenter() {
         ];
       },
     );
-    return extensionPages.length > 0
+    // [ZzNo1|2026-11-09] 扩展配置分组受开关控制（当前隐藏，直链仍可打开）
+    return extensionPages.length > 0 && SHOW_EXTENSION_SETTINGS_GROUP
       ? [
           ...coreGroups,
           {
@@ -374,7 +443,13 @@ export default function SettingsCenter() {
           },
         ]
       : coreGroups;
-  }, [componentByRouteId, rawAgentMenu, rawSettingsMenu, routes]);
+  }, [
+    componentByRouteId,
+    modelsMenuEnabled,
+    rawAgentMenu,
+    rawSettingsMenu,
+    routes,
+  ]);
 
   const activeKey = pageKeyFromPath(location.pathname);
   const allPages = availableGroups.flatMap((group) => group.pages);

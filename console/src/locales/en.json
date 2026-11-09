@@ -453,6 +453,9 @@
       "tokenUsage": "Usage statistics and trends",
       "backups": "Export, restore and migrate data",
       "debug": "Logs and diagnostics",
+      "agentStats": "Runtime statistics and trends for the current agent",
+      "checkpoints": "Checkpoints and rollback for the current agent",
+      "sessions": "Review and manage all sessions across agents",
       "extension": "Settings provided by an extension"
     },
     "appearanceAndLanguage": "Appearance & language",
@@ -5767,6 +5770,7 @@
       "infoUpdatedAt": "Updated {{time}}",
       "notifications": "Notifications",
       "openSettings": "Open settings",
+      "workspace": "Workspace",
       "awaitingApproval": "Awaiting approval",
       "awaitingConfirm": "Awaiting confirmation",
       "sessionError": "Last turn failed",

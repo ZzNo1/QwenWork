@@ -24,7 +24,8 @@ function SkillMarketplace({
 }) {
   return (
     <div className={styles.page}>
-      <MarketplaceHeader activeSection="skills" />
+      {/* [ZzNo1|2026-11-09] 用户裁决：暂时只提供 Skills，隐藏 应用/插件/Skills 分段切换器 */}
+      <MarketplaceHeader activeSection="skills" showSectionSwitch={false} />
       <MarketPanel installTarget={installTarget} install={install} />
     </div>
   );
@@ -32,7 +33,9 @@ function SkillMarketplace({
 
 export default function MarketplacePage() {
   const [searchParams] = useSearchParams();
-  const tab = searchParams.get("tab");
+  // [ZzNo1|2026-11-09] 原因：用户裁决扩展页暂时只提供 Skills 能力
+  // 概述：无 tab 参数时默认进入 Skills（原默认 Apps），显式 ?tab=plugins/apps 仍可直达
+  const tab = searchParams.get("tab") ?? "skills";
   const selectedAgent = useAgentStore((state) => state.selectedAgent);
   const install = useMarketInstall({ selectedAgent });
 

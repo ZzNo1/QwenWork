@@ -16,11 +16,17 @@ const SECTION_PATHS: Record<MarketplaceSection, string> = {
 interface MarketplaceHeaderProps {
   activeSection: MarketplaceSection;
   extra?: ReactNode;
+  /**
+   * 是否渲染「应用 / 插件 / Skills」分段切换器（默认 true）。
+   * 2026-11-09 用户裁决：扩展页暂时只提供 Skills 能力，传入 false 隐藏。
+   */
+  showSectionSwitch?: boolean;
 }
 
 export function MarketplaceHeader({
   activeSection,
   extra,
+  showSectionSwitch = true,
 }: MarketplaceHeaderProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -49,13 +55,15 @@ export function MarketplaceHeader({
     <PageHeader
       current={t("nav.marketplace", "Extension")}
       center={
-        <Tabs
-          className={styles.sectionSwitch}
-          activeKey={activeSection}
-          items={items}
-          onChange={handleChange}
-          type="segmented"
-        />
+        showSectionSwitch ? (
+          <Tabs
+            className={styles.sectionSwitch}
+            activeKey={activeSection}
+            items={items}
+            onChange={handleChange}
+            type="segmented"
+          />
+        ) : undefined
       }
       extra={extra}
     />

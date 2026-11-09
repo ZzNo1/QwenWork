@@ -210,19 +210,23 @@ describe("ChatSidebar P2 壳体", () => {
       MockResizeObserver as unknown as typeof ResizeObserver;
   });
 
-  it("导航白名单：定时任务 / 技能 / 知识库 / 项目，收件箱移出导航", () => {
+  it("导航白名单：定时任务 / 技能 / 工作区 / 知识库 / 项目，收件箱移出导航", () => {
     renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
 
     const nav = screen.getByRole("navigation");
     expect(nav.textContent).toContain("定时任务");
     expect(nav.textContent).toContain("技能");
+    // [ZzNo1|2026-11-09] 原因：文件入口迁回聊天侧栏并改名「工作区」
+    // 概述：展示名走 i18n 覆盖（测试环境取英文 fallback "Workspace"），原「文件」文案不再出现
+    expect(nav.textContent).toContain("Workspace");
+    expect(nav.textContent).not.toContain("文件");
+    expect(document.querySelector(".lucide-layout-grid")).toBeTruthy();
     // 2026-11-03 用户裁决：技能后追加两个占位入口
     expect(nav.textContent).toContain("知识库");
     expect(nav.textContent).toContain("项目");
     // 收件箱已迁入底栏通知钮（用户裁决 2026-10-28），导航内不再出现
     expect(nav.textContent).not.toContain("收件箱");
-    // 非白名单项（文件 / 模型）不渲染
-    expect(nav.textContent).not.toContain("文件");
+    // 非白名单项（模型）不渲染
     expect(nav.textContent).not.toContain("模型");
     // 底栏通知 / 设置快捷入口已就位
     expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();

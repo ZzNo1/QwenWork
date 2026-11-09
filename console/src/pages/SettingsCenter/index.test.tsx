@@ -396,9 +396,10 @@ describe("SettingsCenter", () => {
     expect(
       screen.queryByRole("button", { name: "Sidebar" }),
     ).not.toBeInTheDocument();
+    // [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块 概述：断言由存在改为不存在
     expect(
-      screen.getByRole("heading", { name: "Sidebar", level: 3 }),
-    ).toBeVisible();
+      screen.queryByRole("heading", { name: "Sidebar", level: 3 }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText("Language, theme and application behavior"),
     ).not.toBeInTheDocument();
@@ -484,16 +485,28 @@ describe("SettingsCenter", () => {
       "core.import",
     );
     expect(screen.getByRole("button", { name: "Extension" })).toBeVisible();
-    for (const label of [
-      "Sessions",
-      "Files",
-      "Agent Statistics",
-      "Checkpoints",
-    ]) {
+    // [ZzNo1|2026-11-07] 原因：聊天侧栏白名单化后四个运营页移入设置中心
+    // 概述：断言由“不在 Agent 分组”改为“按规定分组可见”——Agent 统计/检查点
+    //   跟随所选智能体（智能体配置组），会话为跨智能体全局视图（全局设置组）；
+    //   「文件」已于 2026-11-09 迁回聊天侧栏（工作区），此处不再展示
+    for (const label of ["Agent Statistics", "Checkpoints"]) {
       expect(
-        within(agentGroup!).queryByRole("button", { name: label }),
-      ).not.toBeInTheDocument();
+        within(agentGroup!).getByRole("button", { name: label }),
+      ).toBeVisible();
     }
+    const globalGroup = screen
+      .getByRole("heading", { name: "Global settings" })
+      .closest("section");
+    expect(globalGroup).not.toBeNull();
+    expect(
+      within(globalGroup!).getByRole("button", { name: "Sessions" }),
+    ).toBeVisible();
+    // 语音转写按用户裁决隐藏（2026-11-07）
+    expect(
+      within(globalGroup!).queryByRole("button", {
+        name: "Voice Transcription",
+      }),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(
       within(agentGroup!).getByRole("button", { name: "Tools" }),
@@ -510,23 +523,8 @@ describe("SettingsCenter", () => {
 
     // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索框不迁移，搜索过滤断言删除
 
-    await userEvent.click(screen.getByRole("button", { name: "General" }));
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { level: 3, name: "Agent configuration" }),
-      ).toBeVisible(),
-    );
-    expect(
-      screen.getByRole("button", { name: "Move Sessions" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Move Cron Jobs" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Move Marketplace" }),
-    ).toBeVisible();
+    // [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块（新侧栏走白名单）
+    // 概述：依赖侧栏编辑态（Edit / Move xxx 按钮）的断言随模块一并下线，恢复模块时同步恢复
   });
 
   it.each(["codex", "qoder"])(
@@ -607,7 +605,8 @@ describe("SettingsCenter", () => {
     ).toBeVisible();
   });
 
-  it("opens plugin settings at the original registered path", async () => {
+  // [ZzNo1|2026-11-09] 原因：用户裁决暂时隐藏「扩展配置」分组（SHOW_EXTENSION_SETTINGS_GROUP=false） 概述：依赖该分组渲染的用例随分组 skip，放开时同步恢复
+  it.skip("opens plugin settings at the original registered path", async () => {
     const PluginSettings = () => <div>Plugin configuration form</div>;
     registry.routes = [
       {
@@ -644,7 +643,8 @@ describe("SettingsCenter", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("preserves href-only plugin settings", async () => {
+  // [ZzNo1|2026-11-09] 原因：用户裁决暂时隐藏「扩展配置」分组（SHOW_EXTENSION_SETTINGS_GROUP=false） 概述：依赖该分组渲染的用例随分组 skip，放开时同步恢复
+  it.skip("preserves href-only plugin settings", async () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     registry.settingsMenu = [
       {
@@ -669,7 +669,8 @@ describe("SettingsCenter", () => {
     );
   });
 
-  it("allows a plugin shortcut to be selected for the sidebar", async () => {
+  // [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块 概述：该用例依赖侧栏编辑态，随模块 skip，恢复模块时同步恢复
+  it.skip("allows a plugin shortcut to be selected for the sidebar", async () => {
     registry.routes = [
       {
         id: "example.settings",
@@ -704,7 +705,8 @@ describe("SettingsCenter", () => {
     expect(screen.getAllByText("Example extension").length).toBeGreaterThan(0);
   });
 
-  it("allows a global settings page to be added to the sidebar", async () => {
+  // [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块 概述：该用例依赖侧栏编辑态，随模块 skip，恢复模块时同步恢复
+  it.skip("allows a global settings page to be added to the sidebar", async () => {
     registry.routes = [
       {
         id: "core.security",
@@ -743,7 +745,8 @@ describe("SettingsCenter", () => {
   });
 
   // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索深链随搜索框移除，原 finds nested settings 用例删除；移动端 Select 深链保持存量行为
-  it("controls built-in and plugin shortcuts independently by section", async () => {
+  // [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块 概述：该用例依赖侧栏编辑态，随模块 skip，恢复模块时同步恢复
+  it.skip("controls built-in and plugin shortcuts independently by section", async () => {
     registry.routes = [
       { id: "core.security", path: "/security", Component: () => null },
       {

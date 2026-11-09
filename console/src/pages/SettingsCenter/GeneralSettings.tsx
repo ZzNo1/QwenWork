@@ -70,7 +70,9 @@ import {
   type ThemePreset,
 } from "./themePresets";
 import sliderStyles from "@/components/interaction/NumberSlider.module.less";
-import NavigationSettings from "./NavigationSettings";
+// [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块（新侧栏走白名单，配置不再生效）
+// 概述：导入与下方 section 一并注释保留，恢复时去掉注释即可
+// import NavigationSettings from "./NavigationSettings";
 import baseStyles from "./index.module.less";
 import polish from "./GeneralSettings.module.less";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -535,9 +537,12 @@ export default function GeneralSettings() {
           </Cascade>
         </section>
 
-        <section className={styles.settingsSection} data-setting-block>
+        {/* [ZzNo1|2026-11-07] 原因：用户裁决暂时隐藏「侧边栏」配置模块
+           （新聊天侧栏为白名单硬编码，focusItemIds 配置对其不生效，避免误导）
+           概述：整节注释保留，恢复时去掉注释并恢复上方 import */}
+        {/* <section className={styles.settingsSection} data-setting-block>
           <NavigationSettings />
-        </section>
+        </section> */}
 
         <section className={styles.settingsSection}>
           <Cascade index={1}>

@@ -93,9 +93,10 @@ function renderMarketplace(initialEntry: string, withNavigation = false) {
 }
 
 describe("MarketplacePage", () => {
-  it("shows apps by default", () => {
+  it("shows skills by default", () => {
+    // [ZzNo1|2026-11-09] 原因：用户裁决扩展页默认进入 Skills 概述：原「默认 Apps」断言改为 Skills
     renderMarketplace("/market");
-    expect(screen.getByText("apps-content")).toBeInTheDocument();
+    expect(screen.getByText("skills-content")).toBeInTheDocument();
   });
 
   it("shows plugins from the shared market route", () => {
@@ -122,7 +123,8 @@ describe("MarketplacePage", () => {
     expect(screen.getByTestId("install-queue")).toHaveTextContent("1");
 
     fireEvent.click(screen.getByText("go-apps"));
-    expect(screen.queryByText("skills-content")).not.toBeInTheDocument();
+    // [ZzNo1|2026-11-09] /market 现默认落到 Skills：内容仍在，安装队列保持
+    expect(screen.getByText("skills-content")).toBeInTheDocument();
     expect(screen.getByTestId("install-queue")).toHaveTextContent("1");
 
     fireEvent.click(screen.getByText("go-plugins"));

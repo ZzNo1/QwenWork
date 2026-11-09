@@ -76,6 +76,9 @@ function pendingApprovalsSignature(list: PendingApproval[]): string {
 const SIDEBAR_NAV_ALLOWLIST = [
   "core.cron-jobs",
   "core.skills",
+  // [ZzNo1|2026-11-09] 原因：用户裁决「文件」从设置中心迁回聊天侧栏 概述：排在技能之后，
+  //   侧栏显示名改为「工作区」、图标 LayoutGrid（见 SidebarNav 的 LABEL/ICON 覆盖）
+  "core.files",
   // [ZzNo1|2026-11-03] 用户裁决：技能后追加「知识库 / 项目」占位入口（后续插件接入）
   "core.knowledge-base",
   "core.projects",

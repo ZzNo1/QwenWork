@@ -5,6 +5,7 @@ import { Tooltip } from "antd";
 import {
   AlarmClockCheck,
   BookOpenText,
+  LayoutGrid,
   Puzzle,
   Sparkles,
   Users,
@@ -14,16 +15,26 @@ import { openExternalLink } from "@/utils/openExternalLink";
 import styles from "./index.module.less";
 
 /**
- * 导航图标覆盖（2026-11-05 用户裁决：替换四项菜单图标）：
- * 定时任务 → alarm-clock-check / 技能 → sparkles / 知识库 → book-open-text /
- * 项目 → users。在 cpd 消费端覆盖而非改 registry（builtinMenu 为存量公共
- * 数据源，设置侧栏等其它消费方保持原图标；设置侧栏属并行任务不越界）。
+ * 导航图标覆盖（2026-11-05 用户裁决：替换四项菜单图标；
+ * 2026-11-09 追加「工作区」）：定时任务 → alarm-clock-check / 技能 → sparkles /
+ * 工作区 → layout-grid / 知识库 → book-open-text / 项目 → users。
+ * 在 cpd 消费端覆盖而非改 registry（builtinMenu 为存量公共数据源，
+ * 设置侧栏等其它消费方保持原图标；设置侧栏属并行任务不越界）。
  */
 const NAV_ICON_OVERRIDES: Record<string, ReactNode> = {
   "core.cron-jobs": <AlarmClockCheck size={16} aria-hidden />,
   "core.skills": <Sparkles size={16} aria-hidden />,
+  "core.files": <LayoutGrid size={16} aria-hidden />,
   "core.knowledge-base": <BookOpenText size={16} aria-hidden />,
   "core.projects": <Users size={16} aria-hidden />,
+};
+
+/**
+ * 导航文案覆盖（2026-11-09 用户裁决）：「文件」在聊天侧栏显示为「工作区」。
+ * 只改侧栏展示名，registry 的 nav.files 文案（其它消费方）保持不变。
+ */
+const NAV_LABEL_OVERRIDES: Record<string, { key: string; fallback: string }> = {
+  "core.files": { key: "cpd.sidebar.workspace", fallback: "Workspace" },
 };
 
 export interface SidebarNavProps {
@@ -57,6 +68,10 @@ export default function SidebarNav({
     >
       {entries.map((entry) => {
         const isActive = selectedKey === entry.key;
+        const labelOverride = NAV_LABEL_OVERRIDES[entry.key];
+        const label = labelOverride
+          ? t(labelOverride.key, labelOverride.fallback)
+          : entry.label;
         const button = (
           <button
             key={entry.key}
@@ -76,11 +91,11 @@ export default function SidebarNav({
                 <Puzzle size={16} />
               )}
             </span>
-            <span className={styles.sbLabel}>{entry.label}</span>
+            <span className={styles.sbLabel}>{label}</span>
           </button>
         );
         return collapsed ? (
-          <Tooltip key={entry.key} title={entry.label} placement="right">
+          <Tooltip key={entry.key} title={label} placement="right">
             {button}
           </Tooltip>
         ) : (

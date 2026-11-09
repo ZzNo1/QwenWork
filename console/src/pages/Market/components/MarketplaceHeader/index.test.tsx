@@ -60,4 +60,17 @@ describe("MarketplaceHeader", () => {
       "/market?tab=skills&target=pool",
     );
   });
+
+  it("hides the section switch when showSectionSwitch=false", () => {
+    // [ZzNo1|2026-11-09] 用户裁决：扩展页暂时只提供 Skills，隐藏分段切换器
+    renderWithProviders(
+      <MarketplaceHeader activeSection="skills" showSectionSwitch={false} />,
+      { initialEntries: ["/market"] },
+    );
+
+    expect(screen.queryByText("Apps")).not.toBeInTheDocument();
+    expect(screen.queryByText("Plugins")).not.toBeInTheDocument();
+    expect(screen.queryByText("Skills")).not.toBeInTheDocument();
+    expect(screen.getByText("Extension")).toBeInTheDocument();
+  });
 });

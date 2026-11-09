@@ -453,6 +453,9 @@
       "tokenUsage": "用量统计与趋势",
       "backups": "导出、恢复和迁移数据",
       "debug": "日志与问题诊断",
+      "agentStats": "当前智能体的运行统计与趋势",
+      "checkpoints": "当前智能体的检查点与回滚",
+      "sessions": "跨智能体查看与管理全部会话",
       "extension": "插件提供的设置"
     },
     "appearanceAndLanguage": "外观与语言",
@@ -5787,6 +5790,7 @@
       "infoUpdatedAt": "更新于 {{time}}",
       "notifications": "通知",
       "openSettings": "打开设置",
+      "workspace": "工作区",
       "awaitingApproval": "等待审批",
       "awaitingConfirm": "等待确认",
       "sessionError": "上一轮执行失败",
