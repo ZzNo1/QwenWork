@@ -432,6 +432,32 @@ describe("WorkingDirectoryPicker M1", () => {
     expect(mocks.messageSuccess).toHaveBeenCalledWith("本地文件夹导入成功");
   });
 
+  it("等待原生目录框期间保持“打开本地文件夹”话术", async () => {
+    let resolvePick!: (value: { canceled: true }) => void;
+    mocks.pickLocalDirectory.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePick = resolve;
+      }),
+    );
+
+    render(<WorkingDirectoryPicker scope={scope} />);
+    fireEvent.click(await screen.findByRole("button", { name: "QwenPaw" }));
+    const openButton = await screen.findByRole("button", {
+      name: /打开本地文件夹/,
+    });
+    await waitFor(() => expect(openButton).toBeEnabled());
+    fireEvent.click(openButton);
+
+    await waitFor(() => expect(openButton).toBeDisabled());
+    expect(openButton).toHaveTextContent("打开本地文件夹");
+    expect(
+      screen.queryByText("正在复制文件夹，请稍候"),
+    ).not.toBeInTheDocument();
+
+    resolvePick({ canceled: true });
+    await waitFor(() => expect(openButton).toBeEnabled());
+  });
+
   it("原生路径直接绑定原目录，不复制也不显示复制提示", async () => {
     mocks.pickLocalDirectory.mockResolvedValue({
       canceled: false,

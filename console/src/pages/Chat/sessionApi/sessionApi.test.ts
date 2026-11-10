@@ -14,6 +14,7 @@ import api, { type ChatHistory, type ChatSpec } from "../../../api";
 import { createSdkSessionAdapter } from "../sdkSessionAdapter";
 import { groupChatsByDate } from "../../../utils/chatGroups";
 import type { ExtendedSession } from "../../../stores/sessionListStore";
+import { useSessionListStore } from "../../../stores/sessionListStore";
 import { setPendingProjectDirectory } from "../../../features/project-directory/pendingProjectDirectory";
 
 function deferred<T>() {
@@ -26,7 +27,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function createdChat(id: string): ChatSpec {
+function createdChat(id: string, overrides: Partial<ChatSpec> = {}): ChatSpec {
   return {
     id,
     name: id,
@@ -36,6 +37,7 @@ function createdChat(id: string): ChatSpec {
     created_at: "2026-09-09T00:00:00Z",
     updated_at: "2026-09-09T00:00:00Z",
     meta: {},
+    ...overrides,
   };
 }
 
@@ -44,6 +46,7 @@ describe("createSession owner-epoch singleflight", () => {
     sessionApi.resetForTests();
     sessionApi.setActiveAgent("A");
     sessionStorage.clear();
+    useSessionListStore.setState({ sessions: [], lastUpdated: 0 });
   });
 
   it("新会话创建时用 pending 目录补齐 projectDir，避免先落入默认分组", async () => {
@@ -58,6 +61,47 @@ describe("createSession owner-epoch singleflight", () => {
       projectDir: "/team/docs",
       projectDirSource: "session",
       projectDirLabel: null,
+    });
+    // 乐观会话需在 SDK 激活前就同步到读桥，否则侧栏分组与工作目录触发器会先回退默认态。
+    expect(useSessionListStore.getState().sessions[0]).toMatchObject({
+      id: "chat-docs",
+      realId: "chat-docs",
+      projectDir: "/team/docs",
+      projectDirSource: "session",
+    });
+  });
+
+  it("首轮落库前的列表刷新不会把新会话目录推回默认", async () => {
+    setPendingProjectDirectory("A", "new", [
+      { path: "/team/docs", label: null },
+    ]);
+    vi.spyOn(api, "createChat").mockResolvedValue(createdChat("chat-docs"));
+    const listChats = vi.spyOn(api, "listChats").mockResolvedValue([
+      createdChat("chat-docs", {
+        project_dir: "/team/default",
+        project_dir_source: "agent",
+      }),
+    ]);
+
+    await sessionApi.createSession({ name: "docs" });
+
+    const pendingList = await sessionApi.getSessionList();
+    expect(pendingList.find((s) => s.id === "chat-docs")).toMatchObject({
+      projectDir: "/team/docs",
+      projectDirSource: "session",
+    });
+
+    // 后端确认 session 级绑定后，才以后端值为准。
+    listChats.mockResolvedValue([
+      createdChat("chat-docs", {
+        project_dir: "/team/docs",
+        project_dir_source: "session",
+      }),
+    ]);
+    const confirmed = await sessionApi.getSessionList();
+    expect(confirmed.find((s) => s.id === "chat-docs")).toMatchObject({
+      projectDir: "/team/docs",
+      projectDirSource: "session",
     });
   });
 

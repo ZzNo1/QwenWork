@@ -91,6 +91,17 @@ export function syncSessionsGlobal(sessions: ExtendedSession[]) {
   useSessionListStore.getState().syncSessions(sessions);
 }
 
+/**
+ * Publish a session list to the read bridge only, without pushing it into the
+ * chat library. Used for the optimistic draft created before the SDK has
+ * activated it: outside-context consumers (sidebar grouping, composer
+ * working-directory trigger) must see the same list immediately, otherwise
+ * they fall back to the default state until the SDK sync arrives.
+ */
+export function publishSessionsToStore(sessions: ExtendedSession[]) {
+  useSessionListStore.setState({ sessions, lastUpdated: Date.now() });
+}
+
 // The shared list belongs to one agent at a time. Clear it synchronously on
 // every agent change so consumers (e.g. the simple-mode sidebar) never keep
 // rendering — and navigating to — the previous agent's sessions while the

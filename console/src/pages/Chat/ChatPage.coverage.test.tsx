@@ -1349,6 +1349,7 @@ describe("ChatPage coverage", () => {
 
     expect(result).toMatchObject({
       proceed: true,
+      clear: true,
       query: "/goal do the task",
     });
     expect(submitted.query).toBe("/goal do the task");
@@ -1434,7 +1435,11 @@ describe("ChatPage coverage", () => {
     const beforeSubmit = capturedOptions?.sender?.beforeSubmit;
     const result = await beforeSubmit({ query: "next turn" });
 
-    expect(result).toMatchObject({ proceed: true, query: "next turn" });
+    expect(result).toMatchObject({
+      proceed: true,
+      clear: true,
+      query: "next turn",
+    });
     expect(mockGetChatStatus).toHaveBeenCalledWith(chatId, {
       agentId: "default",
     });

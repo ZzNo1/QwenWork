@@ -3730,6 +3730,9 @@ export default function ChatPage() {
 
       return {
         proceed: true,
+        // 直接发送时在 beforeSubmit 通过后立即消费草稿；否则 SDK 要等请求被接受
+        //（首个响应/流建立）才清空输入框，慢模型下会看起来“点了发送没反应”。
+        clear: true,
         query: prepared,
         session_id: identity.sessionId || undefined,
         context: buildChatSubmissionContext(

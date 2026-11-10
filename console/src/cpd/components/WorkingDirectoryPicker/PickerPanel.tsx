@@ -120,13 +120,7 @@ export default function PickerPanel({
           ) : (
             <FolderOpen size={16} />
           )}
-          <span>
-            {t(
-              isImporting
-                ? "cpd.workingDirectoryPicker.importing"
-                : "cpd.workingDirectoryPicker.openLocalDirectory",
-            )}
-          </span>
+          <span>{t("cpd.workingDirectoryPicker.openLocalDirectory")}</span>
         </button>
         <button
           className={styles.actionItem}

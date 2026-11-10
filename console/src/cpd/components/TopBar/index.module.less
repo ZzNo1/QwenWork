@@ -43,6 +43,11 @@
   background: var(--tb-bg);
   color: var(--tb-text);
   user-select: none;
+  /* [ZzNo1|2026-11-09] 原因：无边框 Electron 窗口需要自绘拖拽区
+     概述：整条顶栏声明为原生拖拽区（按住任意空白/品牌区可拖动窗口）；
+     浏览器 / Tauri 忽略该属性；窗口三键在下方单独声明 no-drag。
+     双击拖拽区的「最大化↔还原」由 Electron 原生处理，无需 JS/IPC。 */
+  -webkit-app-region: drag;
 }
 
 /* 侧栏折叠态：品牌区左内边距 13 → 11px（用户裁决 2026-11-05） */
@@ -111,6 +116,20 @@
   flex: none;
   align-self: stretch;
   align-items: stretch;
+}
+
+/* [ZzNo1|2026-11-10] webview 手动拖拽模式（桥实现 startWindowDrag）：
+   显式退出 CSS 拖拽区——guest 内的 app-region 无法移动宿主窗口，且可能吞掉鼠标事件，
+   改由渲染层 mousedown → IPC → 主进程 setPosition 驱动 */
+.topBar[data-manual-drag="true"] {
+  -webkit-app-region: no-drag;
+}
+
+/* [ZzNo1|2026-11-09] 窗口三键退出拖拽区：drag 区会吞掉鼠标事件，
+   按钮必须 no-drag 才能响应点击 / 悬浮；按钮组整体也声明，避免组内缝隙误拖 */
+.tbWindowControls,
+.tbCtrlBtn {
+  -webkit-app-region: no-drag;
 }
 
 .tbWindowControls {

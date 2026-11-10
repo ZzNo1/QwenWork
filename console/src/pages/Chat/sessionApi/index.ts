@@ -19,7 +19,10 @@ import {
 import { useTurnUsageStore } from "../turnUsageStore";
 import { extractClientMessageId } from "../../../utils/clientMessageId";
 import { useMessageQueueStore } from "../../../stores/messageQueueStore";
-import { syncSessionsGlobal } from "../../../stores/sessionListStore";
+import {
+  publishSessionsToStore,
+  syncSessionsGlobal,
+} from "../../../stores/sessionListStore";
 // [ZzNo1|2026-11-06] 原因：新建会话需在首条消息落库前就带上待绑定目录 概述：引入 pending 目录读取
 import { getPendingProjectDirs } from "../../../features/project-directory/pendingProjectDirectory";
 
@@ -97,6 +100,12 @@ interface ExtendedSession extends IAgentScopeRuntimeWebUISession {
   groupId?: string | null;
   parentSessionId?: string | null;
   rootSessionId?: string | null;
+  /** Effective primary project directory from the backend list. */
+  projectDir?: string | null;
+  /** project_dir source: session | agent | workspace_fallback | request | mode | fork. */
+  projectDirSource?: string | null;
+  /** Session override label for the directory group. */
+  projectDirLabel?: string | null;
 }
 
 export interface SessionIdentity {
@@ -755,6 +764,17 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
 
   private creationVisit = 0;
   private pendingCreatedSessions = new Set<string>();
+  /**
+   * Directory a just-created Chat was bound to, kept until the backend reports
+   * a session-level binding. `listChats` resolves the agent default between
+   * `createChat` and the first turn persisting `session_project_dirs`, which
+   * otherwise makes the sidebar group and the composer trigger jump back to
+   * the default for about a second.
+   */
+  private optimisticSessionDirs = new Map<
+    string,
+    { path: string; label: string | null }
+  >();
 
   /** A new route visit must not join or publish an earlier draft's creation. */
   invalidateSessionCreation(): void {
@@ -793,6 +813,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
     this.invalidateSessionCreation();
     this.resolvePromise = null;
     this.pendingLocalSessionIds.clear();
+    this.optimisticSessionDirs.clear();
     this.sessionRequests.clear();
     this.sessionResultCache.clear();
     this.convertedSessionCache.clear();
@@ -902,6 +923,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
     this.invalidateSessionCreation();
     this.resolvePromise = null;
     this.pendingLocalSessionIds.clear();
+    this.optimisticSessionDirs.clear();
     this.sessionRequests.clear();
     this.sessionResultCache.clear();
     this.convertedSessionCache.clear();
@@ -1250,6 +1272,27 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
   }
 
   /** Apply listChats to sessionList; merge realId and generating by session_id. */
+  /**
+   * Preserve the directory a brand-new Chat was created with until the backend
+   * confirms a session-level binding. Agent/workspace fallbacks coming from
+   * `listChats` are not yet the persisted truth for this Chat.
+   */
+  private applyOptimisticSessionDir(session: ExtendedSession): void {
+    const optimistic = this.optimisticSessionDirs.get(session.id);
+    if (!optimistic) return;
+    const boundByBackend =
+      !!session.projectDir &&
+      session.projectDirSource !== "agent" &&
+      session.projectDirSource !== "workspace_fallback";
+    if (boundByBackend) {
+      this.optimisticSessionDirs.delete(session.id);
+      return;
+    }
+    session.projectDir = optimistic.path;
+    session.projectDirSource = "session";
+    session.projectDirLabel = optimistic.label;
+  }
+
   private applyChatsToSessionList(
     chats: ChatSpec[],
   ): IAgentScopeRuntimeWebUISession[] {
@@ -1300,7 +1343,10 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
         }) as ExtendedSession | undefined;
       }
 
-      if (!existing) return s;
+      if (!existing) {
+        this.applyOptimisticSessionDir(sExt);
+        return s;
+      }
 
       matchedExistingIds.add(existing.id);
 
@@ -1319,6 +1365,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
       if (existing.generating && sExt.status !== "idle") {
         next.generating = existing.generating;
       }
+      this.applyOptimisticSessionDir(next);
       return next as IAgentScopeRuntimeWebUISession;
     });
 
@@ -1813,8 +1860,18 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
           // Publish the same metadata as a list refresh on the first render;
           // missing timestamps would briefly place a new Chat in Earlier.
           // [ZzNo1|2026-11-06] 原因：新建会话在首条消息落库前缺少目录字段会先落入默认分组 概述：用 pending 主目录补齐乐观会话的 projectDir/source/label
-          const pending = getPendingProjectDirs(owner.agentId, "new");
+          // [ZzNo1|2026-11-10] 原因：pending 可能已迁移到 chat id，仍读 "new" 会漏掉 概述：两个键依次兜底
+          const pending =
+            getPendingProjectDirs(owner.agentId, "new") ??
+            getPendingProjectDirs(owner.agentId, chat.id);
           const pendingPrimary = pending?.dirs[0];
+          if (pendingPrimary) {
+            // [ZzNo1|2026-11-10] 原因：后端在首轮落库前把新会话解析为 agent/workspace 默认目录 概述：登记待确认目录，列表重建时保留该绑定
+            this.optimisticSessionDirs.set(chat.id, {
+              path: pendingPrimary.path,
+              label: pendingPrimary.label,
+            });
+          }
           const extended = {
             ...this.createEmptySession(chat.id, owner),
             ...chatSpecToSession(chat),
@@ -1830,6 +1887,8 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
           };
           this.sessionList.unshift(extended);
           this.pendingCreatedSessions.add(chat.id);
+          // [ZzNo1|2026-11-10] 原因：乐观会话只在 SDK 激活后才同步到读桥，期间侧栏分组与工作目录触发器会回退默认态 概述：创建即发布到读桥（不推给 chat library），避免展示闪回
+          publishSessionsToStore(this.sessionList as ExtendedSession[]);
           return { sessions: [...this.sessionList], session: extended };
         })(),
     };
@@ -1858,6 +1917,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
     if (deleteId) await api.deleteChat(deleteId);
 
     // Invalidate LRU cache for the deleted session
+    if (deleteId) this.optimisticSessionDirs.delete(deleteId);
     if (deleteId) this.invalidateConvertedCache(deleteId);
     if (existing?.realId) this.invalidateConvertedCache(existing.realId);
 

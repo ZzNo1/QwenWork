@@ -79,7 +79,7 @@ describe("TopBar", () => {
     ).toBeTruthy();
   });
 
-  it("窗口三键点击走占位 console.log（v1 无具体功能）", () => {
+  it("无桌面桥时窗口三键降级为占位 console.log（Web / Tauri 环境）", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     renderWithProviders(<TopBar />);
     fireEvent.click(screen.getByRole("button", { name: "os.minimize" }));
@@ -87,5 +87,69 @@ describe("TopBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.close" }));
     expect(logSpy).toHaveBeenCalledTimes(3);
     logSpy.mockRestore();
+  });
+
+  it("存在 Electron 桥时窗口三键调用桥方法且不再打日志（2026-11-09）", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const desktop = {
+      selectDirectory: vi.fn(),
+      minimizeWindow: vi.fn(),
+      toggleMaximizeWindow: vi.fn(),
+      closeWindow: vi.fn(),
+    };
+    window.qwenpawDesktop = desktop;
+
+    renderWithProviders(<TopBar />);
+    fireEvent.click(screen.getByRole("button", { name: "os.minimize" }));
+    fireEvent.click(screen.getByRole("button", { name: "os.zoom" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.close" }));
+
+    expect(desktop.minimizeWindow).toHaveBeenCalledTimes(1);
+    expect(desktop.toggleMaximizeWindow).toHaveBeenCalledTimes(1);
+    expect(desktop.closeWindow).toHaveBeenCalledTimes(1);
+    expect(logSpy).not.toHaveBeenCalled();
+
+    delete window.qwenpawDesktop;
+    logSpy.mockRestore();
+  });
+
+  it("webview 手动拖拽：按下/抬起/双击生效，三键区不启动拖拽（2026-11-10）", () => {
+    const desktop = {
+      selectDirectory: vi.fn(),
+      minimizeWindow: vi.fn(),
+      toggleMaximizeWindow: vi.fn(),
+      closeWindow: vi.fn(),
+      startWindowDrag: vi.fn(),
+      endWindowDrag: vi.fn(),
+    };
+    window.qwenpawDesktop = desktop;
+
+    renderWithProviders(<TopBar />);
+    const bar = screen.getByTestId("topbar");
+    // 手动拖拽模式显式退出 CSS 拖拽区（避免 guest 吞事件）
+    expect(bar.getAttribute("data-manual-drag")).toBe("true");
+
+    // 顶栏空白/品牌区按下 → 带上屏幕坐标启动手动拖拽
+    fireEvent.mouseDown(bar, { button: 0, screenX: 120, screenY: 40 });
+    expect(desktop.startWindowDrag).toHaveBeenCalledWith(120, 40);
+
+    // 鼠标抬起（window 监听）→ 结束拖拽
+    fireEvent.mouseUp(document.body);
+    expect(desktop.endWindowDrag).toHaveBeenCalledTimes(1);
+
+    // 双击 → 手动模式下自行切换最大化（原生模式由 Electron 处理，不触发该分支）
+    fireEvent.doubleClick(bar);
+    expect(desktop.toggleMaximizeWindow).toHaveBeenCalledTimes(1);
+
+    // 三键区带 data-no-drag：按下不启动拖拽
+    desktop.startWindowDrag.mockClear();
+    fireEvent.mouseDown(screen.getByRole("button", { name: "os.minimize" }), {
+      button: 0,
+      screenX: 320,
+      screenY: 40,
+    });
+    expect(desktop.startWindowDrag).not.toHaveBeenCalled();
+
+    delete window.qwenpawDesktop;
   });
 });

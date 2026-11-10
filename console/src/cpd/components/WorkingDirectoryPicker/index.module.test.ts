@@ -58,6 +58,10 @@ describe("WorkingDirectoryPicker 样式契约", () => {
       "padding: var(--spacer-4, 4px) var(--spacer-0, 0) var(--spacer-0, 0);",
     );
     expect(stylesSource).toContain("overscroll-behavior: contain;");
+    expect(stylesSource).toContain(
+      "max-height: calc(var(--spacer-40, 40px) * 6);",
+    );
+    expect(stylesSource).toContain("overflow-y: auto;");
   });
 
   it("目录路径用 Tooltip 展示而非原生 title", () => {

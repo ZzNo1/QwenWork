@@ -273,7 +273,7 @@ export default function WorkingDirectoryPicker({
       compact={compact}
       currentLabel={currentLabel}
       currentPath={currentPath}
-      isBusy={!snapshot && !currentError}
+      isBusy={!snapshot && !currentError && !sessionListPrimary}
       isDefault={!hasSessionBinding}
       isLocked={isLocked}
     />
