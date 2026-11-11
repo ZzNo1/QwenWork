@@ -42,6 +42,8 @@ import styles from "./index.module.less";
 
 /** 收件箱徽标轮询间隔（沿用旧侧栏） */
 const INBOX_BADGE_POLLING_MS = 6000;
+/** 收件箱已读事件（页面侧派发，detail.all=true 表示全部已读） */
+const INBOX_READ_EVENT = "qwenpaw:inbox-read";
 
 /**
  * 待审批内容签名（性能，2026-11-05）：6s 轮询每次返回**新数组引用**，若内容
@@ -120,6 +122,9 @@ export default function ChatSidebar({
   const version = useAppVersion();
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasPendingApprovals, setHasPendingApprovals] = useState(false);
+  /** 未读状态拉取的并发守卫：请求在途时不叠加，只排队一次补拉 */
+  const unreadInFlightRef = useRef(false);
+  const unreadRefreshQueuedRef = useRef(false);
   /** 待处理审批原文（会话行待审批/待确认标识数据源，随轮询刷新） */
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>(
     [],
@@ -202,56 +207,73 @@ export default function ChatSidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentMenu, focusItemIds, language, routes, selectedSettingsMenu]);
 
-  // ── 收件箱状态轮询（6s，沿用旧逻辑）──────────────────────────────────────
-  // 2026-10-28：收件箱入口迁入底栏通知钮后，轮询结果（未读数 / 待审批）仍由壳体
-  // 生产、经 SidebarFoot 消费（Bell ⇄ BellDot 与 approvals tab 跳转）；
-  // 原「新审批摇动 + 悬浮停摇」动效随导航徽标一并移除（静态 BellDot 表达状态）。
-  useEffect(() => {
-    let inFlight = false;
-    const loadUnreadState = async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const [inboxResult, pushResult] = await Promise.allSettled([
-          api.getInboxEvents({ unread_only: true, limit: 1 }),
-          api.getPushMessages(),
-        ]);
-        if (
-          inboxResult.status === "rejected" ||
-          pushResult.status === "rejected"
-        ) {
-          return;
-        }
-        const inboxRes = inboxResult.value;
-        const pushRes = pushResult.value;
-        const hasUnreadEvents = (inboxRes?.events?.length || 0) > 0;
-        const approvals = pushRes?.pending_approvals || [];
-        // 内容守卫（性能，2026-11-05）：同内容沿用旧引用，避免每 6s 一次
-        // 无意义的 pendingApprovals 变更引发全列表行重渲染
-        setPendingApprovals((prev) => {
-          const unchanged =
-            pendingApprovalsSignature(prev) ===
-            pendingApprovalsSignature(approvals);
-          return unchanged ? prev : approvals;
-        });
-        setUnreadCount(
-          inboxRes?.unread_count ??
-            inboxRes?.total ??
-            (hasUnreadEvents ? 1 : 0),
-        );
-        setHasPendingApprovals(approvals.length > 0);
-      } catch {
-        // 轮询失败时保持上一次状态（与旧行为一致）
-      } finally {
-        inFlight = false;
+  // ── 收件箱状态（6s 轮询 + 已读事件即时刷新）──────────────────────────────
+  // 2026-10-28：收件箱入口迁入底栏通知钮后，轮询结果（未读数 / 待审批）由本组件
+  // 生产、经 SidebarFoot 消费（红点 + approvals tab 跳转）。
+  // [ZzNo1|2026-11-11] 原因：收件箱内处理完未读后，红点要等下一轮轮询才消失
+  // 概述：收件箱侧派发 `qwenpaw:inbox-read`（detail.all 表示全部已读），本组件
+  // 监听后立即重拉状态；全部已读时先把未读置 0 做即时反馈，再以服务端结果校正。
+  const loadUnreadState = useCallback(async () => {
+    if (unreadInFlightRef.current) {
+      unreadRefreshQueuedRef.current = true;
+      return;
+    }
+    unreadInFlightRef.current = true;
+    try {
+      const [inboxResult, pushResult] = await Promise.allSettled([
+        api.getInboxEvents({ unread_only: true, limit: 1 }),
+        api.getPushMessages(),
+      ]);
+      if (
+        inboxResult.status === "rejected" ||
+        pushResult.status === "rejected"
+      ) {
+        return;
       }
-    };
+      const inboxRes = inboxResult.value;
+      const pushRes = pushResult.value;
+      const hasUnreadEvents = (inboxRes?.events?.length || 0) > 0;
+      const approvals = pushRes?.pending_approvals || [];
+      // 内容守卫（性能，2026-11-05）：同内容沿用旧引用，避免每 6s 一次
+      // 无意义的 pendingApprovals 变更引发全列表行重渲染
+      setPendingApprovals((prev) => {
+        const unchanged =
+          pendingApprovalsSignature(prev) ===
+          pendingApprovalsSignature(approvals);
+        return unchanged ? prev : approvals;
+      });
+      setUnreadCount(
+        inboxRes?.unread_count ?? inboxRes?.total ?? (hasUnreadEvents ? 1 : 0),
+      );
+      setHasPendingApprovals(approvals.length > 0);
+    } catch {
+      // 轮询失败时保持上一次状态（与旧行为一致）
+    } finally {
+      unreadInFlightRef.current = false;
+      if (unreadRefreshQueuedRef.current) {
+        unreadRefreshQueuedRef.current = false;
+        void loadUnreadState();
+      }
+    }
+  }, []);
+
+  useEffect(() => {
     void loadUnreadState();
     const timer = window.setInterval(() => {
       void loadUnreadState();
     }, INBOX_BADGE_POLLING_MS);
-    return () => window.clearInterval(timer);
-  }, []);
+
+    const handleInboxRead = (event: Event) => {
+      const all = (event as CustomEvent<{ all?: boolean }>).detail?.all;
+      if (all) setUnreadCount(0);
+      void loadUnreadState();
+    };
+    window.addEventListener(INBOX_READ_EVENT, handleInboxRead);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(INBOX_READ_EVENT, handleInboxRead);
+    };
+  }, [loadUnreadState]);
 
   // ── 会话预取：保证挂载时 store 已有数据（P3 列表直接消费）──────────────────
   useEffect(() => {

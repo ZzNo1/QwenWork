@@ -289,11 +289,20 @@ describe("useInboxData", () => {
     await waitFor(() => {
       expect(result.current.pushMessages.length).toBe(2);
     });
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
     let count = -1;
     await act(async () => {
       count = await result.current.markAllMessagesAsRead();
     });
     expect(mocks.markInboxRead).toHaveBeenCalledWith({ all: true });
+    // [ZzNo1|2026-11-11] 侧栏红点即时联动：全部已读后必须派发 inbox-read 事件
+    const inboxReadEvent = dispatchSpy.mock.calls
+      .map(([event]) => event)
+      .find((event) => event.type === "qwenpaw:inbox-read") as
+      | CustomEvent<{ all: boolean }>
+      | undefined;
+    expect(inboxReadEvent?.detail).toEqual({ all: true });
+    dispatchSpy.mockRestore();
     expect(count).toBe(1);
     expect(result.current.summary.pushMessages.unread).toBe(0);
     expect(result.current.pushMessages.every((m) => m.read)).toBe(true);

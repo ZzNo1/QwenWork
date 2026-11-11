@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import api from "@/api";
 import ChatSidebar from "./index";
 import { renderWithProviders } from "@/test/common_setup";
 import { setSidebarCollapsedPreference } from "@/utils/sidebarCollapsedPreference";
@@ -236,6 +237,29 @@ describe("ChatSidebar P2 壳体", () => {
     expect(document.querySelector(".lucide-sparkles")).toBeTruthy();
     expect(document.querySelector(".lucide-book-open-text")).toBeTruthy();
     expect(document.querySelector(".lucide-users")).toBeTruthy();
+  });
+
+  it("收件箱已读事件：红点立即消失，不再等下一轮轮询（2026-11-11）", async () => {
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 7,
+    });
+    renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
+
+    await waitFor(() => expect(screen.getByTestId("notify-dot")).toBeTruthy());
+
+    // 收件箱处理完未读 → 服务端归零 + 派发已读事件
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 0,
+    });
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("qwenpaw:inbox-read", { detail: { all: true } }),
+      );
+    });
+
+    await waitFor(() => expect(screen.queryByTestId("notify-dot")).toBeNull());
   });
 
   it("渲染 aside / 拖拽热区 / 智能体行 / 新建对话 / 导航 / 底栏", () => {

@@ -17,6 +17,18 @@ import type { HarvestInstance, InboxSummary, PushMessage } from "../types";
 
 const PUSH_POLLING_INTERVAL_MS = 6000;
 
+/**
+ * [ZzNo1|2026-11-11] 原因：侧栏通知红点原先只靠 6s 轮询刷新，处理完未读后更新滞后
+ * 概述：标记已读 / 删除消息后派发 `qwenpaw:inbox-read`（detail.all 表示全部已读），
+ * ChatSidebar 监听后立即重拉未读状态；未挂载监听时该事件无副作用。
+ */
+function notifyInboxRead(all: boolean) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("qwenpaw:inbox-read", { detail: { all } }),
+  );
+}
+
 const MOCK_HARVESTS: HarvestInstance[] = [];
 
 const mapPriority = (text: string): "low" | "normal" | "high" | "urgent" => {
@@ -330,6 +342,8 @@ export const useInboxData = () => {
 
   const markMessageAsRead = useCallback((messageId: string) => {
     void api.markInboxRead({ event_ids: [messageId] });
+    // 红点即时联动（2026-11-11）：单条已读只递减，不等轮询
+    notifyInboxRead(false);
     setPushMessages((prev) =>
       prev.map((message) =>
         message.id === messageId ? { ...message, read: true } : message,
@@ -351,6 +365,8 @@ export const useInboxData = () => {
     // Always call the backend — there may be unread events hidden from the
     // local list (e.g. ACL pending notifications filtered client-side).
     await api.markInboxRead({ all: true });
+    // 红点即时联动（2026-11-11）：全部已读 → 侧栏立即清零并重拉
+    notifyInboxRead(true);
     setPushMessages((prev) =>
       prev.map((message) =>
         message.read ? message : { ...message, read: true },
@@ -373,6 +389,8 @@ export const useInboxData = () => {
     if (!ids.length) return 0;
     const idSet = new Set(ids);
     await Promise.allSettled(ids.map((id) => api.deleteInboxEvent(id)));
+    // 删除可能带走未读（2026-11-11）：同样触发红点刷新
+    notifyInboxRead(false);
     let deleted = 0;
     let unreadDeleted = 0;
     setPushMessages((prev) => {

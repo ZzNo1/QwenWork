@@ -35,8 +35,10 @@
   /* [ZzNo1|2026-11-03] 用户裁决：4/4/2/10 → 3/4/3/10（上下对称，总高仍 32）
      [ZzNo1|2026-11-05] 右内边距 4→7px：视图切换钮图标的垂直中心线收拢到
      距右缘 20px——与项目行新建钮（right 10 + 20/2）、会话行 more（10+3+7）
-     统一（用户反馈切换钮与分组新增钮不在一条线上，要求切换钮左移对齐）。 */
-  --sb-group-head-pad: 3px 7px 3px 10px;
+     统一（用户反馈切换钮与分组新增钮不在一条线上，要求切换钮左移对齐）。
+     [ZzNo1|2026-11-11] 原因：用户裁决分区标题行内边距收为 3px 10px（左右对称）
+     概述：右内边距 7→10px 与左缘对齐，上下仍 3px（3+26+3 = 总高 32 不变）。 */
+  --sb-group-head-pad: 3px 10px;
   --sb-foot-h: 48px;
   --sb-foot-row-h: 40px;
   --sb-scroll-width: 6px;
@@ -150,7 +152,10 @@
   flex: none;
   align-items: center;
   gap: 2px;
-  margin-bottom: 4px;
+  /* [ZzNo1|2026-11-11] 原因：用户裁决统一纵向节奏 概述：智能体选择器上方留 4px；
+     下边距归零，交由新建任务按钮自身的 2px 上边距控制间距（flex 容器外边距不折叠） */
+  margin-top: 4px;
+  margin-bottom: 0;
 }
 
 .agentRowWrap {
@@ -464,7 +469,8 @@
   justify-content: center;
   width: 100%;
   height: var(--sb-item-h);
-  margin: 4px 0 8px;
+  /* [ZzNo1|2026-11-11] 原因：用户裁决新建任务间距与菜单项行距统一 概述：4/8 → 上下各 2px */
+  margin: 2px 0;
   padding: 0 var(--sb-item-pad-x);
   gap: var(--sb-item-gap);
   border: 0;
@@ -617,6 +623,18 @@
   flex-direction: column;
 }
 
+/* [ZzNo1|2026-11-11] 原因：会话过多时分区标题随列表滚走，交互不友好
+   概述：标题行固定在虚拟列表之外（本容器不参与滚动），只有数据区滚动；
+   顶部 8px 与上方导航区拉开距离，形成区块划分 */
+.sbSectionHead {
+  flex: none;
+  margin-top: 8px;
+  /* [ZzNo1|2026-11-11] 原因：.sbScroll 的 margin: 0 -8px 让本容器右缘直达侧栏边缘，
+     标题行（含悬浮底色与右侧动作钮）会贴住吸附边界 概述：补 8px 右间距，与下方
+     .sbVirtualList 的 8px 滚动条留白同缘——标题底与行 hover 背景右侧对齐 */
+  margin-right: 8px;
+}
+
 .sbListBody {
   position: relative;
   display: flex;
@@ -741,7 +759,7 @@
   align-items: center;
   padding: var(--sb-group-head-pad);
   /* [ZzNo1|2026-11-03] 用户裁决：分组行悬浮底色与会话行 / 项目标题行一致
-     （--sb-fill-hover + 8px 圆角；行高 32 由 4+26+2 的内边距构成，与行基元同高） */
+     （--sb-fill-hover + 8px 圆角；行高 32 由 3+26+3 的内边距构成，与行基元同高） */
   border-radius: var(--sb-radius-8);
   transition: background var(--sb-dur-fast) ease;
 

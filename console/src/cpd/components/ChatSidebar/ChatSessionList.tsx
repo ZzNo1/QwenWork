@@ -40,7 +40,6 @@ import styles from "./index.module.less";
  * 空态占位行 60px。CSS 必须严格复现外层高度，否则相邻行的悬浮背景会粘连。
  */
 const SESSION_ROW_HEIGHT = 34;
-const GROUP_HEADER_HEIGHT = 32;
 const EMPTY_ROW_HEIGHT = 60;
 /** 高度测量失败时的兜底高度：数据存在必须可见，宁可近似滚动也不留空白 */
 const FALLBACK_LIST_HEIGHT = 320;
@@ -93,6 +92,9 @@ type FlatRow =
       expanded: boolean;
     };
 
+/** 分区标题行（2026-11-11 起固定在虚拟列表之外，不随数据区滚动） */
+type HeaderRow = Extract<FlatRow, { kind: "header" }>;
+
 /** 虚拟行共享数据（memo 行组件经 itemData 读取，避免每次渲染重挂载行） */
 interface SessionRowData {
   flatRows: FlatRow[];
@@ -101,18 +103,9 @@ interface SessionRowData {
   editingSessionId: string | null;
   editValue: string;
   fallbackName: string;
-  viewMode: SidebarViewMode;
-  onViewModeChange: (mode: SidebarViewMode) => void;
-  onToggleSection: (key: SidebarSectionKey) => void;
   onToggleProject: (key: string) => void;
   /** path=null 表示默认工作目录组（清除 pending 回落默认链） */
   onNewInProject: (path: string | null, label: string | null) => void;
-  /** 打开会话搜索浮层（2026-11-05：入口迁入视图分区标题行） */
-  onOpenSearch: () => void;
-  /** 一键展开 / 收起全部项目（2026-11-05：dir 视图标题行悬浮按钮） */
-  onToggleAllProjects: () => void;
-  /** 全部项目是否展开（决定一键按钮的图标与动作语义） */
-  allProjectsExpanded: boolean;
   /** 会话 → 待处理语义（approval=工具审批 / confirm=策略确认），按根会话上浮 */
   pendingBySession: ReadonlyMap<string, "approval" | "confirm">;
   onSelect: (sessionId: string) => void;
@@ -132,35 +125,8 @@ const VirtualRow = React.memo(function VirtualRow({
 }: ListChildComponentProps<SessionRowData>) {
   const row = data.flatRows[index];
   if (!row) return null;
-
-  if (row.kind === "header") {
-    const sectionKey = row.sectionKey;
-    return (
-      <div style={style}>
-        <SectionHeader
-          label={row.label}
-          count={row.count}
-          collapsed={sectionKey ? row.collapsed : undefined}
-          onToggle={
-            sectionKey ? () => data.onToggleSection(sectionKey) : undefined
-          }
-          showViewToggle={row.showViewToggle}
-          viewMode={data.viewMode}
-          onViewModeChange={data.onViewModeChange}
-          // 搜索入口只挂在带视图切换钮的分区标题行（会话 / 工作目录），
-          // 置顶分区与搜索结果分区不渲染（2026-11-05 用户裁决）
-          onSearch={row.showViewToggle ? data.onOpenSearch : undefined}
-          // 一键展开/收起仅 dir 视图的「工作目录」标题行（2026-11-05 新增）
-          onToggleAllProjects={
-            row.showViewToggle && data.viewMode === "dir"
-              ? data.onToggleAllProjects
-              : undefined
-          }
-          allProjectsExpanded={data.allProjectsExpanded}
-        />
-      </div>
-    );
-  }
+  // 分区标题已移出虚拟列表（2026-11-11）；防御性跳过并收窄类型
+  if (row.kind === "header") return null;
 
   if (row.kind === "empty") {
     return (
@@ -520,8 +486,8 @@ export default function ChatSessionList({
     );
   }, [t, unpinnedSessions]);
 
-  /** 扁平化行：搜索 > dir > list 三种口径 */
-  const flatRows = useMemo<FlatRow[]>(() => {
+  /** 扁平化行（含标题行）：搜索 > dir > list 三种口径 */
+  const allRows = useMemo<FlatRow[]>(() => {
     const rows: FlatRow[] = [];
     const emptyMessage = isSearching
       ? t(
@@ -656,12 +622,25 @@ export default function ChatSessionList({
     viewMode,
   ]);
 
-  /** 行高计算：分区标题 36 / 会话与项目行 34 / 空态行 60 */
+  /**
+   * [ZzNo1|2026-11-11] 原因：会话过多时分区标题随之滚出视野，交互不友好
+   * 概述：标题行移出虚拟列表、固定渲染在列表上方，滚动只发生在数据区；
+   * 顺序保持「置顶 → 会话 / 工作目录 → 搜索结果」。
+   */
+  const headerRows = useMemo(
+    () => allRows.filter((row): row is HeaderRow => row.kind === "header"),
+    [allRows],
+  );
+  const flatRows = useMemo(
+    () => allRows.filter((row) => row.kind !== "header"),
+    [allRows],
+  );
+
+  /** 行高计算：会话与项目行 34 / 空态行 60（标题已移出列表，不再计入） */
   const getRowHeight = useCallback(
     (index: number) => {
       const row = flatRows[index];
       if (!row) return SESSION_ROW_HEIGHT;
-      if (row.kind === "header") return GROUP_HEADER_HEIGHT;
       if (row.kind === "empty") return EMPTY_ROW_HEIGHT;
       return SESSION_ROW_HEIGHT;
     },
@@ -841,14 +820,8 @@ export default function ChatSessionList({
       editingSessionId,
       editValue,
       fallbackName: t("chat.newChat", "New Chat"),
-      viewMode,
-      onViewModeChange: persistViewMode,
-      onToggleSection: toggleSection,
       onToggleProject: toggleProject,
       onNewInProject: handleNewInProject,
-      onOpenSearch: handleOpenSearch,
-      onToggleAllProjects: toggleAllProjects,
-      allProjectsExpanded,
       pendingBySession,
       onSelect: handleSessionClick,
       onEditStart: handleEditStart,
@@ -864,16 +837,10 @@ export default function ChatSessionList({
       editValue,
       flatRows,
       currentSessionId,
-      persistViewMode,
-      toggleSection,
       toggleProject,
       handleNewInProject,
-      handleOpenSearch,
-      toggleAllProjects,
-      allProjectsExpanded,
       unseenSessionIds,
       pendingBySession,
-      viewMode,
       t,
       handleSessionClick,
       handleEditStart,
@@ -887,6 +854,30 @@ export default function ChatSessionList({
   );
 
   const effectiveHeight = listHeight > 0 ? listHeight : FALLBACK_LIST_HEIGHT;
+
+  /** 固定分区标题（不进入虚拟列表，滚动时保持吸附） */
+  const renderSectionHeader = (row: HeaderRow) => {
+    const sectionKey = row.sectionKey;
+    return (
+      <SectionHeader
+        key={row.key}
+        label={row.label}
+        count={row.count}
+        collapsed={sectionKey ? row.collapsed : undefined}
+        onToggle={sectionKey ? () => toggleSection(sectionKey) : undefined}
+        showViewToggle={row.showViewToggle}
+        viewMode={viewMode}
+        onViewModeChange={persistViewMode}
+        onSearch={row.showViewToggle ? handleOpenSearch : undefined}
+        onToggleAllProjects={
+          row.showViewToggle && viewMode === "dir"
+            ? toggleAllProjects
+            : undefined
+        }
+        allProjectsExpanded={allProjectsExpanded}
+      />
+    );
+  };
 
   return (
     <div className={styles.chatSessionList}>
@@ -919,6 +910,11 @@ export default function ChatSessionList({
           )}
         </div>
       )}
+
+      {/* 分区标题固定区（2026-11-11）：标题吸附，仅下方数据列表滚动 */}
+      <div className={styles.sbSectionHead}>
+        {headerRows.map(renderSectionHeader)}
+      </div>
 
       <div className={styles.sbListBody} ref={listWrapperRef}>
         {loading && effectiveSessions.length === 0 ? (

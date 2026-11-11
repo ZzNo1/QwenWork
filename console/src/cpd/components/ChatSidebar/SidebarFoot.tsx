@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Popover } from "antd";
-import { Bell, BellDot, PanelLeft, Settings } from "lucide-react";
+import { Bell, PanelLeft, Settings } from "lucide-react";
 import { clearAuthToken } from "@/api/config";
 import SidebarSettingsPanel from "@/layouts/SidebarSettingsPanel";
 import { getOsRootHref } from "@/utils/navigationMode";
@@ -18,7 +18,7 @@ export interface SidebarFootProps {
   localAvatar: string;
   /** 收件箱未读数（壳体 6s 轮询，原导航徽标同源） */
   unreadCount: number;
-  /** 是否存在待审批请求（决定通知图标 BellDot 与跳转 approvals tab） */
+  /** 是否存在待审批请求（决定是否展示红点与跳转 approvals tab） */
   hasPendingApprovals: boolean;
   /** 侧栏折叠态（2026-11-05：收起/展开钮迁入底栏，折叠态只保留展开钮） */
   collapsed: boolean;
@@ -31,9 +31,9 @@ export interface SidebarFootProps {
  * - 布局（用户裁决 2026-10-27 / 2026-10-28 / 2026-10-29 / 2026-11-05）：
  *   左起「用户头像 + 用户名」按钮 → 右侧快捷动作组「通知 → 设置 → 收起」（32px 方钮）。
  *   收起/展开钮于 2026-11-05 从 TopBar 迁入（用户裁决：顶栏只留品牌信息）。
- * - 通知钮（用户裁决 2026-10-28）：收件箱入口从导航迁入底栏——无未读用 `Bell`，
- *   有未读 / 待审批用 `BellDot`；**2026-11-05** 叠加通知红点（`.sbNotifyDot`），
- *   点击跳转收件箱页（待审批时直达 approvals tab）。
+ * - 通知钮（用户裁决 2026-10-28，2026-11-11 调整）：收件箱入口从导航迁入底栏——
+ *   **图标固定 `Bell`，不再按未读切换 `BellDot`**；未读 / 待审批仅以右上角红点
+ *   （`.sbNotifyDot`，2026-11-05 叠加）表达，点击跳转收件箱页（待审批时直达 approvals tab）。
  * - 设置钮（用户裁决 2026-10-28）：快捷入口，直接进入设置页（携带 returnTo）。
  * - 折叠态（用户裁决 2026-10-29 / 2026-11-05）：仅保留头像 + **展开钮**
  *   （竖排于头像上方，通知/设置隐藏），保证折叠后始终有展开入口。
@@ -57,7 +57,8 @@ export default function SidebarFoot({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const hasUnread = unreadCount > 0 || hasPendingApprovals;
+  /** 未读消息或待审批：只驱动红点，不改变图标（2026-11-11） */
+  const hasNotice = unreadCount > 0 || hasPendingApprovals;
 
   const handleOpenSettings = () => {
     navigate("/settings/general", {
@@ -131,22 +132,18 @@ export default function SidebarFoot({
         {/* 快捷动作组（2026-11-05 顺序：通知 → 设置 → 收起） */}
         <div className={styles.sbFootActions}>
           {/* 通知入口（用户裁决 2026-10-28）：收件箱从导航迁入；
-              有未读 / 待审批时换 BellDot + 通知红点（2026-11-05） */}
+              图标固定 Bell；有未读 / 待审批时仅叠加红点（2026-11-11） */}
           <button
             type="button"
             className={`${styles.sbFootAction} ${
-              hasUnread ? styles.hasUnread : ""
+              hasNotice ? styles.hasUnread : ""
             }`}
             aria-label={t("cpd.sidebar.notifications", "Notifications")}
             title={t("cpd.sidebar.notifications", "Notifications")}
             onClick={handleOpenInbox}
           >
-            {hasUnread ? (
-              <BellDot size={16} aria-hidden />
-            ) : (
-              <Bell size={16} aria-hidden />
-            )}
-            {hasUnread && (
+            <Bell size={16} aria-hidden />
+            {hasNotice && (
               <span
                 className={styles.sbNotifyDot}
                 data-testid="notify-dot"

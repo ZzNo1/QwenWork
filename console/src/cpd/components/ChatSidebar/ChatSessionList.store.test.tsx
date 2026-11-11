@@ -91,6 +91,9 @@ describe("ChatSessionList 数据链路集成", () => {
   beforeEach(() => {
     // store 是模块单例：每个用例从空列表起步，模拟“刷新页面后 store 为空”
     useSessionListStore.setState({ sessions: [], lastUpdated: 0 });
+    // [ZzNo1|2026-11-11] 原因：默认视图改为目录视图 概述：本文件验证数据链路，
+    // 断言依赖列表视图分区标题（Pinned / Sessions），显式固定为 list
+    window.localStorage.setItem("cpd.sidebar.view", "list");
     class MockResizeObserver {
       observe() {}
       unobserve() {}

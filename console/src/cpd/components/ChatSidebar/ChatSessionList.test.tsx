@@ -141,6 +141,9 @@ describe("ChatSessionList P3", () => {
   beforeEach(() => {
     // 视图偏好等均存 localStorage：逐用例清空，避免 dir 用例污染后续断言
     window.localStorage.clear();
+    // [ZzNo1|2026-11-11] 原因：默认视图改为目录视图后，多数用例仍以列表视图为基线
+    // 概述：显式写入 list 作为测试基线；目录视图用例会在用例内覆盖为 dir
+    window.localStorage.setItem("cpd.sidebar.view", "list");
     mocks.sessionData.sortedSessions = [];
     mocks.sessionData.loading = false;
     mocks.sessionData.editingSessionId = null;

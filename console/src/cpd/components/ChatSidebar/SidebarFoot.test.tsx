@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * SidebarFoot 快捷动作组测试（用户裁决 2026-10-28 / 2026-10-29）：
- * - 收件箱入口从导航迁入底栏通知钮：无未读 Bell / 有未读或待审批 BellDot
+ * - 收件箱入口从导航迁入底栏通知钮：图标固定 Bell，未读 / 待审批仅叠加红点（2026-11-11）
  * - 通知点击跳转收件箱页（待审批时直达 approvals tab，与原导航行为一致）
  * - 设置钮快捷进入设置页（携带 returnTo state）
  * - 折叠钮已于 2026-10-29 上移至顶行，底栏不再包含（见 index.test 折叠用例）
@@ -59,14 +59,15 @@ describe("SidebarFoot 快捷动作组", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("/inbox");
   });
 
-  it("有未读 / 待审批：BellDot 图标 + 通知红点，并跳转 approvals tab", () => {
+  it("有未读 / 待审批：图标仍为 Bell，仅叠加通知红点，并跳转 approvals tab", () => {
     renderWithProviders(
       <SidebarFoot {...baseProps} unreadCount={2} hasPendingApprovals />,
     );
 
     const bell = screen.getByRole("button", { name: "Notifications" });
-    expect(bell.querySelector(".lucide-bell-dot")).toBeTruthy();
-    // 红点装饰元素挂在按钮内（仅图标替换感知弱，2026-11-05 用户反馈）
+    // 2026-11-11 用户裁决：不再切换 BellDot，仅靠红点表达状态
+    expect(bell.querySelector(".lucide-bell")).toBeTruthy();
+    expect(bell.querySelector(".lucide-bell-dot")).toBeNull();
     expect(screen.getByTestId("notify-dot")).toBeTruthy();
     expect(bell.contains(screen.getByTestId("notify-dot"))).toBe(true);
 

@@ -10,21 +10,21 @@ const STORAGE_KEY = "cpd.sidebar.view";
 const LEGACY_STORAGE_KEY = "qwenpaw_session_group_mode";
 
 /**
- * 读取视图偏好：新键优先；无新键时按 D7 映射旧三值偏好。
+ * 读取视图偏好：新键优先；无新键时按 D7 映射旧三值偏好；两者都没有 → 目录视图。
  *
- * 注意：旧工具的默认值也是 "source"，但那只代表"未设置"而非用户选择，
- * 因此这里直接读旧键判断「是否显式设置过」——仅显式 source 映射为 dir，
- * 其余（date / none / 未设置）一律回落到原型默认的列表视图。
+ * [ZzNo1|2026-11-11] 原因：用户裁决未配置 / 本地无存储时默认展示目录视图
+ * 概述：兜底值 list → dir；旧键里显式选择过 date / none 的用户仍尊重为列表视图
+ * （那是已表达的分组偏好，不应被新默认值覆盖）。
  */
 function readViewMode(): SidebarViewMode {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "list" || stored === "dir") return stored;
-    return window.localStorage.getItem(LEGACY_STORAGE_KEY) === "source"
-      ? "dir"
-      : "list";
+    const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacy === "date" || legacy === "none") return "list";
+    return "dir";
   } catch {
-    return "list";
+    return "dir";
   }
 }
 
