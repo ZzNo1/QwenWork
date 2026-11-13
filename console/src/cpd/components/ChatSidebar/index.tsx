@@ -44,6 +44,8 @@ import styles from "./index.module.less";
 const INBOX_BADGE_POLLING_MS = 6000;
 /** 收件箱已读事件（页面侧派发，detail.all=true 表示全部已读） */
 const INBOX_READ_EVENT = "qwenpaw:inbox-read";
+/** 收件箱新未读事件（页面侧派发，无 detail；仅表示"有新东西，去重拉"） */
+const INBOX_UNREAD_EVENT = "qwenpaw:inbox-unread";
 
 /**
  * 待审批内容签名（性能，2026-11-05）：6s 轮询每次返回**新数组引用**，若内容
@@ -207,12 +209,16 @@ export default function ChatSidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentMenu, focusItemIds, language, routes, selectedSettingsMenu]);
 
-  // ── 收件箱状态（6s 轮询 + 已读事件即时刷新）──────────────────────────────
+  // ── 收件箱状态（6s 轮询 + 事件即时校正，双向）────────────────────────────
   // 2026-10-28：收件箱入口迁入底栏通知钮后，轮询结果（未读数 / 待审批）由本组件
   // 生产、经 SidebarFoot 消费（红点 + approvals tab 跳转）。
   // [ZzNo1|2026-11-11] 原因：收件箱内处理完未读后，红点要等下一轮轮询才消失
   // 概述：收件箱侧派发 `qwenpaw:inbox-read`（detail.all 表示全部已读），本组件
   // 监听后立即重拉状态；全部已读时先把未读置 0 做即时反馈，再以服务端结果校正。
+  // [ZzNo1|2026-11-12] 原因：反向（新未读点亮红点）此前只有 6s 轮询一条路，而后台
+  // 标签的定时器会被节流到分钟级，回前台时红点会明显滞后
+  // 概述：①监听 `qwenpaw:inbox-unread`（收件箱页发现未读增长时派发）立即重拉；
+  // ②窗口重新聚焦 / 页面重回可见时立即校正一次，抵消后台节流。
   const loadUnreadState = useCallback(async () => {
     if (unreadInFlightRef.current) {
       unreadRefreshQueuedRef.current = true;
@@ -268,10 +274,24 @@ export default function ChatSidebar({
       if (all) setUnreadCount(0);
       void loadUnreadState();
     };
+    /** 新未读 / 窗口回焦共用：只需重拉，不做乐观值（数量由服务端定） */
+    const handleRefresh = () => {
+      void loadUnreadState();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") handleRefresh();
+    };
+
     window.addEventListener(INBOX_READ_EVENT, handleInboxRead);
+    window.addEventListener(INBOX_UNREAD_EVENT, handleRefresh);
+    window.addEventListener("focus", handleRefresh);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener(INBOX_READ_EVENT, handleInboxRead);
+      window.removeEventListener(INBOX_UNREAD_EVENT, handleRefresh);
+      window.removeEventListener("focus", handleRefresh);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [loadUnreadState]);
 

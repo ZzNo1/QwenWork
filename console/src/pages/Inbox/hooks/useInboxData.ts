@@ -29,6 +29,16 @@ function notifyInboxRead(all: boolean) {
   );
 }
 
+/**
+ * [ZzNo1|2026-11-12] 原因：红点的「出现」原先只靠侧栏自己的 6s 轮询，收件箱页已经看到
+ * 新消息时侧栏未必同步亮起 概述：轮询到未读数增长时派发 `qwenpaw:inbox-unread`，
+ * ChatSidebar 监听后立即重拉（不传数量，以服务端为准）；页面未打开时无人派发，无副作用。
+ */
+function notifyInboxUnread() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("qwenpaw:inbox-unread"));
+}
+
 const MOCK_HARVESTS: HarvestInstance[] = [];
 
 const mapPriority = (text: string): "low" | "normal" | "high" | "urgent" => {
@@ -268,6 +278,8 @@ export const useInboxData = () => {
   const [pushMessages, setPushMessages] = useState<PushMessage[]>([]);
   const pushMessagesRef = useRef(pushMessages);
   pushMessagesRef.current = pushMessages;
+  /** 上一轮轮询看到的未读数：仅用于识别「增长」以通知侧栏，null 表示首轮基线 */
+  const lastUnreadCountRef = useRef<number | null>(null);
   const [harvests] = useState<HarvestInstance[]>(MOCK_HARVESTS);
 
   const loadPushMessages = useCallback(async () => {
@@ -289,13 +301,24 @@ export const useInboxData = () => {
         mapEventToPushMessage(event, resolveAgentNameRef.current, tRef.current),
       );
       setPushMessages(nextItems);
+      const nextUnread =
+        res?.unread_count ?? nextItems.filter((m) => !m.read).length;
       setSummary((prev) => ({
         ...prev,
         pushMessages: {
           total: res?.total ?? nextItems.length,
-          unread: res?.unread_count ?? nextItems.filter((m) => !m.read).length,
+          unread: nextUnread,
         },
       }));
+      // 未读数增长 = 这一轮发现了新消息（2026-11-12）：通知侧栏立即点亮红点；
+      // 首轮只建立基线，避免挂载瞬间多打一次无意义的刷新
+      if (
+        lastUnreadCountRef.current !== null &&
+        nextUnread > lastUnreadCountRef.current
+      ) {
+        notifyInboxUnread();
+      }
+      lastUnreadCountRef.current = nextUnread;
     } catch (error) {
       console.error("Failed to fetch push inbox data", error);
     }

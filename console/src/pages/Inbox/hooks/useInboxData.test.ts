@@ -419,4 +419,56 @@ describe("useInboxData", () => {
     );
     vi.useRealTimers();
   });
+
+  it("未读数增长时派发 inbox-unread，供侧栏立即点亮红点", async () => {
+    mocks.getInboxEvents.mockResolvedValue({
+      events: [event({ id: "m-1" })],
+      total: 1,
+      unread_count: 1,
+    });
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+    const { result } = renderHook(() => useInboxData());
+    await waitFor(() => expect(result.current.pushMessages.length).toBe(1));
+
+    // 首轮已建立基线（1），下一轮涨到 2 → 说明来了新消息
+    mocks.getInboxEvents.mockResolvedValue({
+      events: [event({ id: "m-1" }), event({ id: "m-2" })],
+      total: 2,
+      unread_count: 2,
+    });
+    await act(async () => {
+      await result.current.refreshPushMessages();
+    });
+
+    const unreadNotices = dispatchSpy.mock.calls
+      .map(([fired]) => fired)
+      .filter((fired) => fired.type === "qwenpaw:inbox-unread");
+    expect(unreadNotices).toHaveLength(1);
+  });
+
+  it("未读数未增长（持平或下降）时不派发 inbox-unread", async () => {
+    mocks.getInboxEvents.mockResolvedValue({
+      events: [event({ id: "m-1" })],
+      total: 1,
+      unread_count: 2,
+    });
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+    const { result } = renderHook(() => useInboxData());
+    await waitFor(() => expect(result.current.pushMessages.length).toBe(1));
+
+    // 用户读掉一条 → 未读下降；此时侧栏已由 inbox-read 事件负责，不应再重复通知
+    mocks.getInboxEvents.mockResolvedValue({
+      events: [event({ id: "m-1", read: true })],
+      total: 1,
+      unread_count: 1,
+    });
+    await act(async () => {
+      await result.current.refreshPushMessages();
+    });
+
+    const unreadNotices = dispatchSpy.mock.calls
+      .map(([fired]) => fired)
+      .filter((fired) => fired.type === "qwenpaw:inbox-unread");
+    expect(unreadNotices).toHaveLength(0);
+  });
 });

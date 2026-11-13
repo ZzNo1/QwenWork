@@ -262,6 +262,56 @@ describe("ChatSidebar P2 壳体", () => {
     await waitFor(() => expect(screen.queryByTestId("notify-dot")).toBeNull());
   });
 
+  it("新未读：收件箱派发 inbox-unread 后红点立即重新点亮（2026-11-12）", async () => {
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 0,
+    });
+    renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
+    await waitFor(() => expect(api.getInboxEvents).toHaveBeenCalled());
+    expect(screen.queryByTestId("notify-dot")).toBeNull();
+
+    // 收件箱页轮询到未读增长 → 派发事件；侧栏立即重拉，不等 6s 轮询
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 3,
+    });
+    act(() => {
+      window.dispatchEvent(new CustomEvent("qwenpaw:inbox-unread"));
+    });
+
+    await waitFor(() => expect(screen.getByTestId("notify-dot")).toBeTruthy());
+    // 不污染后续用例（该 mock 未被全局重置）
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 0,
+    });
+  });
+
+  it("新未读：窗口重新聚焦时立即校正，抵消后台定时器节流（2026-11-12）", async () => {
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 0,
+    });
+    renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
+    await waitFor(() => expect(api.getInboxEvents).toHaveBeenCalled());
+
+    // 应用在后台期间来了新消息（轮询被浏览器节流）→ 回焦后立即补拉
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 2,
+    });
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    await waitFor(() => expect(screen.getByTestId("notify-dot")).toBeTruthy());
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 0,
+    });
+  });
+
   it("渲染 aside / 拖拽热区 / 智能体行 / 新建对话 / 导航 / 底栏", () => {
     renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
 
