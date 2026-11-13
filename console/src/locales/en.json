@@ -5774,6 +5774,7 @@
       "awaitingApproval": "Awaiting approval",
       "awaitingConfirm": "Awaiting confirmation",
       "sessionError": "Last turn failed",
+      "sessionCanceled": "Last turn canceled",
       "pointsBalance": "Points balance",
       "refresh": "Refresh"
     },

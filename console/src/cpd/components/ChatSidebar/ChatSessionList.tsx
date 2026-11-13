@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import type { ListChildComponentProps } from "react-window";
+import type { ListChildComponentProps, ListOnScrollProps } from "react-window";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { VariableSizeList } from "react-window";
@@ -16,6 +16,11 @@ import { setPendingProjectDirectory } from "@/features/project-directory/pending
 import { useSidebarViewPreference } from "@/cpd/hooks/useSidebarViewPreference";
 import type { SidebarViewMode } from "@/cpd/hooks/useSidebarViewPreference";
 import { buildSessionListSignature } from "@/cpd/utils/sessionListSignature";
+import {
+  resolveStickyHeader,
+  type HeaderAnchor,
+  type StickyHeaderState,
+} from "@/cpd/utils/sidebarStickyHeader";
 import SessionSearch from "@/cpd/components/SessionSearch";
 import { useSessionAttention } from "@/hooks/useSessionAttention";
 import {
@@ -35,11 +40,17 @@ import SessionRow from "./SessionRow";
 import styles from "./index.module.less";
 
 /**
- * 虚拟列表行高（SPEC §1）：会话行 32px + 行距 2px = 34；分区标题行 32px
- * （padding 4 上 + 2 下 + 按钮组 26，与项目行/会话行同高，用户裁决 2026-10-26）；
- * 空态占位行 60px。CSS 必须严格复现外层高度，否则相邻行的悬浮背景会粘连。
+ * 虚拟列表行高（SPEC §1）：会话行 32px + 行距 2px = 34；空态占位行 60px；
+ * 分区标题行 32px（`--sb-group-head-pad` 3 上 + 3 下 + 按钮组 26，2026-11-11
+ * 内边距裁决）。CSS 必须严格复现外层高度，否则相邻行的悬浮背景会粘连。
  */
 const SESSION_ROW_HEIGHT = 34;
+/**
+ * [ZzNo1|2026-11-13] 原因：R42 把标题行抽离虚拟列表后，置顶标题与置顶数据
+ * 被视图标题隔开（数据割裂，用户反馈）。概述：标题行回归列表，行高恢复
+ * 常量参与虚拟列表定位（CSS `.sbGroupHead` = 3+26+3 = 32，两处必须一致）。
+ */
+const HEADER_ROW_HEIGHT = 32;
 const EMPTY_ROW_HEIGHT = 60;
 /** 高度测量失败时的兜底高度：数据存在必须可见，宁可近似滚动也不留空白 */
 const FALLBACK_LIST_HEIGHT = 320;
@@ -92,12 +103,22 @@ type FlatRow =
       expanded: boolean;
     };
 
-/** 分区标题行（2026-11-11 起固定在虚拟列表之外，不随数据区滚动） */
+/** 行高取值（虚拟列表 itemSize 与吸顶偏移表共用同一口径，CSS 必须同步） */
+function rowHeightOf(row: FlatRow): number {
+  if (row.kind === "header") return HEADER_ROW_HEIGHT;
+  if (row.kind === "empty") return EMPTY_ROW_HEIGHT;
+  return SESSION_ROW_HEIGHT;
+}
+
+/**
+ * 分区标题行：R46（2026-11-13）起回归虚拟列表、与所属数据保持相邻，
+ * 吸顶由 `.sbStickyHead` 浮层在「真实标题滚出顶部」后接管。
+ */
 type HeaderRow = Extract<FlatRow, { kind: "header" }>;
 
 /** 虚拟行共享数据（memo 行组件经 itemData 读取，避免每次渲染重挂载行） */
 interface SessionRowData {
-  flatRows: FlatRow[];
+  rows: FlatRow[];
   currentSessionId: string | undefined;
   unseenSessionIds: ReadonlySet<string>;
   editingSessionId: string | null;
@@ -108,6 +129,10 @@ interface SessionRowData {
   onNewInProject: (path: string | null, label: string | null) => void;
   /** 会话 → 待处理语义（approval=工具审批 / confirm=策略确认），按根会话上浮 */
   pendingBySession: ReadonlyMap<string, "approval" | "confirm">;
+  /** 分区标题渲染器（流内标题与吸顶浮层共用，回调随行索引闭包传入） */
+  renderHeader: (row: HeaderRow) => React.ReactNode;
+  /** 当前吸顶标题的行索引（被浮层完全覆盖的真实标题需 aria-hidden） */
+  stickyHeaderIndex: number | null;
   onSelect: (sessionId: string) => void;
   onEditStart: (sessionId: string, currentName: string) => void;
   onDelete: (sessionId: string) => void;
@@ -123,10 +148,20 @@ const VirtualRow = React.memo(function VirtualRow({
   style,
   data,
 }: ListChildComponentProps<SessionRowData>) {
-  const row = data.flatRows[index];
+  const row = data.rows[index];
   if (!row) return null;
-  // 分区标题已移出虚拟列表（2026-11-11）；防御性跳过并收窄类型
-  if (row.kind === "header") return null;
+
+  if (row.kind === "header") {
+    // [ZzNo1|2026-11-13] 标题行回归列表（R42 抽离导致置顶标题与置顶数据
+    // 被视图标题隔开）；吸顶期间真实标题被浮层完全覆盖 → aria-hidden，
+    // 避免读屏与 Tab 序列出现双份标题。
+    const isSticky = data.stickyHeaderIndex === index;
+    return (
+      <div style={style} aria-hidden={isSticky || undefined}>
+        {data.renderHeader(row)}
+      </div>
+    );
+  }
 
   if (row.kind === "empty") {
     return (
@@ -183,11 +218,12 @@ const VirtualRow = React.memo(function VirtualRow({
         // 数据层与其他 generating 消费方（Chat 页流式判定等）零改动。
         generating={!!session.generating || session.status === "running"}
         pendingKind={pendingKind}
-        // 异常态（用户裁决 2026-10-29）：上一轮失败/中断（后端 meta 透传终态）
-        error={
-          session.lastTurnOutcome === "failed" ||
-          session.lastTurnOutcome === "canceled"
-        }
+        // [ZzNo1|2026-11-13] 原因：failed 与 canceled 共用一个 error 布尔，
+        // 两种终态同图标无法区分，且行尾被独占导致 more 菜单不可达。
+        // 概述：按 lastTurnOutcome 原值拆传两个独立 prop（后端字段本就区分
+        // 三值，此前在消费点布尔塌缩）；两者降级为非阻塞标识与 more 共存。
+        failed={session.lastTurnOutcome === "failed"}
+        canceled={session.lastTurnOutcome === "canceled"}
         unseen={data.unseenSessionIds.has(session.id)}
         archived={!!session.archived}
         editing={data.editingSessionId === session.id}
@@ -315,7 +351,7 @@ export default function ChatSessionList({
    * 轮询引用稳定化（性能，2026-11-05 用户反馈大数据量动画卡顿）：
    * 3s 轮询每次写入新对象数组（内容可能没变），引用全变会让下游 memo 链
    * （resolvedSessions → sortedSessions → effectiveSessions → attention
-   * Set → dirGroups/flatRows/rowData）全部失效，可视区全部行重渲染，悬浮
+   * Set → dirGroups/rowLayout/rowData）全部失效，可视区全部行重渲染，悬浮
    * 滚动 / 折叠动画周期性掉帧。以内容签名为判据：签名相同沿用旧数组引用，
    * 数据真正变化（状态/名称/目录/时间等）时才放行新引用。
    */
@@ -623,28 +659,30 @@ export default function ChatSessionList({
   ]);
 
   /**
-   * [ZzNo1|2026-11-11] 原因：会话过多时分区标题随之滚出视野，交互不友好
-   * 概述：标题行移出虚拟列表、固定渲染在列表上方，滚动只发生在数据区；
-   * 顺序保持「置顶 → 会话 / 工作目录 → 搜索结果」。
+   * [ZzNo1|2026-11-13] 原因：R42 将标题行整体抽离虚拟列表后，置顶标题与
+   * 置顶数据被视图标题隔开（数据割裂），顶部固定区还恒占两行高度。
+   * 概述：行高前缀和预计算——虚拟列表 itemSize 与吸顶判定共用同一口径
+   * （header 32 / session·project 34 / empty 60），标题锚点供 O(log n)
+   * 二分查询当前分区。
    */
-  const headerRows = useMemo(
-    () => allRows.filter((row): row is HeaderRow => row.kind === "header"),
-    [allRows],
-  );
-  const flatRows = useMemo(
-    () => allRows.filter((row) => row.kind !== "header"),
-    [allRows],
-  );
+  const rowLayout = useMemo(() => {
+    const headers: HeaderAnchor[] = [];
+    let offset = 0;
+    for (let index = 0; index < allRows.length; index++) {
+      const row = allRows[index];
+      if (row.kind === "header") headers.push({ index, top: offset });
+      offset += rowHeightOf(row);
+    }
+    return { headers };
+  }, [allRows]);
 
-  /** 行高计算：会话与项目行 34 / 空态行 60（标题已移出列表，不再计入） */
+  /** 行高计算：标题 32 / 会话与项目 34 / 空态行 60（与 rowLayout 同口径） */
   const getRowHeight = useCallback(
     (index: number) => {
-      const row = flatRows[index];
-      if (!row) return SESSION_ROW_HEIGHT;
-      if (row.kind === "empty") return EMPTY_ROW_HEIGHT;
-      return SESSION_ROW_HEIGHT;
+      const row = allRows[index];
+      return row ? rowHeightOf(row) : SESSION_ROW_HEIGHT;
     },
-    [flatRows],
+    [allRows],
   );
 
   /** 提交折叠集合并同步持久化（动画时序结束后调用） */
@@ -793,14 +831,14 @@ export default function ChatSessionList({
   /** 行结构变化后重置行高缓存（虚拟列表要求） */
   useEffect(() => {
     listRef.current?.resetAfterIndex(0);
-  }, [flatRows]);
+  }, [allRows]);
 
   /** 当前会话滚动到可视区（以最后滚动过的 id 防抖，轮询刷新不抢夺滚动位置） */
   const lastScrolledSessionRef = useRef<string | null>(null);
   useEffect(() => {
     if (!currentSessionId) return;
     if (lastScrolledSessionRef.current === currentSessionId) return;
-    const index = flatRows.findIndex(
+    const index = allRows.findIndex(
       (row) =>
         row.kind === "session" &&
         (row.session.id === currentSessionId ||
@@ -809,12 +847,91 @@ export default function ChatSessionList({
     if (index < 0) return;
     lastScrolledSessionRef.current = currentSessionId;
     listRef.current?.scrollToItem(index, "smart");
-  }, [currentSessionId, flatRows, listHeight]);
+  }, [currentSessionId, allRows, listHeight]);
+
+  /** 分区标题渲染器（流内标题与吸顶浮层共用同一套回调，仅一处定义） */
+  const renderSectionHeader = useCallback(
+    (row: HeaderRow) => {
+      const sectionKey = row.sectionKey;
+      return (
+        <SectionHeader
+          key={row.key}
+          label={row.label}
+          count={row.count}
+          collapsed={sectionKey ? row.collapsed : undefined}
+          onToggle={sectionKey ? () => toggleSection(sectionKey) : undefined}
+          showViewToggle={row.showViewToggle}
+          viewMode={viewMode}
+          onViewModeChange={persistViewMode}
+          onSearch={row.showViewToggle ? handleOpenSearch : undefined}
+          onToggleAllProjects={
+            row.showViewToggle && viewMode === "dir"
+              ? toggleAllProjects
+              : undefined
+          }
+          allProjectsExpanded={allProjectsExpanded}
+        />
+      );
+    },
+    [
+      viewMode,
+      persistViewMode,
+      toggleSection,
+      handleOpenSearch,
+      toggleAllProjects,
+      allProjectsExpanded,
+    ],
+  );
+
+  // ── 分区标题吸顶（R46）：滚动偏移 + 行偏移表 → 浮层状态 ────────────────
+  const [stickyHeader, setStickyHeader] = useState<StickyHeaderState | null>(
+    null,
+  );
+  const lastScrollOffsetRef = useRef(0);
+
+  /**
+   * 吸顶状态更新（内容相同不触发重渲染）：分区内正常滚动零 setState，
+   * 仅「吸顶标题变化」与「压顶位移（32px 窗口内）」时更新——避免大数据量
+   * 下滚动逐帧重渲染。
+   */
+  const applyStickyState = useCallback(
+    (scrollOffset: number) => {
+      lastScrollOffsetRef.current = scrollOffset;
+      const next = resolveStickyHeader(
+        rowLayout.headers,
+        scrollOffset,
+        HEADER_ROW_HEIGHT,
+      );
+      setStickyHeader((prev) => {
+        if (!prev && !next) return prev;
+        if (
+          prev &&
+          next &&
+          prev.index === next.index &&
+          prev.translateY === next.translateY
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    },
+    [rowLayout],
+  );
+
+  const handleListScroll = useCallback(
+    ({ scrollOffset }: ListOnScrollProps) => applyStickyState(scrollOffset),
+    [applyStickyState],
+  );
+
+  /** 行结构变化（折叠 / 切视图 / 搜索）后按最近偏移重算，避免浮层残留 */
+  useEffect(() => {
+    applyStickyState(lastScrollOffsetRef.current);
+  }, [applyStickyState]);
 
   /** 稳定 itemData：行组件 memo 化，仅在数据/回调变化时重渲染 */
   const rowData = useMemo<SessionRowData>(
     () => ({
-      flatRows,
+      rows: allRows,
       currentSessionId,
       unseenSessionIds,
       editingSessionId,
@@ -823,6 +940,8 @@ export default function ChatSessionList({
       onToggleProject: toggleProject,
       onNewInProject: handleNewInProject,
       pendingBySession,
+      renderHeader: renderSectionHeader,
+      stickyHeaderIndex: stickyHeader?.index ?? null,
       onSelect: handleSessionClick,
       onEditStart: handleEditStart,
       onDelete: handleDelete,
@@ -835,12 +954,14 @@ export default function ChatSessionList({
     [
       editingSessionId,
       editValue,
-      flatRows,
+      allRows,
       currentSessionId,
       toggleProject,
       handleNewInProject,
       unseenSessionIds,
       pendingBySession,
+      renderSectionHeader,
+      stickyHeader?.index,
       t,
       handleSessionClick,
       handleEditStart,
@@ -854,30 +975,6 @@ export default function ChatSessionList({
   );
 
   const effectiveHeight = listHeight > 0 ? listHeight : FALLBACK_LIST_HEIGHT;
-
-  /** 固定分区标题（不进入虚拟列表，滚动时保持吸附） */
-  const renderSectionHeader = (row: HeaderRow) => {
-    const sectionKey = row.sectionKey;
-    return (
-      <SectionHeader
-        key={row.key}
-        label={row.label}
-        count={row.count}
-        collapsed={sectionKey ? row.collapsed : undefined}
-        onToggle={sectionKey ? () => toggleSection(sectionKey) : undefined}
-        showViewToggle={row.showViewToggle}
-        viewMode={viewMode}
-        onViewModeChange={persistViewMode}
-        onSearch={row.showViewToggle ? handleOpenSearch : undefined}
-        onToggleAllProjects={
-          row.showViewToggle && viewMode === "dir"
-            ? toggleAllProjects
-            : undefined
-        }
-        allProjectsExpanded={allProjectsExpanded}
-      />
-    );
-  };
 
   return (
     <div className={styles.chatSessionList}>
@@ -911,12 +1008,21 @@ export default function ChatSessionList({
         </div>
       )}
 
-      {/* 分区标题固定区（2026-11-11）：标题吸附，仅下方数据列表滚动 */}
-      <div className={styles.sbSectionHead}>
-        {headerRows.map(renderSectionHeader)}
-      </div>
-
       <div className={styles.sbListBody} ref={listWrapperRef}>
+        {/* [ZzNo1|2026-11-13] 分区标题吸顶浮层：仅当真实标题滚出顶部时出现
+            （内容与流内标题同源同回调），下一个标题进入顶部时向上位移压走 */}
+        {stickyHeader && allRows[stickyHeader.index]?.kind === "header" && (
+          <div
+            className={styles.sbStickyHead}
+            style={
+              stickyHeader.translateY !== 0
+                ? { transform: `translateY(${stickyHeader.translateY}px)` }
+                : undefined
+            }
+          >
+            {renderSectionHeader(allRows[stickyHeader.index] as HeaderRow)}
+          </div>
+        )}
         {loading && effectiveSessions.length === 0 ? (
           <div className={styles.sbListState}>
             <Spin size="small" />
@@ -927,9 +1033,10 @@ export default function ChatSessionList({
             className={styles.sbVirtualList}
             height={effectiveHeight}
             width="100%"
-            itemCount={flatRows.length}
+            itemCount={allRows.length}
             itemSize={getRowHeight}
             itemData={rowData}
+            onScroll={handleListScroll}
             /* [ZzNo1|2026-11-05] 性能：10→6 收窄预渲染行数（每行 ~25 个
                DOM 节点，折叠/展开宽度动画期间逐帧 reflow 的子树规模随之缩小）；
                6 行 ≈ 204px 缓冲，快速滚动挂载频率仍在可接受范围 */

@@ -6,7 +6,7 @@
  * 前者提供确定性分区数据，后者展开渲染全部行（jsdom 无真实滚动）。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { PendingApproval } from "@/api/modules/console";
 import ChatSessionList from "./ChatSessionList";
 import { renderWithProviders } from "@/test/common_setup";
@@ -31,6 +31,17 @@ const mocks = vi.hoisted(() => ({
   setPendingProjectDirectory: vi.fn(),
   /** 未查看结果的会话集合（完成态标识用例可控） */
   unseenIds: new Set<string>(),
+  /**
+   * 虚拟列表 onScroll 句柄（R46 吸顶用例）：jsdom 无真实滚动，mock 把组件的
+   * 滚动回调暴露给测试，用手动 scrollOffset 驱动吸顶状态机。
+   */
+  listScrollHandler: null as
+    | ((args: {
+        scrollOffset: number;
+        scrollDirection: "forward" | "backward";
+        scrollUpdateWasRequested: boolean;
+      }) => void)
+    | null,
 }));
 
 vi.mock("react-i18next", () => ({
@@ -97,16 +108,33 @@ vi.mock("@/hooks/useSessionAttention", () => ({
 vi.mock("react-window", async () => {
   const React = await import("react");
   return {
-    VariableSizeList: React.forwardRef(function MockVariableSizeList(props: {
-      itemCount: number;
-      itemData?: unknown;
-      children: React.ComponentType<{
-        index: number;
-        style: object;
-        data?: unknown;
-      }>;
-    }) {
+    VariableSizeList: React.forwardRef(function MockVariableSizeList(
+      props: {
+        itemCount: number;
+        itemData?: unknown;
+        onScroll?: (args: {
+          scrollOffset: number;
+          scrollDirection: "forward" | "backward";
+          scrollUpdateWasRequested: boolean;
+        }) => void;
+        children: React.ComponentType<{
+          index: number;
+          style: object;
+          data?: unknown;
+        }>;
+      },
+      _ref: unknown,
+    ) {
+      // forwardRef 需要两参签名（否则 React 告警）；ref 在 mock 中不消费
+      void _ref;
       const Row = props.children;
+      // R46 吸顶用例：把滚动回调暴露给测试（jsdom 无真实滚动事件）
+      React.useEffect(() => {
+        mocks.listScrollHandler = props.onScroll ?? null;
+        return () => {
+          mocks.listScrollHandler = null;
+        };
+      }, [props.onScroll]);
       return React.createElement(
         "div",
         null,
@@ -152,6 +180,7 @@ describe("ChatSessionList P3", () => {
     mocks.storeSessions = [];
     mocks.setPendingProjectDirectory.mockClear();
     mocks.unseenIds = new Set<string>();
+    mocks.listScrollHandler = null;
     // jsdom 无 ResizeObserver / 布局高度：提供最小 mock 让列表完成测量
     class MockResizeObserver {
       observe() {}
@@ -193,6 +222,67 @@ describe("ChatSessionList P3", () => {
     const heads = screen.getAllByTestId("session-group-head");
     expect(heads).toHaveLength(1);
     expect(heads[0].textContent).toContain("Sessions(1)");
+  });
+
+  // [ZzNo1|2026-11-13] R46 数据割裂回归：标题行回归列表后，置顶标题必须
+  // 紧跟置顶数据，不能再被视图标题隔开（R42 拆离导致的问题）
+  it("R46 相邻回归：置顶标题 → 置顶数据 → 视图标题 → 视图数据", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(2);
+    const pinnedRow = screen.getByText("Pinned alpha");
+    const betaRow = screen.getByText("Beta");
+    // 置顶标题 → 置顶会话 → 会话标题 → 普通会话（DOM 先后关系）
+    expect(
+      heads[0].compareDocumentPosition(pinnedRow) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      pinnedRow.compareDocumentPosition(heads[1]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      heads[1].compareDocumentPosition(betaRow) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  // [ZzNo1|2026-11-13] R46 吸顶浮层：真实标题滚出顶部后由浮层接管
+  //（内容同源同回调），被覆盖的真实标题行 aria-hidden 规避读屏双份
+  it("R46 吸顶浮层：滚出标题后浮层出现，真实标题 aria-hidden", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned alpha", { pinned: true }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 行序：[0]置顶标题(0-32) [1]置顶会话(32-66) [2]会话标题(66-98) [3]Beta
+    // scrollOffset 76 → 会话标题已滚出顶部（66 < 76），吸顶且无压顶位移
+    act(() => {
+      mocks.listScrollHandler?.({
+        scrollOffset: 76,
+        scrollDirection: "forward",
+        scrollUpdateWasRequested: false,
+      });
+    });
+
+    // DOM 顺序：吸顶浮层在列表容器最前 → heads[0] 即吸附副本
+    const heads = screen.getAllByTestId("session-group-head");
+    expect(heads).toHaveLength(3);
+    expect(heads[0].textContent).toContain("Sessions(1)");
+    // 流内会话标题行被浮层完全覆盖 → 行包裹层 aria-hidden
+    expect(heads[2].closest('[aria-hidden="true"]')).not.toBeNull();
+    // 置顶标题未被覆盖：不标记 aria-hidden
+    expect(heads[1].closest('[aria-hidden="true"]')).toBeNull();
   });
 
   it("分区折叠：会话整组收起/展开，刷新后恢复默认展开", () => {
@@ -370,6 +460,24 @@ describe("ChatSessionList P3", () => {
     expect(screen.getByLabelText("New result")).toBeTruthy();
   });
 
+  // [ZzNo1|2026-11-13] failed/canceled 拆分降级（用户裁决）：两种终态各自
+  // 渲染独立图标，且行尾不再被独占——more 按钮照常渲染（菜单可达）
+  it("失败/取消拆分：各自渲染独立图标，more 按钮共存可达", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Failed alpha", { lastTurnOutcome: "failed" }),
+      makeSession("s2", "Canceled beta", { lastTurnOutcome: "canceled" }),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // failed → 红圈叉；canceled → 圈斜杠（aria-label 各自独立）
+    expect(screen.getByLabelText("Last turn failed")).toBeTruthy();
+    expect(screen.getByLabelText("Last turn canceled")).toBeTruthy();
+    // 降级共存：两行 more 均渲染（不再被状态图标独占，菜单可达）
+    expect(screen.getAllByLabelText("More actions")).toHaveLength(2);
+  });
+
   it("待审批 / 待确认：按根会话匹配并渲染对应警示图标", () => {
     mocks.sessionData.sortedSessions = [
       makeSession("s1", "Approval alpha", { realId: "chat-1" }),
@@ -400,6 +508,9 @@ describe("ChatSessionList P3", () => {
 
     expect(screen.getByLabelText("Awaiting approval")).toBeTruthy();
     expect(screen.getByLabelText("Awaiting confirmation")).toBeTruthy();
+    // 互斥回归（2026-11-13 拆分后仅剩的两种独占态之一）：待审批/待确认
+    // 行尾被警示图标独占，more 不渲染、菜单不可达
+    expect(screen.queryByLabelText("More actions")).toBeNull();
   });
 
   it("重命名编辑态：渲染输入框并支持提交", () => {

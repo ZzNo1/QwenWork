@@ -10,6 +10,7 @@ import {
   Calendar,
   CircleAlert,
   CircleCheck,
+  CircleSlash,
   CircleX,
   Ellipsis,
   Folder,
@@ -39,8 +40,17 @@ export interface SessionRowProps {
    * 行尾警示图标常驻（与 more 互斥），语义色取 --app-warning（设计规范状态色）。
    */
   pendingKind?: "approval" | "confirm" | null;
-  /** 上一轮执行异常（预留：数据源待后端 last_turn_outcome 字段接入） */
-  error?: boolean;
+  /**
+   * [ZzNo1|2026-11-13] 原因：failed 与 canceled 共用一个 error 布尔，
+   * 两种终态同图标同色无法区分，且行尾被独占导致 more 菜单不可达
+   * （用户裁决：拆分独立状态并降级）。概述：拆为两个独立 prop，
+   * 均渲染在标题后（互斥槽位之外、与 unseen 完成态同位），悬浮时
+   * more 照常可达——行尾互斥独占仅剩 pendingKind 与 generating。
+   */
+  /** 上一轮执行失败：CircleX，语义错误色 --app-error */
+  failed?: boolean;
+  /** 上一轮被取消：CircleSlash，深灰 --sb-text-secondary（弱于失败态） */
+  canceled?: boolean;
   /** dir 视图下作为项目内会话：左缩进 24px（SPEC §9-19：标题 x=42） */
   nested?: boolean;
   /** 项目展开 / 收起的进出场动画（由 ChatSessionList 状态驱动） */
@@ -65,8 +75,10 @@ export interface SessionRowProps {
 /**
  * 会话行基元（SPEC §3.5 / §3.7）：
  * 32px 行、圆角 8、水平内边距 10，行距 2px（由虚拟列表 itemSize 承担）。
- * 行尾为 14×14 互斥槽位：运行中 loading 常驻（more 永不出现）；置顶 pin 常驻、
- * 悬浮让位 more；普通会话仅在悬浮/选中时显示 more。
+ * 行尾为 14×14 互斥槽位：待审批/待确认警示与运行中 loading 常驻（more 不渲染、
+ * 菜单不可达）；置顶 pin 常驻、悬浮让位 more；普通会话仅在悬浮/选中时显示 more。
+ * 失败（CircleX）与取消（CircleSlash）为非阻塞标识：渲染在标题后、与 more 共存
+ * （2026-11-13 用户裁决降级，原 error 独占槽位行为作废）。
  * more 菜单：置顶 / 重命名 / 归档 / 删除。
  * （2026-10-26 裁决：无「移动到分组」（D11）也**无「移动到项目」**——
  *   项目即工作目录，会话选定后不可变更，C3 功能整体移除）
@@ -80,7 +92,8 @@ export default function SessionRow({
   archived,
   editing,
   pendingKind = null,
-  error = false,
+  failed = false,
+  canceled = false,
   nested = false,
   animate,
   editValue,
@@ -205,7 +218,10 @@ export default function SessionRow({
       className={`${styles.sbSession} ${active ? styles.isActive : ""} ${
         pinned ? styles.isPinned : ""
       } ${generating ? styles.isGenerating : ""} ${
-        pendingKind || error ? styles.hasStatus : ""
+        // [ZzNo1|2026-11-13] 原因：error 拆分为 failed/canceled 并降级出槽，
+        // hasStatus 仅剩待审批/待确认需要常驻 14px 行尾槽位。
+        // 概述：挂载条件由 pendingKind || error 收窄为 pendingKind。
+        pendingKind ? styles.hasStatus : ""
       } ${nested ? styles.sbSessionNested : ""} ${
         animate === "enter" ? styles.sbSessionEnter : ""
       } ${animate === "exit" ? styles.sbSessionExit : ""} ${
@@ -268,16 +284,32 @@ export default function SessionRow({
               aria-label={t("chat.statusUnseenResult", "New result")}
             />
           )}
+          {/* [ZzNo1|2026-11-13] 原因：failed/canceled 原共用 error 独占行尾
+              槽位，导致悬浮时 more 菜单不可达且两种终态无法区分。
+              概述：拆为独立标识并降级——移出互斥槽位（渲染位置同 unseen
+              完成态），与 more 按钮共存；failed 红圈叉、canceled 圈斜杠深灰。
+              lastTurnOutcome 为单值，两者数据上互斥，独立条件渲染即可。 */}
+          {failed && (
+            <CircleX
+              size={14}
+              className={styles.sbSessionError}
+              role="status"
+              aria-label={t("cpd.sidebar.sessionError", "Last turn failed")}
+            />
+          )}
+          {canceled && (
+            <CircleSlash
+              size={14}
+              className={styles.sbSessionCanceled}
+              role="status"
+              aria-label={t(
+                "cpd.sidebar.sessionCanceled",
+                "Last turn canceled",
+              )}
+            />
+          )}
           <span className={styles.sbSessionActions}>
-            {error ? (
-              /* 异常态（优先级最高）：上一轮执行失败/取消（数据源待后端接入） */
-              <CircleX
-                size={14}
-                className={styles.sbSessionError}
-                role="status"
-                aria-label={t("cpd.sidebar.sessionError", "Last turn failed")}
-              />
-            ) : pendingKind ? (
+            {pendingKind ? (
               /* 待审批 / 待确认：语义警示色常驻，more 让位（用户裁决 2026-10-29） */
               <CircleAlert
                 size={14}

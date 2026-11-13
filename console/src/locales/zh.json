@@ -5794,6 +5794,7 @@
       "awaitingApproval": "等待审批",
       "awaitingConfirm": "等待确认",
       "sessionError": "上一轮执行失败",
+      "sessionCanceled": "上一轮已取消",
       "pointsBalance": "积分余额",
       "refresh": "刷新"
     },

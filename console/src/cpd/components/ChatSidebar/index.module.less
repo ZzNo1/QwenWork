@@ -36,9 +36,11 @@
      [ZzNo1|2026-11-05] 右内边距 4→7px：视图切换钮图标的垂直中心线收拢到
      距右缘 20px——与项目行新建钮（right 10 + 20/2）、会话行 more（10+3+7）
      统一（用户反馈切换钮与分组新增钮不在一条线上，要求切换钮左移对齐）。
-     [ZzNo1|2026-11-11] 原因：用户裁决分区标题行内边距收为 3px 10px（左右对称）
-     概述：右内边距 7→10px 与左缘对齐，上下仍 3px（3+26+3 = 总高 32 不变）。 */
-  --sb-group-head-pad: 3px 10px;
+     [ZzNo1|2026-11-11] 右内边距 7→10px（与左缘对齐），上下仍 3px。
+     [ZzNo1|2026-11-13] 原因：用户裁决回调右内边距（10→7px），标题行内容右缘
+     收进 3px、动作钮图标中心线向 R32 对齐基线回拢 概述：3px 10px →
+     3px 7px 3px 10px，行高 3+26+3 = 32 不变。 */
+  --sb-group-head-pad: 3px 7px 3px 10px;
   --sb-foot-h: 48px;
   --sb-foot-row-h: 40px;
   --sb-scroll-width: 6px;
@@ -623,16 +625,23 @@
   flex-direction: column;
 }
 
-/* [ZzNo1|2026-11-11] 原因：会话过多时分区标题随列表滚走，交互不友好
-   概述：标题行固定在虚拟列表之外（本容器不参与滚动），只有数据区滚动；
-   顶部 8px 与上方导航区拉开距离，形成区块划分 */
-.sbSectionHead {
-  flex: none;
-  margin-top: 8px;
-  /* [ZzNo1|2026-11-11] 原因：.sbScroll 的 margin: 0 -8px 让本容器右缘直达侧栏边缘，
-     标题行（含悬浮底色与右侧动作钮）会贴住吸附边界 概述：补 8px 右间距，与下方
-     .sbVirtualList 的 8px 滚动条留白同缘——标题底与行 hover 背景右侧对齐 */
-  margin-right: 8px;
+/* [ZzNo1|2026-11-13] 原因：R42 把标题行抽离滚动区后，「置顶标题 / 置顶数据」被
+   视图标题隔开（数据割裂，用户反馈）；react-window 行绝对定位无法用 position:
+   sticky。概述：标题行回归列表与所属数据相邻，本浮层在真实标题滚出顶部后接管
+   吸附——不透明底色遮住下方滚动内容；right 8px 与 .sbVirtualList 的 8px 滚动条
+   留白同缘。浮层状态由 ChatSessionList 的 stickyHeader + onScroll 驱动。
+   [ZzNo1|2026-11-13] 原因：z-index 2 与 MainLayout 的 .ambientLight（品牌色环境光
+   覆盖层，同为 z-index 2 且 DOM 在侧栏之前）同级且在后 → 浮层叠到环境光之上，背景
+   是未染色的裸 --sb-bg，与周围经环境光染色的侧栏出现色差（用户反馈吸附条底色被
+   「区分」）。概述：z-index 2 → 1，让环境光继续覆盖浮层，吸附条与菜单底色恒一致；
+   1 仍高于列表行（z-auto），遮罩能力不变。 */
+.sbStickyHead {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  left: 0;
+  z-index: 1;
+  background: var(--sb-bg);
 }
 
 .sbListBody {
@@ -641,6 +650,9 @@
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
+  /* [ZzNo1|2026-11-13] 原因：.sbSectionHead 移除后需保留与上方导航区的 8px 间距
+     概述：间距移到列表容器——margin 在滚动容器之外，不参与滚动、不影响行偏移 */
+  margin-top: 8px;
 }
 
 .sbListState {
@@ -1304,7 +1316,9 @@
 }
 
 /* 会话行状态色（用户裁决 2026-10-29）：语义状态色取设计规范 status tokens，
-   不使用品牌紫——完成 success / 待处理 warning / 异常 error，暗色自动适配 */
+   不使用品牌紫——完成 success / 待处理 warning / 异常 error，暗色自动适配。
+   [ZzNo1|2026-11-13] failed/canceled 拆分降级：两者渲染位置移出行尾互斥
+   槽位（标题后、与 more 共存），取消态圈斜杠取次要文字色（深灰，弱于错误红）。 */
 .sbSessionDone {
   flex: none;
   color: var(--app-success);
@@ -1318,6 +1332,11 @@
 .sbSessionError {
   flex: none;
   color: var(--app-error);
+}
+
+.sbSessionCanceled {
+  flex: none;
+  color: var(--sb-text-secondary);
 }
 
 .sbSessionActions {
