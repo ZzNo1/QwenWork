@@ -1,6 +1,7 @@
 import { Dropdown } from "@agentscope-ai/design";
 import { useTranslation } from "react-i18next";
 import { Button, message, type MenuProps } from "antd";
+import { Languages } from "lucide-react";
 import { LANGUAGE_LIST } from "../../constants/languageList";
 import { applyLanguagePreference } from "../../utils/languagePreference";
 import styles from "./index.module.less";
@@ -48,7 +49,10 @@ export default function LanguageSwitcher({
       <Button
         aria-label={t("sidebar.settings.language")}
         title={t("sidebar.settings.language")}
-        icon={iconMap[currentLangKey]}
+        // [ZzNo1|2026-11-15] 原因：语言清单收敛为中/英后，历史选择其它语言的用户
+        // 在 iconMap 里取不到图标，按钮会渲染成空白方块
+        // 概述：缺图标时退回通用语言图标，避免无内容按钮
+        icon={iconMap[currentLangKey] ?? <Languages size="1em" />}
         type="text"
       />
     </Dropdown>

@@ -153,7 +153,8 @@ describe("SidebarSettingsPanel", () => {
     const english = last(await screen.findAllByText("English"));
     const languages = within(english.closest(".ant-popover")!);
     expect(languages.getByText("简体中文")).toBeInTheDocument();
-    expect(languages.getByText("Português (Brasil)")).toBeInTheDocument();
+    // 2026-11-15 用户裁决：界面语言暂只提供中文 / 英文，其余语言不再出现在菜单里
+    expect(languages.queryByText("Português (Brasil)")).not.toBeInTheDocument();
   });
 
   it("opens cascading controls on hover", async () => {

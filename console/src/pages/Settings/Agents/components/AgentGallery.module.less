@@ -6,7 +6,9 @@
 }
 .card {
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr) auto;
+  /* [ZzNo1|2026-11-15] 原因：用户裁决列表隐藏「后端名」列，首列只剩状态点与图标按钮
+     概述：首列由固定 164px 改为内容自适应，避免留下空白列宽 */
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   min-width: 0;
@@ -33,14 +35,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--app-text-secondary);
-  > span:nth-child(2) {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
 }
 .drag {
   display: grid;
@@ -157,7 +151,7 @@
 
 @media (min-width: 601px) and (max-width: 1100px) {
   .card {
-    grid-template-columns: 140px minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 12px;
   }
   .open {

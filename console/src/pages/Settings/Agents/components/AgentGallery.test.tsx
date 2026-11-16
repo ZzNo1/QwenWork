@@ -51,7 +51,7 @@ describe("AgentGallery", () => {
       expect.objectContaining({ id: "default" }),
     );
   });
-  it("keeps pin actions and backend identities in the active gallery", () => {
+  it("keeps pin actions while the backend label stays hidden", () => {
     const onPin = vi.fn();
     renderWithProviders(
       <AgentGallery
@@ -77,8 +77,10 @@ describe("AgentGallery", () => {
         onReorder={vi.fn()}
       />,
     );
-    expect(screen.getByText("QwenPaw")).toBeVisible();
-    expect(screen.getAllByText("codex").length).toBeGreaterThan(0);
+    // 2026-11-15 用户裁决：行内不再展示后端名（红框列），
+    // 第三方后端只能从模型列的回退值看到，原生智能体则彻底看不到字面量
+    expect(screen.queryByText("QwenPaw")).not.toBeInTheDocument();
+    expect(screen.getAllByText("codex")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "agent.pinAgent" }));
     expect(onPin).toHaveBeenLastCalledWith("native", false);
     fireEvent.click(screen.getByRole("button", { name: "agent.unpinAgent" }));

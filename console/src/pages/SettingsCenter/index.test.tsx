@@ -176,10 +176,13 @@ describe("SettingsCenter", () => {
     await waitFor(() =>
       expect(within(messageDisplay!).getByText("Message width")).toBeVisible(),
     );
-    expect(within(appearance!).getByText("Desktop Mode")).toBeVisible();
+    // 2026-11-15 用户裁决：通用页隐藏「桌面模式」配置，不再提供进入入口
     expect(
-      within(appearance!).getByRole("button", { name: "Open" }),
-    ).toBeVisible();
+      within(appearance!).queryByText("Desktop Mode"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(appearance!).queryByRole("button", { name: "Open" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Desktop app" }),
     ).not.toBeInTheDocument();

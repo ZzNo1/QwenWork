@@ -7,7 +7,8 @@ export const SETTINGS_SEARCH_KEYS: Record<string, string[]> = {
     "settingsCenter.appearanceAndLanguage",
     "sidebar.settings.language",
     "sidebar.settings.theme",
-    "sidebar.settings.desktopMode",
+    // [ZzNo1|2026-11-15] 原因：「桌面模式」行已按用户裁决隐藏，索引项会搜到却跳不到
+    // 概述：删除 sidebar.settings.desktopMode 关键词，恢复该行时同步加回
     "settingsCenter.customTheme",
     "settingsCenter.pages.navigation",
     "settingsCenter.chatDisplay",

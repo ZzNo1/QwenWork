@@ -40,7 +40,6 @@ import {
   type CloseAction,
 } from "@/tauri/closeWindowPreference";
 import { applyLanguagePreference } from "@/utils/languagePreference";
-import { getOsRootHref } from "@/utils/navigationMode";
 import {
   getChatWideModePreference,
   setChatWideModePreference,
@@ -487,29 +486,8 @@ export default function GeneralSettings() {
                   <span className={styles.fontSizeUnit}>px</span>
                 </div>
               </div>
-              <div className={styles.settingRow} data-setting-block>
-                <span className={styles.settingIcon}>
-                  <Monitor size={18} />
-                </span>
-                <span className={styles.settingCopy}>
-                  <strong>{t("sidebar.settings.desktopMode")}</strong>
-                  <small>
-                    {t(
-                      "settingsCenter.desktopModeHint",
-                      "Open the multi-window desktop workspace.",
-                    )}
-                  </small>
-                </span>
-                <Button
-                  onClick={() =>
-                    window.location.assign(
-                      getOsRootHref(window.location.pathname),
-                    )
-                  }
-                >
-                  {t("settingsCenter.open", "Open")}
-                </Button>
-              </div>
+              {/* [ZzNo1|2026-11-15] 原因：用户裁决暂时隐藏「桌面模式」配置，不再提供进入桌面工作区的入口
+                  概述：删除整行设置（含 getOsRootHref 导入），恢复时从 git 历史取回 */}
               <div className={styles.customRow}>
                 <span className={styles.paletteDots} aria-hidden="true">
                   {THEME_PRESETS.slice(0, 5).map((preset) => (

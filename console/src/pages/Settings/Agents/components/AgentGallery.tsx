@@ -88,7 +88,9 @@ const AgentTile = memo(function AgentTile({
             status={agent.startup_status}
             enabled={agent.enabled}
           />
-          <span>{agent.backend === "qwenpaw" ? "QwenPaw" : agent.backend}</span>
+          {/* [ZzNo1|2026-11-15] 原因：用户裁决智能体列表暂不展示「后端名」列（截图红框）
+              概述：删除原来的后端名 span，状态圆点 / 置顶 / 拖拽保留；
+              恢复时从 git 历史取回该 span 与 .top 的文本样式 */}
           <Button
             type="text"
             aria-label={t(agent.pinned ? "agent.unpinAgent" : "agent.pinAgent")}
