@@ -46,6 +46,8 @@ export interface SessionRowProps {
    * （用户裁决：拆分独立状态并降级）。概述：拆为两个独立 prop，
    * 均渲染在标题后（互斥槽位之外、与 unseen 完成态同位），悬浮时
    * more 照常可达——行尾互斥独占仅剩 pendingKind 与 generating。
+   * [ZzNo1|2026-11-16] 补充：运行中（generating）不展示；与 canceled /
+   * unseen（完成待查看）三者按优先级只展示一种，见 resolveRowStatus 状态机。
    */
   /** 上一轮执行失败：CircleX，语义错误色 --app-error */
   failed?: boolean;
@@ -73,12 +75,52 @@ export interface SessionRowProps {
 }
 
 /**
+ * 会话行主状态（单一真源，2026-11-16 全链路审计后收口）。
+ * 一行同一时刻只有一个主状态；槽位渲染、槽外终态标识、hasStatus 类
+ * 必须全部由 `resolveRowStatus` 派生，禁止再新增独立条件链——
+ * R45（终态图标脱离运行中分支）与 R48（三终态图标叠加）两次互斥缺口
+ * 均源于多处条件各自演化。
+ */
+export type SessionRowStatus =
+  | "approval"
+  | "confirm"
+  | "running"
+  | "failed"
+  | "canceled"
+  | "completed"
+  | "normal";
+
+/**
+ * [ZzNo1|2026-11-16] 原因：状态判定散落在「槽位三元链 + 槽外终态条件 +
+ * hasStatus 类」三处，任何一处加条件都会与其他两处失配（已发生两次）。
+ * 概述：合并为单一优先级状态机——待审批/待确认（可操作、槽位独占）>
+ * 运行中（槽位独占）> 失败 > 取消 > 完成待查看（槽外标识、与 more 共存）>
+ * 正常。待审批与终态并存时警示优先（终态标识被抑制），保证一行至多
+ * 一个状态图标。
+ */
+function resolveRowStatus(
+  pendingKind: "approval" | "confirm" | null,
+  generating: boolean,
+  failed: boolean,
+  canceled: boolean,
+  unseen: boolean,
+): SessionRowStatus {
+  if (pendingKind) return pendingKind;
+  if (generating) return "running";
+  if (failed) return "failed";
+  if (canceled) return "canceled";
+  if (unseen) return "completed";
+  return "normal";
+}
+
+/**
  * 会话行基元（SPEC §3.5 / §3.7）：
  * 32px 行、圆角 8、水平内边距 10，行距 2px（由虚拟列表 itemSize 承担）。
  * 行尾为 14×14 互斥槽位：待审批/待确认警示与运行中 loading 常驻（more 不渲染、
  * 菜单不可达）；置顶 pin 常驻、悬浮让位 more；普通会话仅在悬浮/选中时显示 more。
  * 失败（CircleX）与取消（CircleSlash）为非阻塞标识：渲染在标题后、与 more 共存
- * （2026-11-13 用户裁决降级，原 error 独占槽位行为作废）。
+ * （2026-11-13 用户裁决降级，原 error 独占槽位行为作废）；运行中/待审批时不展示，
+ * 与 unseen 完成态三选一——统一由 `resolveRowStatus` 单一状态机派生（2026-11-16）。
  * more 菜单：置顶 / 重命名 / 归档 / 删除。
  * （2026-10-26 裁决：无「移动到分组」（D11）也**无「移动到项目」**——
  *   项目即工作目录，会话选定后不可变更，C3 功能整体移除）
@@ -163,6 +205,20 @@ export default function SessionRow({
     else if (key === "delete") onDelete();
   };
 
+  /**
+   * [ZzNo1|2026-11-16] 行主状态唯一真源：槽位（警示/Loader/pin+more）、
+   * 槽外终态标识、hasStatus 类全部由 rowStatus 派生，不再各自判定。
+   */
+  const rowStatus = resolveRowStatus(
+    pendingKind,
+    generating,
+    failed,
+    canceled,
+    unseen,
+  );
+  /** 槽位常驻类（14px 宽、more 让位）：仅待审批/待确认 */
+  const hasStatus = rowStatus === "approval" || rowStatus === "confirm";
+
   const channelLabel = channel ? getChannelLabel(channel, t) : "";
   const updatedDate = updatedAt ? dayjs(updatedAt) : null;
   const updatedLabel = updatedDate?.isValid()
@@ -218,10 +274,9 @@ export default function SessionRow({
       className={`${styles.sbSession} ${active ? styles.isActive : ""} ${
         pinned ? styles.isPinned : ""
       } ${generating ? styles.isGenerating : ""} ${
-        // [ZzNo1|2026-11-13] 原因：error 拆分为 failed/canceled 并降级出槽，
-        // hasStatus 仅剩待审批/待确认需要常驻 14px 行尾槽位。
-        // 概述：挂载条件由 pendingKind || error 收窄为 pendingKind。
-        pendingKind ? styles.hasStatus : ""
+        // [ZzNo1|2026-11-16] hasStatus 改由 rowStatus 派生（待审批/待确认），
+        // 与槽位渲染同源，避免条件链漂移。
+        hasStatus ? styles.hasStatus : ""
       } ${nested ? styles.sbSessionNested : ""} ${
         animate === "enter" ? styles.sbSessionEnter : ""
       } ${animate === "exit" ? styles.sbSessionExit : ""} ${
@@ -274,22 +329,10 @@ export default function SessionRow({
               )}
             </span>
           </span>
-          {/* 完成态（用户裁决 2026-10-29）：上一轮已结束且有未查看结果 →
-              成功色 CircleCheck（原静默小点升级为语义化"完成待查看"标识） */}
-          {unseen && (
-            <CircleCheck
-              size={14}
-              className={styles.sbSessionDone}
-              role="status"
-              aria-label={t("chat.statusUnseenResult", "New result")}
-            />
-          )}
-          {/* [ZzNo1|2026-11-13] 原因：failed/canceled 原共用 error 独占行尾
-              槽位，导致悬浮时 more 菜单不可达且两种终态无法区分。
-              概述：拆为独立标识并降级——移出互斥槽位（渲染位置同 unseen
-              完成态），与 more 按钮共存；failed 红圈叉、canceled 圈斜杠深灰。
-              lastTurnOutcome 为单值，两者数据上互斥，独立条件渲染即可。 */}
-          {failed && (
+          {/* [ZzNo1|2026-11-16] 终态标识：由 rowStatus 单一状态机派生
+              （failed > canceled > completed），运行中/待审批时不展示；
+              非运行中与 more 共存、悬浮可开菜单。 */}
+          {rowStatus === "failed" && (
             <CircleX
               size={14}
               className={styles.sbSessionError}
@@ -297,7 +340,7 @@ export default function SessionRow({
               aria-label={t("cpd.sidebar.sessionError", "Last turn failed")}
             />
           )}
-          {canceled && (
+          {rowStatus === "canceled" && (
             <CircleSlash
               size={14}
               className={styles.sbSessionCanceled}
@@ -308,20 +351,28 @@ export default function SessionRow({
               )}
             />
           )}
+          {rowStatus === "completed" && (
+            <CircleCheck
+              size={14}
+              className={styles.sbSessionDone}
+              role="status"
+              aria-label={t("chat.statusUnseenResult", "New result")}
+            />
+          )}
           <span className={styles.sbSessionActions}>
-            {pendingKind ? (
+            {hasStatus ? (
               /* 待审批 / 待确认：语义警示色常驻，more 让位（用户裁决 2026-10-29） */
               <CircleAlert
                 size={14}
                 className={styles.sbSessionPending}
                 role="status"
                 aria-label={
-                  pendingKind === "approval"
+                  rowStatus === "approval"
                     ? t("cpd.sidebar.awaitingApproval", "Awaiting approval")
                     : t("cpd.sidebar.awaitingConfirm", "Awaiting confirmation")
                 }
               />
-            ) : generating ? (
+            ) : rowStatus === "running" ? (
               /* 2026-10-28 用户裁决：loading 图标用 lucide-react 的 loader
                  （经典辐条形态）；旋转动效与主题色见 .sbSpinner（1.5s 旋转 + 品牌紫），
                  与 more 按钮结构互斥——执行中常驻、完成后才由悬浮让出 more */

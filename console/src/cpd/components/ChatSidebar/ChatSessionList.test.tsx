@@ -478,6 +478,110 @@ describe("ChatSessionList P3", () => {
     expect(screen.getAllByLabelText("More actions")).toHaveLength(2);
   });
 
+  // [ZzNo1|2026-11-16] 终态互斥回归：取消的会话重新发消息进入运行中后，
+  // 取消图标不得与 Loader 同屏（用户验证反馈的回归）
+  it("运行中不展示终态图标：取消会话重启后只显示 Loader", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Running canceled", {
+        status: "running",
+        lastTurnOutcome: "canceled",
+      }),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getByLabelText("In progress")).toBeTruthy();
+    // 取消图标被抑制；运行中 more 亦不可达（既有互斥）
+    expect(screen.queryByLabelText("Last turn canceled")).toBeNull();
+    expect(screen.queryByLabelText("More actions")).toBeNull();
+  });
+
+  // [ZzNo1|2026-11-16] 终态三选一：failed/canceled 优先于「完成待查看」
+  it("终态三选一：失败/取消存在时不再叠加完成待查看标识", () => {
+    mocks.unseenIds = new Set(["s1", "s2"]);
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Failed unseen", { lastTurnOutcome: "failed" }),
+      makeSession("s2", "Canceled unseen", { lastTurnOutcome: "canceled" }),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getByLabelText("Last turn failed")).toBeTruthy();
+    expect(screen.getByLabelText("Last turn canceled")).toBeTruthy();
+    expect(screen.queryByLabelText("New result")).toBeNull();
+  });
+
+  // [ZzNo1|2026-11-16] 全状态矩阵守卫：rowStatus 单一状态机——
+  // 待审批/待确认 > 运行中 > 失败 > 取消 > 完成待查看 > 正常；
+  // 一行至多一个状态图标，槽位独占态（警示/运行中）不渲染 more。
+  it("状态矩阵：优先级单一状态，禁止状态图标叠加", () => {
+    mocks.unseenIds = new Set(["s1", "s2", "s4", "s5", "s6"]);
+    mocks.sessionData.sortedSessions = [
+      // 待审批 + 失败 + 未查看 → 警示优先，终态被抑制
+      makeSession("s1", "Approval failed", {
+        realId: "chat-1",
+        lastTurnOutcome: "failed",
+      }),
+      // 待确认 + 运行中 + 取消 → 待确认优先（可操作）
+      makeSession("s2", "Confirm running", {
+        realId: "chat-2",
+        status: "running",
+        lastTurnOutcome: "canceled",
+      }),
+      // 运行中 + 失败 → Loader 独占
+      makeSession("s3", "Running failed", {
+        status: "running",
+        lastTurnOutcome: "failed",
+      }),
+      // 失败 + 未查看 → 失败优先
+      makeSession("s4", "Failed unseen", { lastTurnOutcome: "failed" }),
+      // 取消 + 未查看 → 取消优先
+      makeSession("s5", "Canceled unseen", { lastTurnOutcome: "canceled" }),
+      // 完成 + 未查看 → 绿勾
+      makeSession("s6", "Completed unseen", {
+        lastTurnOutcome: "completed",
+      }),
+      // 正常 + 置顶 → pin + more
+      makeSession("s7", "Pinned normal", { pinned: true }),
+    ];
+    const approvals = [
+      {
+        request_id: "r1",
+        session_id: "chat-1",
+        root_session_id: "chat-1",
+        source_type: "tool_guard",
+      },
+      {
+        request_id: "r2",
+        session_id: "chat-2",
+        root_session_id: "chat-2",
+        source_type: "driver_policy",
+      },
+    ] as unknown as PendingApproval[];
+
+    renderWithProviders(
+      <ChatSessionList
+        onSessionClick={vi.fn()}
+        onNewInProject={vi.fn()}
+        pendingApprovals={approvals}
+      />,
+    );
+
+    // 槽位独占态各 1：待审批 / 待确认 / 运行中
+    expect(screen.getByLabelText("Awaiting approval")).toBeTruthy();
+    expect(screen.getByLabelText("Awaiting confirmation")).toBeTruthy();
+    expect(screen.getAllByLabelText("In progress")).toHaveLength(1);
+    // 终态标识只来自未被抑制的行（s4 / s5 / s6 各 1）
+    expect(screen.getAllByLabelText("Last turn failed")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Last turn canceled")).toHaveLength(1);
+    expect(screen.getAllByLabelText("New result")).toHaveLength(1);
+    expect(screen.getByLabelText("Pinned")).toBeTruthy();
+    // more 仅普通/终态行渲染（s4–s7 = 4）；警示 / 运行中行不可达
+    expect(screen.getAllByLabelText("More actions")).toHaveLength(4);
+  });
+
   it("待审批 / 待确认：按根会话匹配并渲染对应警示图标", () => {
     mocks.sessionData.sortedSessions = [
       makeSession("s1", "Approval alpha", { realId: "chat-1" }),
