@@ -551,12 +551,14 @@ describe("ChatSessionList P3", () => {
         request_id: "r1",
         session_id: "chat-1",
         root_session_id: "chat-1",
+        agent_id: "agent-1",
         source_type: "tool_guard",
       },
       {
         request_id: "r2",
         session_id: "chat-2",
         root_session_id: "chat-2",
+        agent_id: "agent-1",
         source_type: "driver_policy",
       },
     ] as unknown as PendingApproval[];
@@ -592,12 +594,14 @@ describe("ChatSessionList P3", () => {
         request_id: "r1",
         session_id: "chat-1",
         root_session_id: "chat-1",
+        agent_id: "agent-1",
         source_type: "tool_guard",
       },
       {
         request_id: "r2",
         session_id: "chat-2",
         root_session_id: "chat-2",
+        agent_id: "agent-1",
         source_type: "driver_policy",
       },
     ] as unknown as PendingApproval[];
@@ -615,6 +619,73 @@ describe("ChatSessionList P3", () => {
     // 互斥回归（2026-11-13 拆分后仅剩的两种独占态之一）：待审批/待确认
     // 行尾被警示图标独占，more 不渲染、菜单不可达
     expect(screen.queryByLabelText("More actions")).toBeNull();
+  });
+
+  // [ZzNo1|2026-11-18] 真实形态回归：控制台会话 realId（chat UUID）与运行时
+  // sessionId 是两个值，审批只带运行时 id；同时验证 owner_agent_id（子 agent
+  // 请求、根 agent 持有）优先于 agent_id 的归属口径。
+  it("待审批匹配真实双 ID：realId 与运行时 sessionId 不同仍命中", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Runtime id session", {
+        realId: "chat-uuid-1",
+        sessionId: "1750000000000-abc1234",
+      }),
+    ];
+    const approvals = [
+      {
+        request_id: "r1",
+        session_id: "1750000000000-abc1234",
+        root_session_id: "1750000000000-abc1234",
+        agent_id: "agent-2",
+        owner_agent_id: "agent-1",
+        source_type: "tool_guard",
+      },
+    ] as unknown as PendingApproval[];
+
+    renderWithProviders(
+      <ChatSessionList
+        onSessionClick={vi.fn()}
+        onNewInProject={vi.fn()}
+        pendingApprovals={approvals}
+      />,
+    );
+
+    expect(screen.getByLabelText("Awaiting approval")).toBeTruthy();
+    // 独占态：more 不渲染（与其它待审批行一致）
+    expect(screen.queryByLabelText("More actions")).toBeNull();
+  });
+
+  // [ZzNo1|2026-11-18] 跨 agent 隔离：后端 push-messages 返回全部 agent 的审批，
+  // 侧栏只展示当前 agent 的会话——他 agent 的审批不得点亮本侧栏（否则出现
+  // 「侧栏亮待审批、聊天页无卡片」的幽灵状态）。
+  it("跨 agent 审批不污染当前侧栏：同一 session 身份也不显示待审批", () => {
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Other agent session", {
+        realId: "chat-uuid-2",
+        sessionId: "1750000000001-def5678",
+      }),
+    ];
+    const approvals = [
+      {
+        request_id: "r1",
+        session_id: "1750000000001-def5678",
+        root_session_id: "1750000000001-def5678",
+        agent_id: "agent-2",
+        source_type: "tool_guard",
+      },
+    ] as unknown as PendingApproval[];
+
+    renderWithProviders(
+      <ChatSessionList
+        onSessionClick={vi.fn()}
+        onNewInProject={vi.fn()}
+        pendingApprovals={approvals}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Awaiting approval")).toBeNull();
+    // 未被占用 → 普通行，more 照常渲染
+    expect(screen.getAllByLabelText("More actions")).toHaveLength(1);
   });
 
   it("重命名编辑态：渲染输入框并支持提交", () => {

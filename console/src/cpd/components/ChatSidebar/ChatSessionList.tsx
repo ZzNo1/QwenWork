@@ -189,11 +189,17 @@ const VirtualRow = React.memo(function VirtualRow({
   }
 
   const session = row.session;
-  // 待审批 / 待确认匹配（用户裁决 2026-10-29）：审批归属根会话树，
-  // 先按后端 UUID 命中，再按 rootSessionId 上浮到根会话行
-  const sessionKey = session.realId ?? session.id;
+  // 待审批 / 待确认匹配（用户裁决 2026-10-29）：审批归属根会话树。
+  // [ZzNo1|2026-11-18] 原因：审批记录的键是**运行时 session_id**（tool_guard 的
+  // request_context.session_id / driver_policy 的 ctx.session_id），不是后端 chat
+  // UUID；此前只按 realId 匹配，控制台会话（realId≠sessionId）永远命中不了，侧栏
+  // 停留在"运行中"。概述：匹配链补 session.sessionId（realId → sessionId →
+  // rootSessionId），rootSessionId 继续承担子会话审批上浮。
   const pendingKind =
-    data.pendingBySession.get(sessionKey) ??
+    data.pendingBySession.get(session.realId ?? session.id) ??
+    (session.sessionId
+      ? data.pendingBySession.get(session.sessionId)
+      : undefined) ??
     (session.rootSessionId
       ? data.pendingBySession.get(session.rootSessionId)
       : undefined) ??
@@ -439,10 +445,19 @@ export default function ChatSessionList({
    * 按 root_session_id（缺失回退 session_id）建索引；source_type=tool_guard
    * 为工具执行审批（approval），其余（如 driver_policy）视为策略确认（confirm）。
    * 同一会话多审批时 confirm 优先展示（需用户决策的语义更强）。
+   *
+   * [ZzNo1|2026-11-18] 原因：`/console/push-messages` 返回进程内**全部** agent 的
+   * 待审批（后端不按 X-Agent-Id 过滤），而侧栏列表只含当前 agent 的会话——跨 agent
+   * 的审批一旦撞上同一会话身份，会出现「侧栏亮待审批、聊天页无卡片」的幽灵状态
+   * （聊天页 isApprovalInCurrentScope 按 ownerAgentId 过滤）。概述：建图前按
+   * `owner_agent_id`（缺失回退 `agent_id`）与当前 selectedAgent 对齐，与聊天页同
+   * 口径；selectedAgent 尚未就绪时不裁剪，避免初始化期把所有状态清空。
    */
   const pendingBySession = useMemo(() => {
     const map = new Map<string, "approval" | "confirm">();
     for (const approval of pendingApprovals) {
+      const ownerAgentId = approval.owner_agent_id || approval.agent_id;
+      if (selectedAgent && ownerAgentId !== selectedAgent) continue;
       const key = approval.root_session_id || approval.session_id;
       if (!key) continue;
       const kind: "approval" | "confirm" =
@@ -451,7 +466,7 @@ export default function ChatSessionList({
       if (!existing || kind === "confirm") map.set(key, kind);
     }
     return map;
-  }, [pendingApprovals]);
+  }, [pendingApprovals, selectedAgent]);
 
   // 搜索过滤（名称匹配，沿用旧列表口径）；数据源用空窗防抖后的 effectiveSessions
   const filteredSessions = useMemo(() => {
