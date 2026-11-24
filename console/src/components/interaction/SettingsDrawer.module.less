@@ -2,6 +2,14 @@
   padding-top: 12px;
 }
 .editor {
+  // [ZzNo1|2026-11-23] 原因：antd v5 将 Modal 根节点（.ant-modal）设为
+  // pointer-events:none，而本组件的 getPopupContainer 把 Select/AutoComplete/
+  // DatePicker 等弹层挂载到 [role="dialog"]（即 Modal 根节点）下，弹层整体
+  // 继承 none——弹层视觉可见但点击热区穿透到底层控件，导致下拉选项无法选中
+  // 且菜单自动收起。概述：恢复 Modal 根节点 pointer-events:auto，使挂载其下
+  // 的弹层恢复可交互（交互区域仍由 .ant-modal-content 的 auto 与遮罩接管）。
+  pointer-events: auto;
+
   :global(.ant-btn-icon),
   :global(.qwenpaw-btn-icon) {
     display: inline-flex;

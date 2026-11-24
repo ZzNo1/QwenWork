@@ -60,6 +60,55 @@ describe("DurationWheel", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("commits a settled scroll even when scrollend never fires", async () => {
+    // [ZzNo1|2026-11-23] 原因：桌面壳 WebView 可能不支持 scrollend，
+    // 滚轮值会停留在视觉层不回写表单。概述：验证 scroll 防抖兜底提交。
+    const onChange = vi.fn();
+    const view = render(<DurationWheel value={300} onChange={onChange} />);
+    const hour = view.getAllByRole("spinbutton")[0];
+    fireEvent.wheel(hour, { deltaY: 72 });
+    hour.scrollTop = 31 * 72;
+    fireEvent.scroll(hour);
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 160));
+    });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(420);
+    expect(hour.scrollTop).toBe((24 + 7) * 72);
+  });
+
+  it("re-aligns to the current value once the wheel regains layout", () => {
+    // [ZzNo1|2026-11-23] 原因：弹窗挂载时滚轮无布局，初始 scrollTo 会失效，
+    // 视觉停在 00:xx。概述：验证重新获得布局后按当前值回正滚动位置。
+    const fires: Array<() => void> = [];
+    const Original = global.ResizeObserver;
+    global.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        fires.push(() => callback([], this as unknown as ResizeObserver));
+      }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      const onChange = vi.fn();
+      const view = render(<DurationWheel value={195} onChange={onChange} />);
+      const hour = view.getAllByRole("spinbutton")[0];
+      // 模拟隐藏期间滚动位置被浏览器重置
+      hour.scrollTop = 0;
+      Object.defineProperty(hour, "offsetHeight", {
+        configurable: true,
+        value: 162,
+      });
+      act(() => fires.forEach((fire) => fire()));
+      expect(hour.scrollTop).toBe((24 + 3) * 72);
+      expect(onChange).not.toHaveBeenCalled();
+    } finally {
+      global.ResizeObserver = Original;
+    }
+  });
+
   it("allows user scrolling to interrupt an external selection", () => {
     const onChange = vi.fn();
     const view = render(<DurationWheel value={300} onChange={onChange} />);

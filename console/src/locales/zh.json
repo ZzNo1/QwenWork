@@ -5798,6 +5798,9 @@
       "pointsBalance": "积分余额",
       "refresh": "刷新"
     },
+    "cronDrawer": {
+      "fixErrorsBeforeClose": "部分栏位未通过校验，请修正标红栏位后再关闭"
+    },
     "workingDirectoryPicker": {
       "defaultWorkspace": "默认工作目录",
       "searchPlaceholder": "搜索名称或路径",

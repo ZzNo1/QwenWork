@@ -1,5 +1,5 @@
 import { useReducedMotion } from "motion/react";
-import { useLayoutEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./DurationWheel.module.less";
 
@@ -21,6 +21,7 @@ function DurationColumn({
   const root = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
   const externalScroll = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>();
   const drag = useRef<{
     id: number;
     y: number;
@@ -47,6 +48,10 @@ function DurationColumn({
     initialized.current = true;
   }, [value, count, reduced]);
 
+  // [ZzNo1|2026-11-23] 原因：提交只依赖 scrollend 事件，而 scrollend 在旧版
+  // Chromium / 部分桌面壳 WebView 不触发——滚轮视觉上已经变化但表单值没回写，
+  // 关闭弹窗后保存的仍是旧时间（"选了时间保存不生效"）。概述：scroll 事件
+  // 120ms 防抖兜底提交最近一行，scrollend 仍保留用于即时提交；提交逻辑幂等。
   useLayoutEffect(() => {
     const wheel = root.current!;
     const settle = () => {
@@ -58,9 +63,39 @@ function DurationColumn({
       wheel.scrollTo({ top: (count + next) * ROW_HEIGHT, behavior: "instant" });
       if (userEdit && next !== value) onChange(next);
     };
+    const settleAfterIdle = () => {
+      if (drag.current) return;
+      clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(settle, 120);
+    };
+    wheel.addEventListener("scroll", settleAfterIdle);
     wheel.addEventListener("scrollend", settle);
-    return () => wheel.removeEventListener("scrollend", settle);
+    return () => {
+      wheel.removeEventListener("scroll", settleAfterIdle);
+      wheel.removeEventListener("scrollend", settle);
+    };
   });
+
+  // 防抖计时器只在卸载时清理：重渲染时保留待提交的滚动，避免静默丢值。
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  // [ZzNo1|2026-11-23] 原因：弹窗刚挂载或 tab 面板隐藏时滚轮还没有布局
+  // （offsetHeight=0），初始 scrollTo 会被浏览器忽略；布局恢复后组件不会
+  // 重新对齐，视觉停在 00:xx 而表单里是别的时间，用户再滚一下就把 00:xx
+  // 写回表单（"改成 03:15 关闭重开仍是 00 00"）。概述：用 ResizeObserver
+  // 在滚轮重新获得布局时按当前 value 重新定位，且不触发提交流程。
+  useLayoutEffect(() => {
+    const wheel = root.current!;
+    const observer = new ResizeObserver(() => {
+      if (wheel.offsetHeight === 0) return;
+      const expected = (count + value) * ROW_HEIGHT;
+      if (Math.abs(wheel.scrollTop - expected) <= ROW_HEIGHT / 2) return;
+      externalScroll.current = true;
+      wheel.scrollTo({ top: expected, behavior: "instant" });
+    });
+    observer.observe(wheel);
+    return () => observer.disconnect();
+  }, [value, count]);
 
   const finishDrag = (
     event: PointerEvent<HTMLDivElement>,

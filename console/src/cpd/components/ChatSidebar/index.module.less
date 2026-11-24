@@ -8,8 +8,10 @@
  *   自动接管，本模块不写按主题分支的组件样式（品牌紫文字的暗色提亮
  *   仅在下方令牌定义层映射，非组件样式分支）。
  * - 品牌色：按设计规范使用品牌紫（CPD Design --bg-brand #4B3FE3），
- *   禁止 --app-accent（S1：新侧边栏零橘色）。品牌色仅出现在「新建对话 CTA」
- *   与「下拉当前项勾选」两处。
+ *   侧栏主体禁止 --app-accent（S1：新侧边栏零橘色）。品牌色仅出现在
+ *   「新建对话 CTA」与「下拉当前项勾选」两处。
+ *   唯一例外：右缘拖拽线（2026-11-23 用户裁决）改用 --app-accent，
+ *   以跟随主题预设/明暗切换。
  * - 所有令牌定义在 .chatSidebar 根类作用域（R-C5：不新增全局样式文件）；
  *   浮层（设置 Popover / 账号 Modal）由 antd portal 到 body，样式经
  *   rootClassName 传入并由 :global 定向 antd 内部结构。
@@ -101,7 +103,13 @@
   --sb-brand-text: #9d8bff;
 }
 
-/* ── 拖拽调宽热区（品牌紫纵向渐变线，首尾渐隐）────────────────────────────── */
+/* ── 拖拽调宽热区（主题强调色纵向渐变线，首尾渐隐）────────────────────────── */
+/* [ZzNo1|2026-11-23] 原因：线色取自侧栏本地硬编码的 --sb-brand-text，
+   切换主题预设时不变 概述：渐变各档改用全局 --app-accent（App 按主题/明暗
+   写入），保留原有「两端浅、中间深」的透明度阶梯，仅替换颜色来源。
+   [ZzNo1|2026-11-23] 原因：原阶梯两端 26% 起步、肩部 52%，观感偏实、两端不够
+   通透 概述：两端降至 10%（并内移到 10%/90% 拉长渐隐），肩部降至 32%，
+   中心仍为纯 --app-accent，形成「近透明 → 淡 → 主题色」的更柔过渡。 */
 .sbResizer {
   position: absolute;
   top: 0;
@@ -121,11 +129,11 @@
     background: linear-gradient(
       180deg,
       transparent 0%,
-      color-mix(in srgb, var(--sb-brand-text) 26%, transparent) 8%,
-      color-mix(in srgb, var(--sb-brand-text) 52%, transparent) 22%,
-      var(--sb-brand-text) 50%,
-      color-mix(in srgb, var(--sb-brand-text) 52%, transparent) 78%,
-      color-mix(in srgb, var(--sb-brand-text) 26%, transparent) 92%,
+      color-mix(in srgb, var(--app-accent) 10%, transparent) 10%,
+      color-mix(in srgb, var(--app-accent) 32%, transparent) 28%,
+      var(--app-accent) 50%,
+      color-mix(in srgb, var(--app-accent) 32%, transparent) 72%,
+      color-mix(in srgb, var(--app-accent) 10%, transparent) 90%,
       transparent 100%
     );
     opacity: 0;

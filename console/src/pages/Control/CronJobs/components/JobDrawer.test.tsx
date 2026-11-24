@@ -34,8 +34,17 @@ import type {
 
 const capturedSelects = vi.hoisted(() => new Map<string, unknown[]>());
 
+// [ZzNo1|2026-11-23] 原因：JobDrawer 关闭阻塞反馈需要断言 message.warning
+// 的调用，原有 mock 每次渲染重建 vi.fn 无法引用。概述：改为 hoisted 单例
+// mock（destroy/error/warning），供组件调用与用例断言共用。
+const messageMock = vi.hoisted(() => ({
+  destroy: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}));
+
 vi.mock("../../../../hooks/useAppMessage", () => ({
-  useAppMessage: () => ({ message: { destroy: vi.fn(), error: vi.fn() } }),
+  useAppMessage: () => ({ message: messageMock }),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -179,17 +188,24 @@ vi.mock("@/components/interaction/SettingsDrawer", () => ({
     title,
     children,
     footer,
+    onClose,
   }: {
     open: boolean;
     title: React.ReactNode;
     children: React.ReactNode;
     footer: React.ReactNode;
+    onClose?: () => void;
   }) =>
     open ? (
       <div>
         {title}
         {children}
         {footer}
+        {onClose ? (
+          <button type="button" onClick={onClose}>
+            mock-close
+          </button>
+        ) : null}
       </div>
     ) : null,
 }));
@@ -739,6 +755,82 @@ describe("JobDrawer automatic edits", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByText("common.create")).not.toBeInTheDocument();
+  });
+});
+
+// [ZzNo1|2026-11-23] 原因：编辑模式关闭弹窗时若存在校验报错，flush 校验失败
+// 曾静默阻塞关闭且无任何反馈。概述：覆盖关闭阻塞反馈——不关闭 + 警告提示 +
+// 自动切换到首个报错栏位所在的 tab。
+describe("JobDrawer close blocked by validation errors", () => {
+  beforeEach(() => {
+    messageMock.warning.mockClear();
+    messageMock.destroy.mockClear();
+  });
+
+  async function renderValidEditor() {
+    const harness = renderDrawer({
+      editingJob: { id: "existing", name: "Before" } as CronJobSpecOutput,
+    });
+    act(() =>
+      harness.getForm().setFieldsValue({
+        id: "existing",
+        name: "Before",
+        task_type: "text",
+        text: "Reminder",
+        dispatch: {
+          channel: "console",
+          target: { user_id: "admin", session_id: "default" },
+        },
+      }),
+    );
+    return harness;
+  }
+
+  it("keeps the editor open and warns instead of closing silently", async () => {
+    const { onClose } = await renderValidEditor();
+    fireEvent.change(
+      screen.getByPlaceholderText("cronJobs.jobNamePlaceholder"),
+      {
+        target: { value: "" },
+      },
+    );
+    fireEvent.click(screen.getByText("mock-close"));
+    await waitFor(
+      () =>
+        expect(messageMock.warning).toHaveBeenCalledWith(
+          expect.objectContaining({
+            key: "cron-drawer-validation",
+            content: "cpd.cronDrawer.fixErrorsBeforeClose",
+          }),
+        ),
+      { timeout: 2500 },
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText("cronJobs.editJob")).toBeInTheDocument();
+  });
+
+  it("switches to the tab that holds the first invalid field", async () => {
+    const { onClose } = await renderValidEditor();
+    // 到投递 tab 清空渠道制造校验错误，再切回调度 tab 后关闭，
+    // 验证关闭被阻塞时会自动跳回报错栏位所在的 tab。
+    fireEvent.click(screen.getByRole("tab", { name: "heartbeat.target" }));
+    fireEvent.change(
+      screen.getByRole("combobox", { name: /cronJobs.dispatchChannel/ }),
+      {
+        target: { value: "" },
+      },
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "cronJobs.scheduleType" }));
+    fireEvent.click(screen.getByText("mock-close"));
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("tab", { selected: true, name: "heartbeat.target" }),
+        ).toBeTruthy(),
+      { timeout: 2500 },
+    );
+    expect(messageMock.warning).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

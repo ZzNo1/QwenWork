@@ -5778,6 +5778,9 @@
       "pointsBalance": "Points balance",
       "refresh": "Refresh"
     },
+    "cronDrawer": {
+      "fixErrorsBeforeClose": "Some fields failed validation. Fix the highlighted fields before closing."
+    },
     "workingDirectoryPicker": {
       "defaultWorkspace": "Default working directory",
       "searchPlaceholder": "Search by name or path",

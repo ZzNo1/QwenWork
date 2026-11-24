@@ -13,6 +13,7 @@ import { SettingsDrawer as Drawer } from "@/components/interaction/SettingsDrawe
 import InlineHelp from "@/components/InlineHelp";
 import { NumberSlider } from "@/components/interaction/NumberSlider";
 import { useAutoSave } from "@/hooks/useAutoSave";
+import { useAppMessage } from "@/hooks/useAppMessage";
 import { DurationWheel } from "@/components/interaction/DurationWheel";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -80,6 +81,7 @@ export function JobDrawer({
   onSubmit,
 }: JobDrawerProps) {
   const { t } = useTranslation();
+  const { message } = useAppMessage();
   const timezoneOptions = useTimezoneOptions();
   const [saveInboxTouched, setSaveInboxTouched] = useState(false);
   const [activeTab, setActiveTab] = useState("schedule");
@@ -113,9 +115,58 @@ export function JobDrawer({
     }
     return onSubmit(values);
   });
+  // [ZzNo1|2026-11-23] 原因：编辑模式下关闭弹窗时 flush 校验失败只会静默地
+  // 不关闭，用户得不到任何反馈而困惑；提交失败路径也只有切页滚动、缺少显式
+  // 提示。概述：抽取首个报错栏位的定位逻辑（切换到其所在 tab + 滚动聚焦 +
+  // 顶部警告提示），供 onFinishFailed 与关闭阻塞两条路径共用。
+  const focusFirstError = (
+    errorFields: { name: (string | number)[] }[],
+  ): void => {
+    if (!errorFields.length) return;
+    const field = errorFields[0].name;
+    const root = field[0];
+    if (
+      root === "text" ||
+      root === "task_type" ||
+      (root === "request" && field[1] === "input")
+    ) {
+      setActiveTab("content");
+    } else if (
+      root === "dispatch" ||
+      root === "save_result_to_inbox" ||
+      (root === "request" && field[1] === "model_slot_override")
+    ) {
+      setActiveTab("delivery");
+    } else if (root === "runtime") {
+      setActiveTab("runtime");
+    } else if (root !== "name" && root !== "request") {
+      setActiveTab("schedule");
+    }
+    setInvalidField(field);
+    message.warning({
+      key: "cron-drawer-validation",
+      content: t("cpd.cronDrawer.fixErrorsBeforeClose"),
+    });
+  };
+
+  // [ZzNo1|2026-11-23] 原因：flush 返回 false 有两种来源——表单校验失败
+  // （静默阻塞）或保存请求失败（useAutoSave 已有重试提示）。概述：关闭被
+  // 阻塞时重新校验区分两种情况，仅在校验失败时定位首个报错栏位并提示。
   const close = () => {
     void flush().then((saved) => {
-      if (saved) onClose();
+      if (saved) {
+        onClose();
+        return;
+      }
+      form
+        .validateFields()
+        .catch(
+          ({
+            errorFields,
+          }: {
+            errorFields?: { name: (string | number)[] }[];
+          }) => focusFirstError(errorFields ?? []),
+        );
     });
   };
   const importReviewRequired =
@@ -227,27 +278,7 @@ export function JobDrawer({
         }}
         onFinish={onSubmit}
         onFinishFailed={({ errorFields }) => {
-          const field = errorFields[0]?.name;
-          if (!field) return;
-          const root = field[0];
-          if (
-            root === "text" ||
-            root === "task_type" ||
-            (root === "request" && field[1] === "input")
-          ) {
-            setActiveTab("content");
-          } else if (
-            root === "dispatch" ||
-            root === "save_result_to_inbox" ||
-            (root === "request" && field[1] === "model_slot_override")
-          ) {
-            setActiveTab("delivery");
-          } else if (root === "runtime") {
-            setActiveTab("runtime");
-          } else if (root !== "name" && root !== "request") {
-            setActiveTab("schedule");
-          }
-          setInvalidField(field);
+          focusFirstError(errorFields);
         }}
         initialValues={DEFAULT_FORM_VALUES}
       >

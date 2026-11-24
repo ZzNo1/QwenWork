@@ -1,5 +1,8 @@
+// [ZzNo1|2026-11-23] 原因：原先的 -4px 负边距让滚轮超出设置弹窗内容区
+// 各 4px（弹窗 body 仅有 2px 内边距），触发弹窗横向滚动条。概述：去掉
+// 横向负边距，滚轮宽度收敛到表单内容区内。
 .duration {
-  margin: 0 -4px 8px;
+  margin: 0 0 8px;
 }
 .columns {
   display: grid;
