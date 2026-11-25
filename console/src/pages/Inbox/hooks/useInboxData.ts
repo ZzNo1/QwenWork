@@ -284,9 +284,15 @@ export const useInboxData = () => {
 
   const loadPushMessages = useCallback(async () => {
     try {
+      // [ZzNo1|2026-11-24] 原因：收件箱「消息」徽标与侧栏红点需同口径——
+      // 待审批邮件通知在列表中被刻意隐藏，若仍计入 unread，删完可见未读后
+      // 徽标/「全部已读」可用态会按隐藏项重亮（用户裁决：仅 ACL-pending
+      // 邮件不计未读，2026-11-24）概述：查询补 exclude_acl_pending，
+      // 服务端 unread_count / total 不再含待审批邮件通知；列表侧过滤不变。
       const res = await api.getInboxEvents({
         limit: INBOX_EVENT_QUERY_LIMIT,
         source_types: [...PUSH_MESSAGE_SOURCES],
+        exclude_acl_pending: true,
       });
       const events = [...(res?.events || [])].filter(
         (event) =>
@@ -363,23 +369,35 @@ export const useInboxData = () => {
     };
   }, [loadPushMessages]);
 
-  const markMessageAsRead = useCallback((messageId: string) => {
-    void api.markInboxRead({ event_ids: [messageId] });
-    // 红点即时联动（2026-11-11）：单条已读只递减，不等轮询
-    notifyInboxRead(false);
-    setPushMessages((prev) =>
-      prev.map((message) =>
-        message.id === messageId ? { ...message, read: true } : message,
-      ),
-    );
-    setSummary((prev) => ({
-      ...prev,
-      pushMessages: {
-        ...prev.pushMessages,
-        unread: Math.max(prev.pushMessages.unread - 1, 0),
-      },
-    }));
-  }, []);
+  const markMessageAsRead = useCallback(
+    (messageId: string) => {
+      const target = pushMessagesRef.current.find(
+        (message) => message.id === messageId,
+      );
+      // [ZzNo1|2026-11-24] 闭环防护：已读消息重复点击不再扣减，避免本地
+      // unread 与后端分叉（等下一轮轮询才能纠正）
+      if (!target || target.read) return;
+      void api.markInboxRead({ event_ids: [messageId] }).catch(() => {
+        // 标记失败时回拉服务端，避免"看起来已读、红点却还在"
+        void loadPushMessages();
+      });
+      // 红点即时联动（2026-11-11）：单条已读只递减，不等轮询
+      notifyInboxRead(false);
+      setPushMessages((prev) =>
+        prev.map((message) =>
+          message.id === messageId ? { ...message, read: true } : message,
+        ),
+      );
+      setSummary((prev) => ({
+        ...prev,
+        pushMessages: {
+          ...prev.pushMessages,
+          unread: Math.max(prev.pushMessages.unread - 1, 0),
+        },
+      }));
+    },
+    [loadPushMessages],
+  );
 
   const markAllMessagesAsRead = useCallback(async (): Promise<number> => {
     const unreadIds = pushMessagesRef.current
@@ -405,38 +423,50 @@ export const useInboxData = () => {
     return unreadIds.length;
   }, []);
 
-  const deleteMessages = useCallback(async (messageIds: string[]) => {
-    const ids = Array.from(
-      new Set(messageIds.map((id) => id.trim()).filter(Boolean)),
-    );
-    if (!ids.length) return 0;
-    const idSet = new Set(ids);
-    await Promise.allSettled(ids.map((id) => api.deleteInboxEvent(id)));
-    // 删除可能带走未读（2026-11-11）：同样触发红点刷新
-    notifyInboxRead(false);
-    let deleted = 0;
-    let unreadDeleted = 0;
-    setPushMessages((prev) => {
-      const remaining: PushMessage[] = [];
-      for (const message of prev) {
-        if (idSet.has(message.id)) {
-          deleted += 1;
-          if (!message.read) unreadDeleted += 1;
-          continue;
-        }
-        remaining.push(message);
+  const deleteMessages = useCallback(
+    async (messageIds: string[]) => {
+      const ids = Array.from(
+        new Set(messageIds.map((id) => id.trim()).filter(Boolean)),
+      );
+      if (!ids.length) return 0;
+      const results = await Promise.allSettled(
+        ids.map((id) => api.deleteInboxEvent(id)),
+      );
+      // [ZzNo1|2026-11-24] 原因：原实现把 deleted/unreadDeleted 写在
+      // setPushMessages 的 updater 里再交给 setSummary，React 不保证
+      // updater 先执行——删除后徽标会停在旧值（实测 total 2 / unread 1
+      // 不变），只能等下一轮 6s 轮询。概述：改为 setState 前从 ref 一次
+      // 算出数量；只移除成功删除的项，失败项保留并立即回拉校准。
+      const deletedIds = new Set<string>();
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") deletedIds.add(ids[index]);
+      });
+      const removed = pushMessagesRef.current.filter((message) =>
+        deletedIds.has(message.id),
+      );
+      const unreadDeleted = removed.filter((message) => !message.read).length;
+      if (deletedIds.size > 0) {
+        setPushMessages((prev) =>
+          prev.filter((message) => !deletedIds.has(message.id)),
+        );
+        setSummary((prev) => ({
+          ...prev,
+          pushMessages: {
+            total: Math.max(prev.pushMessages.total - removed.length, 0),
+            unread: Math.max(prev.pushMessages.unread - unreadDeleted, 0),
+          },
+        }));
       }
-      return remaining;
-    });
-    setSummary((prev) => ({
-      ...prev,
-      pushMessages: {
-        total: Math.max(prev.pushMessages.total - deleted, 0),
-        unread: Math.max(prev.pushMessages.unread - unreadDeleted, 0),
-      },
-    }));
-    return deleted;
-  }, []);
+      // 删除可能带走未读（2026-11-11）：同样触发红点刷新
+      notifyInboxRead(false);
+      if (deletedIds.size < ids.length) {
+        // 404（事件已不存在）与网络失败都会走这里；回拉一次，以服务端为准
+        void loadPushMessages();
+      }
+      return removed.length;
+    },
+    [loadPushMessages],
+  );
 
   const deleteMessage = useCallback(
     (messageId: string) => {

@@ -57,6 +57,17 @@ describe("consoleApi", () => {
     expect(request).toHaveBeenCalledWith("/console/inbox/events");
   });
 
+  it("getInboxEvents forwards exclude_acl_pending", async () => {
+    vi.mocked(request).mockResolvedValue({ events: [] });
+    await consoleApi.getInboxEvents({
+      unread_only: true,
+      exclude_acl_pending: true,
+    });
+    expect(request).toHaveBeenCalledWith(
+      "/console/inbox/events?unread_only=true&exclude_acl_pending=true",
+    );
+  });
+
   it("markInboxRead posts payload body (event_ids and all variants)", async () => {
     // event_ids variant
     const resp1 = { updated: 1 };

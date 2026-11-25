@@ -116,6 +116,7 @@ async def query_events(
     status: str | None = None,
     agent_id: str | None = None,
     unread_only: bool = False,
+    exclude_acl_pending: bool = False,
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Return a filtered page with exact total and unread counts."""
     async with _LOCK:
@@ -131,6 +132,20 @@ async def query_events(
     if agent_id:
         events = [
             event for event in events if event.get("agent_id") == agent_id
+        ]
+    # [ZzNo1|2026-11-23] 原因：侧栏红点需排除收件箱刻意隐藏的
+    # ACL-pending 邮件事件；概述：在计数前按 source_type=mail 且
+    # payload.acl_status=pending 过滤，默认关闭以保证既有调用方行为
+    # 不变；限定 mail 使语义与参数描述一致。
+    if exclude_acl_pending:
+        events = [
+            event
+            for event in events
+            if not (
+                event.get("source_type") == "mail"
+                and isinstance(event.get("payload"), dict)
+                and event["payload"].get("acl_status") == "pending"
+            )
         ]
     unread_count = sum(not bool(event.get("read")) for event in events)
     if unread_only:

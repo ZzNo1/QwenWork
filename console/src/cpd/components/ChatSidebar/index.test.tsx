@@ -312,6 +312,24 @@ describe("ChatSidebar P2 壳体", () => {
     });
   });
 
+  it("未读查询排除 ACL-pending 邮件并对齐来源口径（2026-11-23）", async () => {
+    vi.mocked(api.getInboxEvents).mockResolvedValue({
+      events: [],
+      unread_count: 0,
+    });
+    renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
+
+    await waitFor(() =>
+      expect(api.getInboxEvents).toHaveBeenCalledWith(
+        expect.objectContaining({
+          unread_only: true,
+          exclude_acl_pending: true,
+          source_types: expect.arrayContaining(["mail", "cron"]),
+        }),
+      ),
+    );
+  });
+
   it("渲染 aside / 拖拽热区 / 智能体行 / 新建对话 / 导航 / 底栏", () => {
     renderWithProviders(<ChatSidebar selectedKey="core.chat" />);
 

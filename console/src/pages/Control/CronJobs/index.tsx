@@ -309,6 +309,11 @@ function CronJobsPage() {
       }
     }
 
+    // [ZzNo1|2026-11-23] 原因：编辑复用同一个 Form 实例且打开时不清空，
+    // 上一个任务的模式字段（onceRunAt/onceRepeat* 或 cron* 等）会残留在
+    // store 里，被自动保存带进 PUT 载荷，造成调度配置被悄悄改写。
+    // 概述：先重置到默认值再填充当前任务，保证编辑表单只包含本任务数据。
+    form.resetFields();
     form.setFieldsValue(
       formValues as Parameters<typeof form.setFieldsValue>[0],
     );

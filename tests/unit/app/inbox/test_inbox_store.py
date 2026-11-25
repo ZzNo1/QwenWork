@@ -232,6 +232,71 @@ async def test_query_events_total_respects_unread_filter(inbox_path: Path):
 
 
 @pytest.mark.asyncio
+async def test_query_events_excludes_acl_pending(inbox_path: Path):
+    """``exclude_acl_pending`` drops pending mail-ACL notifications from
+    both the page and the counts; the default keeps them."""
+    await inbox_store.append_event(
+        agent_id="a",
+        source_type="mail",
+        source_id="mail-1",
+        event_type="acl_pending",
+        status="warning",
+        title="Sender pending",
+        body="b",
+        payload={"acl_status": "pending", "uid": "1"},
+    )
+    await inbox_store.append_event(
+        agent_id="a",
+        source_type="mail",
+        source_id="mail-2",
+        event_type="auto_handled",
+        status="success",
+        title="Handled",
+        body="b",
+        payload={"acl_status": "approved"},
+    )
+    await inbox_store.append_event(
+        agent_id="a",
+        source_type="cron",
+        source_id="job-1",
+        event_type="dispatch",
+        status="success",
+        title="Job",
+        body="b",
+    )
+    # Non-mail sources are never excluded, even with acl_status set.
+    await inbox_store.append_event(
+        agent_id="a",
+        source_type="cron",
+        source_id="job-2",
+        event_type="dispatch",
+        status="success",
+        title="Job with acl field",
+        body="b",
+        payload={"acl_status": "pending"},
+    )
+
+    # Default: pending ACL mail still counts (backward compatible).
+    _, total_all, unread_all = await inbox_store.query_events(
+        unread_only=True,
+    )
+    assert (total_all, unread_all) == (4, 4)
+
+    events, total, unread_count = await inbox_store.query_events(
+        unread_only=True,
+        exclude_acl_pending=True,
+    )
+    assert (total, unread_count) == (3, 3)
+    assert all(
+        not (
+            event.get("source_type") == "mail"
+            and (event.get("payload") or {}).get("acl_status") == "pending"
+        )
+        for event in events
+    )
+
+
+@pytest.mark.asyncio
 async def test_list_events_empty_when_no_file(inbox_path: Path):
     events = await inbox_store.list_events()
     assert events == []

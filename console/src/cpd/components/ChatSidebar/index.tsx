@@ -29,6 +29,7 @@ import {
   type ExtendedSession,
 } from "@/stores/sessionListStore";
 import { useSidebarStore } from "@/stores/sidebarStore";
+import { PUSH_MESSAGE_SOURCES } from "@/utils/inboxEvents";
 import {
   getSidebarCollapsedPreference,
   setSidebarCollapsedPreference,
@@ -226,8 +227,17 @@ export default function ChatSidebar({
     }
     unreadInFlightRef.current = true;
     try {
+      // [ZzNo1|2026-11-23] 原因：侧栏未读统计包含收件箱刻意隐藏的
+      // ACL-pending 邮件事件，删除可见消息后红点无法熄灭；口径需与
+      // 收件箱可操作列表对齐。概述：限定 PUSH_MESSAGE_SOURCES 并让
+      // 后端排除 acl_status=pending 的邮件事件。
       const [inboxResult, pushResult] = await Promise.allSettled([
-        api.getInboxEvents({ unread_only: true, limit: 1 }),
+        api.getInboxEvents({
+          unread_only: true,
+          limit: 1,
+          source_types: [...PUSH_MESSAGE_SOURCES],
+          exclude_acl_pending: true,
+        }),
         api.getPushMessages(),
       ]);
       if (

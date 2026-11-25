@@ -89,6 +89,19 @@ describe("useInboxData", () => {
     });
   });
 
+  // [ZzNo1|2026-11-24] 原因：收件箱徽标与侧栏红点需同口径（用户裁决：
+  // 仅 ACL-pending 邮件不计未读）概述：锁定查询必须带该参数，防止回退。
+  it("excludes ACL-pending mail from unread counts", async () => {
+    renderHook(() => useInboxData());
+    await waitFor(() => expect(mocks.getInboxEvents).toHaveBeenCalled());
+    expect(mocks.getInboxEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exclude_acl_pending: true,
+        source_types: expect.arrayContaining(["mail", "cron"]),
+      }),
+    );
+  });
+
   it("filters out non-push and ACL-pending events", async () => {
     mocks.getInboxEvents.mockResolvedValue({
       events: [
@@ -323,6 +336,46 @@ describe("useInboxData", () => {
     });
     expect(mocks.deleteInboxEvent).toHaveBeenCalledWith("a");
     expect(result.current.pushMessages.map((m) => m.id)).toEqual(["b"]);
+    // [ZzNo1|2026-11-24] 闭环校验：删除未读后徽标计数应即时扣减，不等 6s 轮询
+    expect(result.current.summary.pushMessages).toEqual({
+      total: 1,
+      unread: 0,
+    });
+  });
+
+  // [ZzNo1|2026-11-24] 闭环边界：删除失败不得静默消失，需保留并回拉校准。
+  it("keeps failed deletions visible and resyncs from server", async () => {
+    mocks.getInboxEvents.mockResolvedValue({
+      events: [event({ id: "a", read: false })],
+      total: 1,
+      unread_count: 1,
+    });
+    mocks.deleteInboxEvent.mockRejectedValue(new Error("network"));
+    const { result } = renderHook(() => useInboxData());
+    await waitFor(() => expect(result.current.pushMessages.length).toBe(1));
+    const callsBefore = mocks.getInboxEvents.mock.calls.length;
+    await act(async () => {
+      await result.current.deleteMessages(["a"]);
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    });
+    expect(result.current.pushMessages.map((m) => m.id)).toEqual(["a"]);
+    expect(result.current.summary.pushMessages.unread).toBe(1);
+    expect(mocks.getInboxEvents.mock.calls.length).toBeGreaterThan(callsBefore);
+  });
+
+  it("does not decrement unread when marking an already-read message", async () => {
+    mocks.getInboxEvents.mockResolvedValue({
+      events: [event({ id: "a", read: true })],
+      total: 1,
+      unread_count: 0,
+    });
+    const { result } = renderHook(() => useInboxData());
+    await waitFor(() => expect(result.current.pushMessages.length).toBe(1));
+    act(() => {
+      result.current.markMessageAsRead("a");
+    });
+    expect(mocks.markInboxRead).not.toHaveBeenCalled();
+    expect(result.current.summary.pushMessages.unread).toBe(0);
   });
 
   it("re-syncs list and badge from server data on the next poll after delete", async () => {

@@ -75,6 +75,9 @@ export const consoleApi = {
     status?: string;
     agent_id?: string;
     unread_only?: boolean;
+    // [ZzNo1|2026-11-23] 原因：侧栏需排除 ACL-pending 邮件未读；
+    // 概述：透传可选参数，不传时后端行为不变。
+    exclude_acl_pending?: boolean;
   }) => {
     const query = new URLSearchParams();
     if (params?.limit !== undefined) query.set("limit", String(params.limit));
@@ -88,6 +91,9 @@ export const consoleApi = {
     if (params?.agent_id) query.set("agent_id", params.agent_id);
     if (params?.unread_only !== undefined) {
       query.set("unread_only", String(params.unread_only));
+    }
+    if (params?.exclude_acl_pending !== undefined) {
+      query.set("exclude_acl_pending", String(params.exclude_acl_pending));
     }
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return request<{

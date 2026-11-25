@@ -782,6 +782,14 @@ async def get_inbox_events(
     status: str | None = Query(None),
     agent_id: str | None = Query(None),
     unread_only: bool = Query(False),
+    # [ZzNo1|2026-11-23] 原因：前端需按"可操作未读"口径统计；
+    # 概述：新增默认关闭的 exclude_acl_pending 并透传 query_events。
+    exclude_acl_pending: bool = Query(
+        False,
+        description=(
+            "Exclude pending mail-ACL notifications from counts and page"
+        ),
+    ),
 ):
     from ..inbox_store import query_events
 
@@ -795,6 +803,7 @@ async def get_inbox_events(
         status=status,
         agent_id=agent_id,
         unread_only=unread_only,
+        exclude_acl_pending=exclude_acl_pending,
     )
     return {
         "events": events,
