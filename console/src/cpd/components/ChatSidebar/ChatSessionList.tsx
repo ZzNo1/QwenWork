@@ -228,6 +228,8 @@ const VirtualRow = React.memo(function VirtualRow({
         // 两种终态同图标无法区分，且行尾被独占导致 more 菜单不可达。
         // 概述：按 lastTurnOutcome 原值拆传两个独立 prop（后端字段本就区分
         // 三值，此前在消费点布尔塌缩）；两者降级为非阻塞标识与 more 共存。
+        // [ZzNo1|2026-11-25] 补充：canceled 不再渲染图标（用户裁决），仍照传
+        // 供 SessionRow 状态机落位 normal 并压制 unseen 完成态绿勾。
         failed={session.lastTurnOutcome === "failed"}
         canceled={session.lastTurnOutcome === "canceled"}
         unseen={data.unseenSessionIds.has(session.id)}

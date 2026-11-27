@@ -10,7 +10,6 @@ import {
   Calendar,
   CircleAlert,
   CircleCheck,
-  CircleSlash,
   CircleX,
   Ellipsis,
   Folder,
@@ -48,10 +47,15 @@ export interface SessionRowProps {
    * more 照常可达——行尾互斥独占仅剩 pendingKind 与 generating。
    * [ZzNo1|2026-11-16] 补充：运行中（generating）不展示；与 canceled /
    * unseen（完成待查看）三者按优先级只展示一种，见 resolveRowStatus 状态机。
+   * [ZzNo1|2026-11-25] 原因：用户裁决取消态无需专门表达——取消不产生
+   * 可查看的新结果，给行尾挂"已取消"图标只会造成视觉噪音
+   * 概述：canceled 不再渲染任何图标（状态机落位 normal，行内仅剩
+   * 置顶 pin 与悬浮 more）；prop 保留为状态机输入，用于在取消回合
+   * 推动过 lastFinishedAt 时压制「完成待查看」绿勾。
    */
   /** 上一轮执行失败：CircleX，语义错误色 --app-error */
   failed?: boolean;
-  /** 上一轮被取消：CircleSlash，深灰 --sb-text-secondary（弱于失败态） */
+  /** 上一轮被取消：不渲染图标（落位 normal），仅压制 unseen 完成态 */
   canceled?: boolean;
   /** dir 视图下作为项目内会话：左缩进 24px（SPEC §9-19：标题 x=42） */
   nested?: boolean;
@@ -80,13 +84,15 @@ export interface SessionRowProps {
  * 必须全部由 `resolveRowStatus` 派生，禁止再新增独立条件链——
  * R45（终态图标脱离运行中分支）与 R48（三终态图标叠加）两次互斥缺口
  * 均源于多处条件各自演化。
+ * [ZzNo1|2026-11-25] 原因：用户裁决取消态不再展示图标 概述：状态机
+ * 收为六态——canceled 输入显式落位 normal（并压制 unseen 完成态），
+ * 取消的会话行按正常行渲染。
  */
 export type SessionRowStatus =
   | "approval"
   | "confirm"
   | "running"
   | "failed"
-  | "canceled"
   | "completed"
   | "normal";
 
@@ -94,9 +100,12 @@ export type SessionRowStatus =
  * [ZzNo1|2026-11-16] 原因：状态判定散落在「槽位三元链 + 槽外终态条件 +
  * hasStatus 类」三处，任何一处加条件都会与其他两处失配（已发生两次）。
  * 概述：合并为单一优先级状态机——待审批/待确认（可操作、槽位独占）>
- * 运行中（槽位独占）> 失败 > 取消 > 完成待查看（槽外标识、与 more 共存）>
+ * 运行中（槽位独占）> 失败 > 完成待查看（槽外标识、与 more 共存）>
  * 正常。待审批与终态并存时警示优先（终态标识被抑制），保证一行至多
  * 一个状态图标。
+ * [ZzNo1|2026-11-25] 概述：canceled 分支返回 normal——取消图标移除后
+ * 不能让 unseen 完成态顶上来补位（取消回合也会推动 lastFinishedAt），
+ * 故 canceled 在此显式截断，优先于 unseen 判定。
  */
 function resolveRowStatus(
   pendingKind: "approval" | "confirm" | null,
@@ -108,7 +117,8 @@ function resolveRowStatus(
   if (pendingKind) return pendingKind;
   if (generating) return "running";
   if (failed) return "failed";
-  if (canceled) return "canceled";
+  // 取消：无图标（2026-11-25 用户裁决）；提前返回以压制 unseen 完成态
+  if (canceled) return "normal";
   if (unseen) return "completed";
   return "normal";
 }
@@ -118,9 +128,11 @@ function resolveRowStatus(
  * 32px 行、圆角 8、水平内边距 10，行距 2px（由虚拟列表 itemSize 承担）。
  * 行尾为 14×14 互斥槽位：待审批/待确认警示与运行中 loading 常驻（more 不渲染、
  * 菜单不可达）；置顶 pin 常驻、悬浮让位 more；普通会话仅在悬浮/选中时显示 more。
- * 失败（CircleX）与取消（CircleSlash）为非阻塞标识：渲染在标题后、与 more 共存
- * （2026-11-13 用户裁决降级，原 error 独占槽位行为作废）；运行中/待审批时不展示，
- * 与 unseen 完成态三选一——统一由 `resolveRowStatus` 单一状态机派生（2026-11-16）。
+ * 失败（CircleX）为非阻塞标识：渲染在标题后、与 more 共存
+ * （2026-11-13 用户裁决降级，原 error 独占槽位行为作废）；运行中/待审批时
+ * 不展示，与 unseen 完成态三选一——统一由 `resolveRowStatus` 单一状态机派
+ * 生（2026-11-16）。取消态自 2026-11-25 起不渲染图标（用户裁决，状态机落
+ * 位 normal），会话行按正常效果展示、悬浮照常出现 more。
  * more 菜单：置顶 / 重命名 / 归档 / 删除。
  * （2026-10-26 裁决：无「移动到分组」（D11）也**无「移动到项目」**——
  *   项目即工作目录，会话选定后不可变更，C3 功能整体移除）
@@ -330,25 +342,15 @@ export default function SessionRow({
             </span>
           </span>
           {/* [ZzNo1|2026-11-16] 终态标识：由 rowStatus 单一状态机派生
-              （failed > canceled > completed），运行中/待审批时不展示；
-              非运行中与 more 共存、悬浮可开菜单。 */}
+              （failed > completed），运行中/待审批时不展示；
+              非运行中与 more 共存、悬浮可开菜单。
+              [ZzNo1|2026-11-25] 取消分支移除（用户裁决：取消态无图标）。 */}
           {rowStatus === "failed" && (
             <CircleX
               size={14}
               className={styles.sbSessionError}
               role="status"
               aria-label={t("cpd.sidebar.sessionError", "Last turn failed")}
-            />
-          )}
-          {rowStatus === "canceled" && (
-            <CircleSlash
-              size={14}
-              className={styles.sbSessionCanceled}
-              role="status"
-              aria-label={t(
-                "cpd.sidebar.sessionCanceled",
-                "Last turn canceled",
-              )}
             />
           )}
           {rowStatus === "completed" && (

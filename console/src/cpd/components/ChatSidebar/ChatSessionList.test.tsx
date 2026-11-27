@@ -462,7 +462,9 @@ describe("ChatSessionList P3", () => {
 
   // [ZzNo1|2026-11-13] failed/canceled 拆分降级（用户裁决）：两种终态各自
   // 渲染独立图标，且行尾不再被独占——more 按钮照常渲染（菜单可达）
-  it("失败/取消拆分：各自渲染独立图标，more 按钮共存可达", () => {
+  // [ZzNo1|2026-11-25] 用户裁决取消态不再展示图标：canceled 行按正常行
+  // 渲染（无状态标识），悬浮 more 照常可达
+  it("失败渲染图标、取消无图标：more 按钮均共存可达", () => {
     mocks.sessionData.sortedSessions = [
       makeSession("s1", "Failed alpha", { lastTurnOutcome: "failed" }),
       makeSession("s2", "Canceled beta", { lastTurnOutcome: "canceled" }),
@@ -471,9 +473,9 @@ describe("ChatSessionList P3", () => {
       <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
     );
 
-    // failed → 红圈叉；canceled → 圈斜杠（aria-label 各自独立）
+    // failed → 红圈叉；canceled → 无任何状态图标
     expect(screen.getByLabelText("Last turn failed")).toBeTruthy();
-    expect(screen.getByLabelText("Last turn canceled")).toBeTruthy();
+    expect(screen.queryByLabelText("Last turn canceled")).toBeNull();
     // 降级共存：两行 more 均渲染（不再被状态图标独占，菜单可达）
     expect(screen.getAllByLabelText("More actions")).toHaveLength(2);
   });
@@ -492,13 +494,15 @@ describe("ChatSessionList P3", () => {
     );
 
     expect(screen.getByLabelText("In progress")).toBeTruthy();
-    // 取消图标被抑制；运行中 more 亦不可达（既有互斥）
+    // 取消态 2026-11-25 起本就无图标；运行中 more 亦不可达（既有互斥）
     expect(screen.queryByLabelText("Last turn canceled")).toBeNull();
     expect(screen.queryByLabelText("More actions")).toBeNull();
   });
 
   // [ZzNo1|2026-11-16] 终态三选一：failed/canceled 优先于「完成待查看」
-  it("终态三选一：失败/取消存在时不再叠加完成待查看标识", () => {
+  // [ZzNo1|2026-11-25] 取消分支落位 normal：canceled 行连「完成待查看」
+  // 绿勾也不出现（取消回合推动过 lastFinishedAt 时需压制）
+  it("终态三选一：失败仍优先完成态，取消则整体无图标", () => {
     mocks.unseenIds = new Set(["s1", "s2"]);
     mocks.sessionData.sortedSessions = [
       makeSession("s1", "Failed unseen", { lastTurnOutcome: "failed" }),
@@ -509,13 +513,16 @@ describe("ChatSessionList P3", () => {
     );
 
     expect(screen.getByLabelText("Last turn failed")).toBeTruthy();
-    expect(screen.getByLabelText("Last turn canceled")).toBeTruthy();
+    // 取消 + 未查看：无取消图标、也不得被 unseen 补位出绿勾
+    expect(screen.queryByLabelText("Last turn canceled")).toBeNull();
     expect(screen.queryByLabelText("New result")).toBeNull();
+    expect(screen.getAllByLabelText("More actions")).toHaveLength(2);
   });
 
   // [ZzNo1|2026-11-16] 全状态矩阵守卫：rowStatus 单一状态机——
-  // 待审批/待确认 > 运行中 > 失败 > 取消 > 完成待查看 > 正常；
-  // 一行至多一个状态图标，槽位独占态（警示/运行中）不渲染 more。
+  // 待审批/待确认 > 运行中 > 失败 > 完成待查看 > 正常（取消自 2026-11-25
+  // 起落位 normal、无图标）；一行至多一个状态图标，槽位独占态
+  // （警示/运行中）不渲染 more。
   it("状态矩阵：优先级单一状态，禁止状态图标叠加", () => {
     mocks.unseenIds = new Set(["s1", "s2", "s4", "s5", "s6"]);
     mocks.sessionData.sortedSessions = [
@@ -537,7 +544,7 @@ describe("ChatSessionList P3", () => {
       }),
       // 失败 + 未查看 → 失败优先
       makeSession("s4", "Failed unseen", { lastTurnOutcome: "failed" }),
-      // 取消 + 未查看 → 取消优先
+      // 取消 + 未查看 → 无图标（canceled 落位 normal 并压制 unseen）
       makeSession("s5", "Canceled unseen", { lastTurnOutcome: "canceled" }),
       // 完成 + 未查看 → 绿勾
       makeSession("s6", "Completed unseen", {
@@ -575,9 +582,9 @@ describe("ChatSessionList P3", () => {
     expect(screen.getByLabelText("Awaiting approval")).toBeTruthy();
     expect(screen.getByLabelText("Awaiting confirmation")).toBeTruthy();
     expect(screen.getAllByLabelText("In progress")).toHaveLength(1);
-    // 终态标识只来自未被抑制的行（s4 / s5 / s6 各 1）
+    // 终态标识只来自未被抑制的行（s4 / s6 各 1）；取消行（s5）无图标
     expect(screen.getAllByLabelText("Last turn failed")).toHaveLength(1);
-    expect(screen.getAllByLabelText("Last turn canceled")).toHaveLength(1);
+    expect(screen.queryByLabelText("Last turn canceled")).toBeNull();
     expect(screen.getAllByLabelText("New result")).toHaveLength(1);
     expect(screen.getByLabelText("Pinned")).toBeTruthy();
     // more 仅普通/终态行渲染（s4–s7 = 4）；警示 / 运行中行不可达

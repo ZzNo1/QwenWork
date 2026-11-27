@@ -1342,10 +1342,8 @@
   color: var(--app-error);
 }
 
-.sbSessionCanceled {
-  flex: none;
-  color: var(--sb-text-secondary);
-}
+/* [ZzNo1|2026-11-25] 原因：用户裁决取消态不再展示图标 概述：移除
+   .sbSessionCanceled（取消行按正常效果渲染，仅剩 pin 与悬浮 more）。 */
 
 .sbSessionActions {
   position: relative;
