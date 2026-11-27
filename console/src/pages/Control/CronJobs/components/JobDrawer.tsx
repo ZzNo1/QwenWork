@@ -24,7 +24,7 @@ import {
   type CronDispatchTargetItem,
   type CronJobSpecOutput,
 } from "../../../../api/types";
-import { DEFAULT_FORM_VALUES } from "./constants";
+import { DEFAULT_FORM_VALUES, readText, wrapRequestText } from "./constants";
 import { ExecutionModelSelect } from "./ExecutionModelSelect";
 import { RequestInput } from "./RequestInput";
 import { useTimezoneOptions } from "../../../../hooks/useTimezoneOptions";
@@ -99,6 +99,8 @@ export function JobDrawer({
   }, [form, invalidField, activeTab]);
   const selectedChannel = Form.useWatch(["dispatch", "channel"], form);
   const selectedTaskType = Form.useWatch("task_type", form);
+  const selectedScheduleType = Form.useWatch("scheduleType", form);
+  const selectedSaveInbox = Form.useWatch("save_result_to_inbox", form);
   const selectedTargetUserId = Form.useWatch(
     ["dispatch", "target", "user_id"],
     form,
@@ -192,6 +194,80 @@ export function JobDrawer({
       form.setFieldValue(["dispatch", "silent"], false);
     }
   }, [form, selectedTaskType]);
+
+  // [ZzNo1|2026-11-27] 原因：save_result_to_inbox 的自动默认值此前写在
+  // Form.Item 的 render prop 里直接 setFieldValue，属于渲染期更新其它
+  // 组件，切换任务类型时控制台报「Cannot update a component
+  // (`InternalFormItem`) while rendering a different component (`Field2`)」。
+  // 概述：改为 effect 驱动（watch 三个相关字段），行为不变——新建态未手动
+  // 动过开关时，按 task_type + scheduleType 纠正默认值。
+  useEffect(() => {
+    if (isEdit || saveInboxTouched) return;
+    const expectedDefault = !(
+      selectedTaskType === "text" && selectedScheduleType === "cron"
+    );
+    if (selectedSaveInbox !== expectedDefault) {
+      form.setFieldValue("save_result_to_inbox", expectedDefault);
+    }
+  }, [
+    form,
+    isEdit,
+    saveInboxTouched,
+    selectedSaveInbox,
+    selectedScheduleType,
+    selectedTaskType,
+  ]);
+
+  // [ZzNo1|2026-11-27] 原因：编辑存量 text 任务切到 agent 时请求内容为空、
+  // 只有 placeholder，与新建预填行为不一致；text 消息内容语义上就是任务描
+  // 述，切换后应延续使用而非让用户复制粘贴。反向同理，agent 切回 text 时
+  // 请求内容可无损解包为单条文本的，应解包回填到消息内容。概述：双向带
+  // 入——切到 agent 时按 request.input 形态分三路：空/未改骨架→用 text 内
+  // 容（或骨架）填充；单文本可无损解包→以 text 内容为准重新派生；高级
+  // JSON 结构→保持不动。切到 text 时只要有可无损解包的 input，一律以请求
+  // 内容为准刷新消息内容（刚从 agent 过来时 text 是上一次带入的旧值，不能
+  // 因为"非空"就跳过）；空/骨架/无法解包时保持 text 不动。来回切换幂等。
+  // 渲染层计算骨架（字符串值恒等），effect 依赖它而非 t 引用——t 在测试
+  // mock 下每次渲染都是新引用，进 deps 会让 effect 每渲染重跑，同值
+  // setFieldValue 也会 notify store，吞掉校验错误的渲染。
+  const defaultRequestSkeleton = wrapRequestText(
+    t("cpd.cronDrawer.defaultRequestText"),
+  );
+  useEffect(() => {
+    const currentInput = (form.getFieldValue(["request", "input"]) ??
+      "") as string;
+    const currentText = (form.getFieldValue("text") ?? "") as string;
+    if (selectedTaskType === "agent") {
+      const textValue = currentText.trim();
+      // [ZzNo1|2026-11-27] 原因：原守卫把任何非空 input 都当成「已有实际
+      // 内容」跳过，导致 agent→text 改完消息内容再切回 agent 时，请求内容
+      // 仍展示切换前的旧值（消息内容已改却未同步）。概述：空值/未修改骨架
+      // 直接填充；单文本可无损解包的请求以消息内容为准重新派生；高级 JSON
+      // 结构保持不动（解包会丢配置），此时不覆盖。
+      if (!currentInput || currentInput === defaultRequestSkeleton) {
+        form.setFieldValue(
+          ["request", "input"],
+          textValue ? wrapRequestText(textValue) : defaultRequestSkeleton,
+        );
+        return;
+      }
+      const unwrapped = readText(currentInput);
+      if (unwrapped !== null && textValue && unwrapped !== textValue) {
+        form.setFieldValue(["request", "input"], wrapRequestText(textValue));
+      }
+    } else if (selectedTaskType === "text") {
+      // [ZzNo1|2026-11-27] 原因：原守卫「text 非空即跳过」把上一次带入的
+      // 旧消息内容当成用户输入，导致在 agent JSON 模式改完请求内容再切到
+      // text 时消息内容仍是老值。概述：切到 text 时 request.input 是刚编
+      // 辑过的数据源，可无损解包就一律以它刷新 text；空/骨架/高级结构、
+      // 格式错误时不动，避免清空或覆盖用户手写内容。
+      if (!currentInput || currentInput === defaultRequestSkeleton) return;
+      const plainText = readText(currentInput);
+      if (plainText !== null && plainText !== currentText) {
+        form.setFieldValue("text", plainText);
+      }
+    }
+  }, [form, selectedTaskType, defaultRequestSkeleton]);
 
   const mergeOptions = (
     values: Iterable<string>,
@@ -330,29 +406,6 @@ export function JobDrawer({
             />
           </Form.Item>
         )}
-
-        <Form.Item
-          noStyle
-          shouldUpdate={(prev, cur) =>
-            prev.task_type !== cur.task_type ||
-            prev.scheduleType !== cur.scheduleType ||
-            prev.save_result_to_inbox !== cur.save_result_to_inbox
-          }
-        >
-          {({ getFieldValue, setFieldValue }) => {
-            if (!isEdit && !saveInboxTouched) {
-              const taskType = getFieldValue("task_type");
-              const scheduleType = getFieldValue("scheduleType");
-              const expectedDefault = !(
-                taskType === "text" && scheduleType === "cron"
-              );
-              if (getFieldValue("save_result_to_inbox") !== expectedDefault) {
-                setFieldValue("save_result_to_inbox", expectedDefault);
-              }
-            }
-            return null;
-          }}
-        </Form.Item>
 
         <Tabs
           activeKey={activeTab}
@@ -793,71 +846,91 @@ export function JobDrawer({
                     }
                   >
                     {({ getFieldValue }) => {
+                      // [ZzNo1|2026-11-26] 原因：消息内容与请求内容分别只对
+                      // text/agent 任务生效（后端按 task_type 消费其中一侧），
+                      // 两栏常驻导致 agent 任务里消息内容是"填了也无效"的死
+                      // 字段。概述：按任务类型只渲染生效栏位；antd Form.Item
+                      // 卸载即注销其校验规则，preserve 默认保留字段值，切换
+                      // 类型来回数据不丢。
                       const taskType = getFieldValue("task_type");
-                      const textRequired = taskType === "text";
-                      const agentRequired = taskType === "agent";
-
                       return (
                         <>
-                          <Form.Item
-                            name="text"
-                            label={t("cronJobs.text")}
-                            required={textRequired}
-                            rules={
-                              textRequired
-                                ? [
-                                    {
-                                      required: true,
-                                      message: t(
-                                        "cronJobs.pleaseInputMessageContent",
-                                      ),
-                                    },
-                                  ]
-                                : []
-                            }
-                            tooltip={t("cronJobs.textTooltip")}
-                          >
-                            <Input.TextArea
-                              rows={3}
-                              placeholder={t(
-                                "cronJobs.taskDescriptionPlaceholder",
-                              )}
-                            />
-                          </Form.Item>
+                          {taskType === "text" && (
+                            <Form.Item
+                              name="text"
+                              label={t("cronJobs.text")}
+                              rules={[
+                                {
+                                  required: true,
+                                  message: t(
+                                    "cronJobs.pleaseInputMessageContent",
+                                  ),
+                                },
+                              ]}
+                              tooltip={t("cronJobs.textTooltip")}
+                            >
+                              <Input.TextArea
+                                rows={3}
+                                placeholder={t(
+                                  "cronJobs.taskDescriptionPlaceholder",
+                                )}
+                              />
+                            </Form.Item>
+                          )}
 
-                          <Form.Item
-                            name={["request", "input"]}
-                            label={t("cronJobs.requestInput")}
-                            required={agentRequired}
-                            rules={[
-                              ...(agentRequired
-                                ? [
-                                    {
-                                      required: true,
-                                      message: t("cronJobs.pleaseInputRequest"),
-                                    },
-                                  ]
-                                : []),
-                              {
-                                validator: (_, value) => {
-                                  if (!value) return Promise.resolve();
-                                  try {
-                                    JSON.parse(value);
-                                    return Promise.resolve();
-                                  } catch {
+                          {taskType === "agent" && (
+                            <Form.Item
+                              name={["request", "input"]}
+                              label={t("cronJobs.requestInput")}
+                              rules={[
+                                {
+                                  required: true,
+                                  message: t("cronJobs.pleaseInputRequest"),
+                                },
+                                {
+                                  validator: (_, value) => {
+                                    if (!value) return Promise.resolve();
+                                    try {
+                                      JSON.parse(value);
+                                      return Promise.resolve();
+                                    } catch {
+                                      return Promise.reject(
+                                        new Error(
+                                          t("cronJobs.invalidJsonFormat"),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                },
+                                // [ZzNo1|2026-11-26] 原因：请求内容空值预填
+                                // 默认骨架后，用户未修改直接创建会把模板文案
+                                // 当真实任务内容提交。概述：值仍等于默认骨架
+                                // 时拦截保存并提示替换为实际内容；编辑态自动
+                                // 保存的 validateFields 同样被此规则拦截。
+                                {
+                                  validator: (_, value) => {
+                                    if (
+                                      value !==
+                                      wrapRequestText(
+                                        t("cpd.cronDrawer.defaultRequestText"),
+                                      )
+                                    )
+                                      return Promise.resolve();
                                     return Promise.reject(
                                       new Error(
-                                        t("cronJobs.invalidJsonFormat"),
+                                        t(
+                                          "cpd.cronDrawer.modifyDefaultRequest",
+                                        ),
                                       ),
                                     );
-                                  }
+                                  },
                                 },
-                              },
-                            ]}
-                            tooltip={t("cronJobs.requestInputTooltip")}
-                          >
-                            <RequestInput />
-                          </Form.Item>
+                              ]}
+                              tooltip={t("cronJobs.requestInputTooltip")}
+                            >
+                              <RequestInput />
+                            </Form.Item>
+                          )}
                         </>
                       );
                     }}

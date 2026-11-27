@@ -46,6 +46,9 @@ import {
   useCronJobs,
   DEFAULT_FORM_VALUES,
 } from "./components";
+// [ZzNo1|2026-11-26] 原因：wrapRequestText 直接取自 constants 模块而非
+// barrel，避免页面级测试对 ./components barrel 的整体 mock 需同步新增导出。
+import { wrapRequestText } from "./components/constants";
 import {
   parseCron,
   serializeCron,
@@ -180,8 +183,16 @@ function CronJobsPage() {
   const handleCreate = () => {
     setEditingJob(null);
     form.resetFields();
+    // [ZzNo1|2026-11-26] 原因：agent 任务请求内容空值仅靠 placeholder 提示
+    // 骨架，用户需逐字手抄完整 JSON 结构。概述：新建时预填默认骨架为真实
+    // 表单值（setFieldsValue 不触发 onChange 校验，避免挂载即报错）；未修
+    // 改的默认骨架由 JobDrawer 校验拦截误提交。
     form.setFieldsValue({
       ...DEFAULT_FORM_VALUES,
+      request: {
+        ...DEFAULT_FORM_VALUES.request,
+        input: wrapRequestText(t("cpd.cronDrawer.defaultRequestText")),
+      },
       schedule: {
         ...DEFAULT_FORM_VALUES.schedule,
         timezone: userTimezoneRef.current,
@@ -198,8 +209,15 @@ function CronJobsPage() {
     setTemplateModalOpen(false);
     setEditingJob(null);
     form.resetFields();
+    // [ZzNo1|2026-11-26] 原因：同 handleCreate——模板未携带 request 时请求内
+    // 容同样为空。概述：预填默认骨架；模板自带 request 时整体覆盖、骨架
+    // 不生效。
     form.setFieldsValue({
       ...DEFAULT_FORM_VALUES,
+      request: {
+        ...DEFAULT_FORM_VALUES.request,
+        input: wrapRequestText(t("cpd.cronDrawer.defaultRequestText")),
+      },
       schedule: {
         ...DEFAULT_FORM_VALUES.schedule,
         timezone: userTimezoneRef.current,
@@ -465,6 +483,12 @@ function CronJobsPage() {
       if (!processedValues.request) {
         processedValues.request = { input: [] };
       }
+
+      // [ZzNo1|2026-11-26] 原因：processedValues 来自 getFieldsValue 的浅拷贝，
+      // request 与表单 store 共享同一引用；下方 JSON.parse 回写与字段删除会
+      // 原地改写 store，编辑态自动保存往返后请求内容显示 [object Object] 且
+      // JSON 校验报错。概述：改写前先浅拷贝 request，隔离表单 store。
+      processedValues.request = { ...processedValues.request };
 
       if (processedValues.request.model_slot_override === null) {
         delete processedValues.request.model_slot_override;

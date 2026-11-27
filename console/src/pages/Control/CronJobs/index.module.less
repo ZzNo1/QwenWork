@@ -805,6 +805,31 @@
   }
 }
 
+// [ZzNo1|2026-11-27] 原因：请求内容的模式切换滑块按设计规范应为 32px 高、
+// 8px 圆角（按钮/输入类控件），而 .jobEditor 给所有 Segmented 统一了 14px
+// 圆角，设计库默认尺寸又是 40px（32 选项 + 4×2 内边距）。概述：用更高权重
+// （.jobEditor .requestInputMode）只覆盖该控件——容器 32px 高、2px 内边距、
+// 8px 圆角；选项 28px 高、6px 圆角（嵌套内层取小控件档），不影响其它
+// Segmented。
+.jobEditor .requestInputMode {
+  :global(.ant-segmented),
+  :global(.qwenpaw-segmented) {
+    height: 32px;
+    padding: 2px;
+    border-radius: var(--radius-8, 8px);
+  }
+  :global(.ant-segmented-item),
+  :global(.qwenpaw-segmented-item),
+  :global(.ant-segmented-item-label),
+  :global(.qwenpaw-segmented-item-label),
+  :global(.ant-segmented-thumb),
+  :global(.qwenpaw-segmented-thumb) {
+    height: 28px;
+    line-height: 28px;
+    border-radius: var(--radius-6, 6px);
+  }
+}
+
 .taskName {
   display: flex;
   flex-direction: column;

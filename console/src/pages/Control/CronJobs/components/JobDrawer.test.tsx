@@ -214,6 +214,7 @@ vi.mock("@/components/interaction/DurationWheel", () => ({
 }));
 
 import { JobDrawer } from "./JobDrawer";
+import { wrapRequestText } from "./constants";
 
 // ---- Fixtures --------------------------------------------------------------
 
@@ -588,6 +589,9 @@ describe("JobDrawer request input validation", () => {
         },
       });
     });
+    // [ZzNo1|2026-11-26] 原因：空值默认 JSON 模式（新设计），纯文本输入
+    // 需先切到文本模式。概述：先点"文本模式"再填写，断言包装提交不变。
+    fireEvent.click(screen.getByText("cronJobs.textMode"));
     fireEvent.change(
       screen.getByPlaceholderText("cronJobs.requestTextPlaceholder"),
       {
@@ -634,6 +638,46 @@ describe("JobDrawer request input validation", () => {
     fireEvent.click(screen.getByText("common.create"));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   });
+
+  // [ZzNo1|2026-11-26] 原因：请求内容新建入口预填默认骨架后，未修改直接
+  // 创建会把模板文案当真实任务内容提交。概述：request.input 等于默认骨架
+  // 时拦截创建并提示替换为实际内容（预填在 index.tsx 入口，抽屉单测需
+  // 显式注入骨架值）。
+  it("blocks creating an agent task whose request is the untouched skeleton", async () => {
+    const onSubmit = vi.fn();
+    const { getForm } = renderDrawer({ onSubmit });
+    await screen.findByText("cronJobs.createJob");
+    const skeleton = JSON.stringify(
+      [
+        {
+          content: [
+            { text: "cpd.cronDrawer.defaultRequestText", type: "text" },
+          ],
+          role: "user",
+        },
+      ],
+      null,
+      2,
+    );
+    act(() => {
+      getForm().setFieldsValue({
+        name: "j",
+        task_type: "agent",
+        request: { input: skeleton },
+        dispatch: {
+          channel: "console",
+          target: { user_id: "u1", session_id: "s1" },
+        },
+      });
+    });
+    fireEvent.click(screen.getByText("common.create"));
+    await waitFor(() =>
+      expect(
+        screen.getByText("cpd.cronDrawer.modifyDefaultRequest"),
+      ).toBeInTheDocument(),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
 
 describe("JobDrawer task type effects", () => {
@@ -651,6 +695,216 @@ describe("JobDrawer task type effects", () => {
         false,
       ),
     );
+  });
+});
+
+// [ZzNo1|2026-11-27] 原因：编辑/切换任务类型时内容字段此前互不相通——text
+// 切 agent 请求内容为空只有 placeholder，agent 切 text 已填写的消息内容不
+// 延续，用户需要复制粘贴。概述：双向带入——text 切 agent：input 为空或未
+// 修改骨架时用 text 内容包装填入（两侧空才填骨架）；agent 切 text：text
+// 字段为空且 input 可无损解包（排除骨架占位）时解包回填；两侧已有实际内
+// 容不覆盖。
+describe("JobDrawer task type content carry-over", () => {
+  it("fills the default skeleton when a text task switches to agent with no text", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    act(() => {
+      getForm().setFieldsValue({ task_type: "text", text: "" });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "agent");
+    });
+    await waitFor(() =>
+      expect(getForm().getFieldValue(["request", "input"])).toBe(
+        wrapRequestText("cpd.cronDrawer.defaultRequestText"),
+      ),
+    );
+  });
+
+  it("carries the text message into the request when switching text to agent", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    act(() => {
+      getForm().setFieldsValue({ task_type: "text", text: "查天气" });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "agent");
+    });
+    await waitFor(() =>
+      expect(getForm().getFieldValue(["request", "input"])).toBe(
+        wrapRequestText("查天气"),
+      ),
+    );
+  });
+
+  it("does not overwrite an existing request when switching to agent", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    const existing = JSON.stringify([{ role: "user", content: [] }], null, 2);
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "text",
+        text: "新文本",
+        request: { input: existing },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "agent");
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getForm().getFieldValue(["request", "input"])).toBe(existing);
+  });
+
+  // [ZzNo1|2026-11-27] 原因：agent→text 改完消息内容再切回 agent 时，旧守
+  // 卫把非空单文本请求当成「已有实际内容」跳过，请求内容栏仍展示旧值，
+  // 而消息内容已经改过，用户看到两栏不一致。概述：单文本可无损解包的请求
+  // 以消息内容为准重新派生；解包不了的（高级 JSON）保持不动。
+  it("re-derives the single-text request from edited message content when switching back to agent", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    // 真实序列：agent 单文本请求 → 切 text（带入）→ 改消息内容 → 切回 agent
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "agent",
+        text: "",
+        request: { input: wrapRequestText("AAA") },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await waitFor(() => expect(getForm().getFieldValue("text")).toBe("AAA"));
+    act(() => {
+      getForm().setFieldValue("text", "BBB");
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "agent");
+    });
+    await waitFor(() =>
+      expect(getForm().getFieldValue(["request", "input"])).toBe(
+        wrapRequestText("BBB"),
+      ),
+    );
+  });
+
+  it("keeps a single-text request when the message field is cleared", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "agent",
+        text: "",
+        request: { input: wrapRequestText("AAA") },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await waitFor(() => expect(getForm().getFieldValue("text")).toBe("AAA"));
+    // 用户在 text 态清空消息内容后切回 agent：不清空已有请求内容
+    act(() => {
+      getForm().setFieldValue("text", "");
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "agent");
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getForm().getFieldValue(["request", "input"])).toBe(
+      wrapRequestText("AAA"),
+    );
+  });
+
+  it("carries the unwrapped request text back into the message field when switching to text", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "agent",
+        text: "",
+        request: { input: wrapRequestText("解包文本") },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await waitFor(() =>
+      expect(getForm().getFieldValue("text")).toBe("解包文本"),
+    );
+  });
+
+  // [ZzNo1|2026-11-27] 原因：切到 text 时若消息内容非空就跳过，而上一次
+  // 带入留下的旧值恰好非空，导致在 agent JSON 模式改完请求内容再切 text
+  // 时消息内容仍是老值。概述：切到 text 时以刚编辑过的请求内容为准覆盖
+  // 旧消息内容；高级 JSON（无法无损解包）保持消息内容不动。
+  it("refreshes stale message content when switching to text after editing the JSON", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    // 真实序列：切 text 带入旧值 → 切回 agent → 改 JSON → 再切 text
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "agent",
+        text: "",
+        request: { input: wrapRequestText("旧值") },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await waitFor(() => expect(getForm().getFieldValue("text")).toBe("旧值"));
+    act(() => {
+      getForm().setFieldValue("task_type", "agent");
+    });
+    await waitFor(() =>
+      expect(getForm().getFieldValue(["request", "input"])).toBe(
+        wrapRequestText("旧值"),
+      ),
+    );
+    act(() => {
+      getForm().setFieldValue(["request", "input"], wrapRequestText("新值"));
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await waitFor(() => expect(getForm().getFieldValue("text")).toBe("新值"));
+  });
+
+  it("keeps message content when switching to text from advanced JSON", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    const advanced = JSON.stringify([
+      { role: "user", content: [{ type: "image", image_url: "example" }] },
+    ]);
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "agent",
+        text: "手写消息",
+        request: { input: advanced },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getForm().getFieldValue("text")).toBe("手写消息");
+  });
+
+  it("does not carry the untouched skeleton into the message field", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    act(() => {
+      getForm().setFieldsValue({
+        task_type: "agent",
+        text: "",
+        request: {
+          input: wrapRequestText("cpd.cronDrawer.defaultRequestText"),
+        },
+      });
+    });
+    act(() => {
+      getForm().setFieldValue("task_type", "text");
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getForm().getFieldValue("text")).toBe("");
   });
 });
 

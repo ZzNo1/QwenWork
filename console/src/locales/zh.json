@@ -5794,12 +5794,15 @@
       "awaitingApproval": "等待审批",
       "awaitingConfirm": "等待确认",
       "sessionError": "上一轮执行失败",
-      "sessionCanceled": "上一轮已取消",
       "pointsBalance": "积分余额",
       "refresh": "刷新"
     },
     "cronDrawer": {
-      "fixErrorsBeforeClose": "部分栏位未通过校验，请修正标红栏位后再关闭"
+      "fixErrorsBeforeClose": "部分栏位未通过校验，请修正标红栏位后再关闭",
+      "cannotSwitchToText": "当前 JSON 含高级结构或格式有误，无法转为文本模式；请先在 JSON 模式修正或清空",
+      "requestJsonPlaceholder": "[\n  {\n    \"role\": \"user\",\n    \"content\": [\n      { \"type\": \"text\", \"text\": \"任务描述\" }\n    ]\n  }\n]",
+      "defaultRequestText": "你的任务描述",
+      "modifyDefaultRequest": "请将默认任务描述替换为实际内容后再保存"
     },
     "workingDirectoryPicker": {
       "defaultWorkspace": "默认工作目录",

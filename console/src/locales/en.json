@@ -5774,12 +5774,15 @@
       "awaitingApproval": "Awaiting approval",
       "awaitingConfirm": "Awaiting confirmation",
       "sessionError": "Last turn failed",
-      "sessionCanceled": "Last turn canceled",
       "pointsBalance": "Points balance",
       "refresh": "Refresh"
     },
     "cronDrawer": {
-      "fixErrorsBeforeClose": "Some fields failed validation. Fix the highlighted fields before closing."
+      "fixErrorsBeforeClose": "Some fields failed validation. Fix the highlighted fields before closing.",
+      "cannotSwitchToText": "This JSON contains advanced structure or invalid syntax and cannot switch to text mode; fix or clear it in JSON mode first.",
+      "requestJsonPlaceholder": "[\n  {\n    \"role\": \"user\",\n    \"content\": [\n      { \"type\": \"text\", \"text\": \"task description\" }\n    ]\n  }\n]",
+      "defaultRequestText": "Your task description",
+      "modifyDefaultRequest": "Replace the default task description with your actual task before saving"
     },
     "workingDirectoryPicker": {
       "defaultWorkspace": "Default working directory",
