@@ -3,6 +3,8 @@
  *
  * 变更记录：
  * - [ZzNo1|2026-10-27] 设置侧栏重构为 cpd SettingsSidebar（删除内联 aside 与桌面搜索框，+接线 -死类）
+ * - [ZzNo1|2026-11-27] 新增「工作区」入口（智能体配置组，layout=flush 铺满内容卡）；
+ *   页面自带图标优先于 registry 覆盖；插件扩展组由整组开关改为插件 id 白名单
  */
 import {
   useMemo,
@@ -27,6 +29,7 @@ import {
   Globe,
   HeartPulse,
   History,
+  LayoutGrid,
   MessagesSquare,
   Mic,
   Plug,
@@ -52,6 +55,7 @@ import {
   findMenuItem,
   flattenMenu,
   renderIcon,
+  type FlatMenuEntry,
 } from "@/layouts/registry/adapter";
 import { useAgentStore } from "@/stores/agentStore";
 import { supportsPortabilityImport } from "@/utils/agentBackend";
@@ -77,6 +81,8 @@ interface SettingsPageDefinition {
   Component?: ComponentType;
   Icon?: LucideIcon;
   icon?: ReactNode;
+  /** 内容区版式：flush = 自带滚动的全屏页面，去掉设置内容卡内边距并跳过设置页样式帧 */
+  layout?: "flush";
   legacyPath?: string;
   href?: string;
 }
@@ -105,10 +111,26 @@ const isHiddenSettingsPage = (page: { key: string; routeId?: string }) =>
   (!!page.routeId && HIDDEN_SETTINGS_IDS.has(page.routeId));
 
 /**
- * [ZzNo1|2026-11-09] 原因：用户裁决「扩展配置」分组（插件 settings 菜单聚合组）
- * 暂时不放开入口 概述：置 false 时整组隐藏（页面仍可通过直链打开）；后续要放开改回 true。
+ * [ZzNo1|2026-11-27] 原因：插件扩展设置组此前整组隐藏（原 SHOW_EXTENSION_SETTINGS_GROUP=false），
+ * 用户裁决为只放开宠物插件、其余插件设置入口继续屏蔽
+ * 概述：改为按插件 id 的白名单——扩展菜单命中 legacy id 前缀 `legacy:<id>:` 或解析路径
+ * `/plugin/<id>` 才进侧栏；白名单为空即整组不渲染（等价原来的整组开关）。
+ * 前提约定：插件设置路由必须挂在 `/plugin/<id>/` 下，否则加 id 也不会被识别；
+ * 新增插件默认不出现，放开时追加 id 即可。
  */
-const SHOW_EXTENSION_SETTINGS_GROUP = false;
+const EXTENSION_SETTINGS_ALLOWED_PLUGINS = new Set<string>(["qwenpaw-pet"]);
+
+const isAllowedExtensionEntry = (entry: FlatMenuEntry): boolean => {
+  for (const pluginId of EXTENSION_SETTINGS_ALLOWED_PLUGINS) {
+    // 约定：插件设置页要么走 legacy registerRoutes（id 前缀 legacy:<id>:），
+    // 要么把路由挂在 /plugin/<id>/ 下；其它形态的插件设置页无法被白名单识别
+    if (entry.key.startsWith(`legacy:${pluginId}:`)) return true;
+    const pluginRoot = `/plugin/${pluginId}`;
+    if (entry.path === pluginRoot) return true;
+    if (entry.path.startsWith(`${pluginRoot}/`)) return true;
+  }
+  return false;
+};
 
 const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
   {
@@ -167,6 +189,20 @@ const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
         descriptionFallback: "Manage agent skills",
         routeId: "core.skills",
         Icon: Sparkles,
+      },
+      // [ZzNo1|2026-11-27] 原因：用户裁决设置侧栏补「工作区」入口（此前只在聊天侧栏有）
+      // 概述：复用 core.files 路由与页面组件，文案沿用聊天侧栏的「工作区」，
+      //   图标显式给 LayoutGrid（与聊天侧栏一致，见下方图标优先级注释），
+      //   layout=flush 让全屏工作台铺满内容卡
+      {
+        key: "files",
+        labelKey: "cpd.sidebar.workspace",
+        fallback: "Workspace",
+        descriptionKey: "nav.files",
+        descriptionFallback: "Files",
+        routeId: "core.files",
+        icon: <LayoutGrid size={16} strokeWidth={1.75} />,
+        layout: "flush",
       },
       {
         key: "tools",
@@ -401,7 +437,10 @@ export default function SettingsCenter() {
             ? findMenuItem(registeredMenu, page.routeId)?.icon
             : undefined;
           // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：插件图标尺寸对齐 SIDEBAR-SPEC 侧栏主图标 16px
-          return menuIcon ? { ...page, icon: renderIcon(menuIcon, 16) } : page;
+          // [ZzNo1|2026-11-27] 原因：工作区页要与聊天侧栏同图标（LayoutGrid），页面自带图标必须优先
+          // 概述：仅当页面未显式给 icon 时才用菜单 registry 图标覆盖；其余页均未自带 icon，行为不变
+          if (!menuIcon || page.icon) return page;
+          return { ...page, icon: renderIcon(menuIcon, 16) };
         }),
     })).filter((group) => group.pages.length > 0);
     const representedRoutes = new Set(
@@ -415,6 +454,9 @@ export default function SettingsCenter() {
         // 隐藏项（2026-11-07）：扩展页同样按菜单 key / route 过滤，避免隐蔽回补
         if (HIDDEN_SETTINGS_IDS.has(entry.key)) return [];
         if (item?.route && HIDDEN_SETTINGS_IDS.has(item.route)) return [];
+        // [ZzNo1|2026-11-27] 原因：扩展组改为插件白名单，非白名单插件的设置入口一律不进侧栏
+        // 概述：条目类型 / 去重 / 路径校验保持在白名单之后，四类判断职责不重叠
+        if (!isAllowedExtensionEntry(entry)) return [];
         if (item?.route && representedRoutes.has(item.route)) return [];
         if (!entry.path && !entry.href) return [];
         return [
@@ -431,8 +473,9 @@ export default function SettingsCenter() {
         ];
       },
     );
-    // [ZzNo1|2026-11-09] 扩展配置分组受开关控制（当前隐藏，直链仍可打开）
-    return extensionPages.length > 0 && SHOW_EXTENSION_SETTINGS_GROUP
+    // [ZzNo1|2026-11-27] 原因：扩展组放开粒度由整组开关改为插件白名单
+    // 概述：白名单命中项为空时整组不渲染（等价原 SHOW_EXTENSION_SETTINGS_GROUP=false）
+    return extensionPages.length > 0
       ? [
           ...coreGroups,
           {
@@ -460,6 +503,10 @@ export default function SettingsCenter() {
     : activePage?.routeId
     ? componentByRouteId.get(activePage.routeId)
     : undefined;
+  // [ZzNo1|2026-11-27] 原因：工作区页是自带滚动的全屏工作台，套设置页统一内边距会被挤压并出现双滚动，
+  //   也不应继承设置页对 antd 圆角/卡片的覆盖
+  // 概述：由页面定义的 layout 标记判定（不在渲染层硬编码页面 key），其余页几何与样式不变
+  const isFlushLayout = activePage?.layout === "flush";
 
   const pageLabel = (page: SettingsPageDefinition): ReactNode =>
     page.label ?? t(page.labelKey ?? page.key, page.fallback);
@@ -630,9 +677,11 @@ export default function SettingsCenter() {
           ref={contentRef}
           className={styles.content}
           data-core-settings={
+            !isFlushLayout &&
             activePage?.key !== "models" &&
             !activePage?.key.startsWith("extension-")
           }
+          data-settings-flush={isFlushLayout || undefined}
         >
           {ActiveComponent ? (
             <ChunkErrorBoundary resetKey={activePage?.key ?? "settings"}>

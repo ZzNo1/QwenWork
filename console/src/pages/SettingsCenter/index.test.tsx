@@ -491,12 +491,16 @@ describe("SettingsCenter", () => {
     // [ZzNo1|2026-11-07] 原因：聊天侧栏白名单化后四个运营页移入设置中心
     // 概述：断言由“不在 Agent 分组”改为“按规定分组可见”——Agent 统计/检查点
     //   跟随所选智能体（智能体配置组），会话为跨智能体全局视图（全局设置组）；
-    //   「文件」已于 2026-11-09 迁回聊天侧栏（工作区），此处不再展示
+    //   「文件」2026-11-09 迁回聊天侧栏（工作区），2026-11-27 设置侧栏也补回该入口
     for (const label of ["Agent Statistics", "Checkpoints"]) {
       expect(
         within(agentGroup!).getByRole("button", { name: label }),
       ).toBeVisible();
     }
+    // [ZzNo1|2026-11-27] 原因：用户裁决设置侧栏补「工作区」入口 概述：入口落在智能体配置组
+    expect(
+      within(agentGroup!).getByRole("button", { name: "Workspace" }),
+    ).toBeVisible();
     const globalGroup = screen
       .getByRole("heading", { name: "Global settings" })
       .closest("section");
@@ -523,6 +527,11 @@ describe("SettingsCenter", () => {
       "/settings/import",
     );
     expect(screen.getByText("PawPort import workflow")).toBeVisible();
+
+    await userEvent.click(
+      within(agentGroup!).getByRole("button", { name: "Workspace" }),
+    );
+    expect(screen.getByTestId("location")).toHaveTextContent("/settings/files");
 
     // [ZzNo1|2026-10-27] 原因：设置侧栏重构 概述：桌面搜索框不迁移，搜索过滤断言删除
 
@@ -608,7 +617,180 @@ describe("SettingsCenter", () => {
     ).toBeVisible();
   });
 
-  // [ZzNo1|2026-11-09] 原因：用户裁决暂时隐藏「扩展配置」分组（SHOW_EXTENSION_SETTINGS_GROUP=false） 概述：依赖该分组渲染的用例随分组 skip，放开时同步恢复
+  it("keeps the workspace entry on the chat-sidebar icon", () => {
+    const RegistryFileIcon = () => <svg data-testid="registry-file-icon" />;
+    registry.routes = [
+      { id: "core.files", path: "/files", Component: () => null },
+    ];
+    registry.agentMenu = [
+      {
+        id: "core.files",
+        location: "primary.agentScoped",
+        label: "Files",
+        route: "core.files",
+        icon: RegistryFileIcon,
+      },
+    ];
+
+    renderWithProviders(<SettingsCenter />, {
+      initialEntries: ["/settings/general"],
+    });
+
+    const workspace = screen.getByRole("button", { name: "Workspace" });
+    // [ZzNo1|2026-11-27] 原因：工作区行要与聊天侧栏同图标（LayoutGrid）
+    // 概述：页面自带图标优先，registry 的「文件」图标不得覆盖
+    expect(within(workspace).queryByTestId("registry-file-icon")).toBeNull();
+    expect(workspace.querySelector(".lucide-layout-grid")).not.toBeNull();
+  });
+
+  it("shows only allow-listed plugin settings in Extensions", async () => {
+    registry.routes = [
+      {
+        id: "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+        path: "/plugin/qwenpaw-pet/pets",
+        Component: () => <div>Pet configuration</div>,
+      },
+      {
+        id: "legacy:other-plugin:settings",
+        path: "/plugin/other-plugin/settings",
+        Component: () => null,
+      },
+    ];
+    // 真实链路里插件项挂在 plugins-group 下，这里保留分组结构以覆盖 flattenMenu 递归
+    const petMenuItem: MenuItem = {
+      id: "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+      location: "primary.settings",
+      label: "Pets",
+      route: "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+    };
+    const otherMenuItem: MenuItem = {
+      id: "legacy:other-plugin:settings",
+      location: "primary.settings",
+      label: "Other plugin",
+      route: "legacy:other-plugin:settings",
+    };
+    registry.settingsMenu = [
+      Object.assign<MenuItem, { __children: MenuItem[] }>(
+        {
+          id: "plugins-group",
+          location: "primary.settings",
+          label: "Plugins",
+          isGroup: true,
+        },
+        { __children: [petMenuItem, otherMenuItem] },
+      ),
+    ];
+
+    renderWithProviders(
+      <>
+        <SettingsCenter />
+        <LocationProbe />
+      </>,
+      { initialEntries: ["/settings/general"] },
+    );
+
+    const extensions = screen
+      .getByRole("heading", { name: "Extensions" })
+      .closest("section");
+    expect(extensions).not.toBeNull();
+    expect(
+      within(extensions!).getByRole("button", { name: "Pets" }),
+    ).toBeVisible();
+    // [ZzNo1|2026-11-27] 用户裁决：只放开宠物插件，其它插件设置入口继续屏蔽
+    expect(
+      within(extensions!).queryByRole("button", { name: "Other plugin" }),
+    ).toBeNull();
+
+    await userEvent.click(
+      within(extensions!).getByRole("button", { name: "Pets" }),
+    );
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/plugin/qwenpaw-pet/pets",
+    );
+  });
+
+  it("drops the Extensions group when no allow-listed plugin registers", () => {
+    registry.routes = [
+      {
+        id: "legacy:other-plugin:settings",
+        path: "/plugin/other-plugin/settings",
+        Component: () => null,
+      },
+    ];
+    registry.settingsMenu = [
+      {
+        id: "legacy:other-plugin:settings",
+        location: "primary.settings",
+        label: "Other plugin",
+        route: "legacy:other-plugin:settings",
+      },
+    ];
+
+    renderWithProviders(<SettingsCenter />, {
+      initialEntries: ["/settings/general"],
+    });
+
+    expect(
+      screen.queryByRole("heading", { name: "Extensions" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Other plugin" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows a plugin settings page registered under its plugin path", () => {
+    registry.routes = [
+      {
+        id: "qwenpaw-pet.settings",
+        path: "/plugin/qwenpaw-pet/settings",
+        Component: () => null,
+      },
+    ];
+    registry.settingsMenu = [
+      {
+        id: "qwenpaw-pet.settings",
+        location: "primary.settings",
+        label: "Pet settings",
+        route: "qwenpaw-pet.settings",
+      },
+    ];
+
+    renderWithProviders(<SettingsCenter />, {
+      initialEntries: ["/settings/general"],
+    });
+
+    // 非 legacy 菜单 id 也要能靠 /plugin/<id>/ 路径命中白名单
+    expect(screen.getByRole("button", { name: "Pet settings" })).toBeVisible();
+  });
+
+  it("does not treat a similarly named plugin id as allow-listed", () => {
+    registry.routes = [
+      {
+        id: "legacy:qwenpaw-pet2:plugin/qwenpaw-pet2/settings",
+        path: "/plugin/qwenpaw-pet2/settings",
+        Component: () => null,
+      },
+    ];
+    registry.settingsMenu = [
+      {
+        id: "legacy:qwenpaw-pet2:plugin/qwenpaw-pet2/settings",
+        location: "primary.settings",
+        label: "Pet two",
+        route: "legacy:qwenpaw-pet2:plugin/qwenpaw-pet2/settings",
+      },
+    ];
+
+    renderWithProviders(<SettingsCenter />, {
+      initialEntries: ["/settings/general"],
+    });
+
+    expect(
+      screen.queryByRole("button", { name: "Pet two" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // [ZzNo1|2026-11-09] 原因：扩展配置分组当时整组隐藏 概述：依赖该分组渲染的用例随分组 skip
+  // [ZzNo1|2026-11-27] 更新：分组改为插件白名单（当前仅 qwenpaw-pet），示例插件仍不在白名单，保持 skip
   it.skip("opens plugin settings at the original registered path", async () => {
     const PluginSettings = () => <div>Plugin configuration form</div>;
     registry.routes = [
@@ -646,7 +828,59 @@ describe("SettingsCenter", () => {
     ).not.toBeInTheDocument();
   });
 
-  // [ZzNo1|2026-11-09] 原因：用户裁决暂时隐藏「扩展配置」分组（SHOW_EXTENSION_SETTINGS_GROUP=false） 概述：依赖该分组渲染的用例随分组 skip，放开时同步恢复
+  it("allows a plugin settings page registered under its plugin path", () => {
+    registry.routes = [
+      {
+        id: "qwenpaw-pet.settings",
+        path: "/plugin/qwenpaw-pet/settings",
+        Component: () => null,
+      },
+    ];
+    registry.settingsMenu = [
+      {
+        id: "qwenpaw-pet.settings",
+        location: "primary.settings",
+        label: "Pet settings",
+        route: "qwenpaw-pet.settings",
+      },
+    ];
+
+    renderWithProviders(<SettingsCenter />, {
+      initialEntries: ["/settings/general"],
+    });
+
+    // 非 legacy 菜单 id 也要能靠 /plugin/<id>/ 路径命中白名单
+    expect(screen.getByRole("button", { name: "Pet settings" })).toBeVisible();
+  });
+
+  it("does not treat a similarly named plugin id as allow-listed", () => {
+    registry.routes = [
+      {
+        id: "legacy:qwenpaw-pet2:plugin/qwenpaw-pet2/settings",
+        path: "/plugin/qwenpaw-pet2/settings",
+        Component: () => null,
+      },
+    ];
+    registry.settingsMenu = [
+      {
+        id: "legacy:qwenpaw-pet2:plugin/qwenpaw-pet2/settings",
+        location: "primary.settings",
+        label: "Pet two",
+        route: "legacy:qwenpaw-pet2:plugin/qwenpaw-pet2/settings",
+      },
+    ];
+
+    renderWithProviders(<SettingsCenter />, {
+      initialEntries: ["/settings/general"],
+    });
+
+    expect(
+      screen.queryByRole("button", { name: "Pet two" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // [ZzNo1|2026-11-09] 原因：扩展配置分组当时整组隐藏 概述：依赖该分组渲染的用例随分组 skip
+  // [ZzNo1|2026-11-27] 更新：分组改为插件白名单（当前仅 qwenpaw-pet），示例插件仍不在白名单，保持 skip
   it.skip("preserves href-only plugin settings", async () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     registry.settingsMenu = [

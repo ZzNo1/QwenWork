@@ -132,6 +132,14 @@
   }
 }
 
+/* [ZzNo1|2026-11-27] 原因：工作区是全屏双栏工作台且自带滚动，设置页统一内边距会挤压它并产生第二条滚动条
+   概述：仅带 flush 标记的页面去掉内边距，滚动交给页面自身；保留 auto 兜底
+   （页面高度异常或 chunk 兜底内容超高时仍可滚，滚动条已由父级规则隐藏） */
+.content[data-settings-flush] {
+  padding: 0;
+  overflow: auto;
+}
+
 .loading {
   display: grid;
   height: 45vh;
