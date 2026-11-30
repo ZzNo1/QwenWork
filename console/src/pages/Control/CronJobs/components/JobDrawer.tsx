@@ -15,7 +15,7 @@ import { NumberSlider } from "@/components/interaction/NumberSlider";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { useAppMessage } from "@/hooks/useAppMessage";
 import { DurationWheel } from "@/components/interaction/DurationWheel";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FormInstance } from "antd";
 import {
@@ -218,22 +218,35 @@ export function JobDrawer({
     selectedTaskType,
   ]);
 
-  // [ZzNo1|2026-11-27] 原因：编辑存量 text 任务切到 agent 时请求内容为空、
-  // 只有 placeholder，与新建预填行为不一致；text 消息内容语义上就是任务描
-  // 述，切换后应延续使用而非让用户复制粘贴。反向同理，agent 切回 text 时
-  // 请求内容可无损解包为单条文本的，应解包回填到消息内容。概述：双向带
-  // 入——切到 agent 时按 request.input 形态分三路：空/未改骨架→用 text 内
-  // 容（或骨架）填充；单文本可无损解包→以 text 内容为准重新派生；高级
-  // JSON 结构→保持不动。切到 text 时只要有可无损解包的 input，一律以请求
-  // 内容为准刷新消息内容（刚从 agent 过来时 text 是上一次带入的旧值，不能
-  // 因为"非空"就跳过）；空/骨架/无法解包时保持 text 不动。来回切换幂等。
   // 渲染层计算骨架（字符串值恒等），effect 依赖它而非 t 引用——t 在测试
   // mock 下每次渲染都是新引用，进 deps 会让 effect 每渲染重跑，同值
   // setFieldValue 也会 notify store，吞掉校验错误的渲染。
   const defaultRequestSkeleton = wrapRequestText(
     t("cpd.cronDrawer.defaultRequestText"),
   );
+
+  // [ZzNo1|2026-11-30] 原因：带入逻辑此前在弹窗装载时也会执行，而 agent
+  // 任务的 text 可能是它还是 text 任务时的残留（后端 agent 只读 request），
+  // 装载即用残留文案覆盖真实 request.input，编辑后保存会把库里的请求内容
+  // 改成残留值。概述：加入「装载基线」——弹窗每次打开后，第一次拿到确定
+  // 的任务类型只记录、不带入；之后任务类型真正变化才执行带入。打开/关闭
+  // 或切换任务（open 变化）都会重置基线，保证只响应用户的主动切换。
+  const carryOverArmed = useRef(false);
+  const lastTaskType = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (!open || selectedTaskType === undefined) {
+      carryOverArmed.current = false;
+      lastTaskType.current = selectedTaskType;
+      return;
+    }
+    if (!carryOverArmed.current) {
+      carryOverArmed.current = true;
+      lastTaskType.current = selectedTaskType;
+      return;
+    }
+    if (lastTaskType.current === selectedTaskType) return;
+    lastTaskType.current = selectedTaskType;
+
     const currentInput = (form.getFieldValue(["request", "input"]) ??
       "") as string;
     const currentText = (form.getFieldValue("text") ?? "") as string;
@@ -267,7 +280,7 @@ export function JobDrawer({
         form.setFieldValue("text", plainText);
       }
     }
-  }, [form, selectedTaskType, defaultRequestSkeleton]);
+  }, [open, form, selectedTaskType, defaultRequestSkeleton]);
 
   const mergeOptions = (
     values: Iterable<string>,

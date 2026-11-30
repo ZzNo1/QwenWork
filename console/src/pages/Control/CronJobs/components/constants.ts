@@ -40,6 +40,24 @@ export function readText(value: string): string | null {
   }
 }
 
+// [ZzNo1|2026-11-30] 原因：列表副标题需要从 request.input（消息数组）里取
+// 一段可读文案，而 input 类型为 unknown，调用方各自解析容易口径漂移。
+// 概述：取首条消息中的首个非空 text 块作为预览，取不到返回空串。
+export function getRequestPreview(input: unknown): string {
+  if (!Array.isArray(input)) return "";
+  for (const message of input) {
+    const content = (message as { content?: unknown })?.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      const { type, text } = (block ?? {}) as { type?: string; text?: unknown };
+      if (type === "text" && typeof text === "string" && text.trim()) {
+        return text.trim();
+      }
+    }
+  }
+  return "";
+}
+
 export const DEFAULT_FORM_VALUES = {
   enabled: false,
   save_result_to_inbox: true,

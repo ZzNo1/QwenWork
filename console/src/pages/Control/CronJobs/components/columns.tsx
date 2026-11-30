@@ -9,6 +9,7 @@ import { Ellipsis as MoreOutlined, Play, History } from "lucide-react";
 import dayjs from "dayjs";
 import { TFunction } from "i18next";
 import { parseCron } from "./parseCron";
+import { getRequestPreview } from "./constants";
 import styles from "../index.module.less";
 
 type CronJob = CronJobSpecOutput;
@@ -27,24 +28,37 @@ interface ColumnHandlers {
 export const createColumns = (
   handlers: ColumnHandlers,
 ): ColumnsType<CronJob> => {
+  // [ZzNo1|2026-11-30] 原因：列表副标题此前只读 record.text，而 agent 任务
+  // 的消息内容存在 request.input（后端按 task_type 只消费对应一侧），导致
+  // agent 任务在列表里看不到消息内容。概述：按任务类型取展示文案——text
+  // 取 text；agent 取 request.input 首个 text 块，取不到再回落 text（老数据
+  // 兼容）；都没有则只显示渠道。
+  const getJobPreview = (job: CronJob): string => {
+    const text = job.text?.trim() ?? "";
+    if (job.task_type === "text") return text;
+    return getRequestPreview(job.request?.input) || text;
+  };
   return [
     {
       title: handlers.t("cronJobs.name"),
       key: "name",
       width: 280,
-      render: (_: unknown, record: CronJob) => (
-        <button
-          type="button"
-          className={styles.taskName}
-          onClick={() => handlers.onEdit(record)}
-        >
-          <strong>{record.name}</strong>
-          <span>
-            {record.dispatch.channel}
-            {record.text ? ` · ${record.text}` : ""}
-          </span>
-        </button>
-      ),
+      render: (_: unknown, record: CronJob) => {
+        const preview = getJobPreview(record);
+        return (
+          <button
+            type="button"
+            className={styles.taskName}
+            onClick={() => handlers.onEdit(record)}
+          >
+            <strong>{record.name}</strong>
+            <span>
+              {record.dispatch.channel}
+              {preview ? ` · ${preview}` : ""}
+            </span>
+          </button>
+        );
+      },
     },
     {
       title: handlers.t("cronJobs.enabled"),

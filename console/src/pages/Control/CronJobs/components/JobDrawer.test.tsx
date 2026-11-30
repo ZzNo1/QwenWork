@@ -906,6 +906,53 @@ describe("JobDrawer task type content carry-over", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(getForm().getFieldValue("text")).toBe("");
   });
+
+  // [ZzNo1|2026-11-30] 原因：带入逻辑曾在弹窗装载时执行，agent 任务残留的
+  // text（它还是 text 任务时的内容）会覆盖真实 request.input，编辑后保存即
+  // 把库里的请求内容改成残留值。概述：回归用例——装载时同时存在 text 残留
+  // 与 request，请求内容保持原值不被动改。
+  it("keeps the stored request on initial load when text is stale residue", async () => {
+    let formRef: FormInstance | undefined;
+    function LoadHarness() {
+      const [form] = Form.useForm();
+      const [open, setOpen] = React.useState(false);
+      React.useEffect(() => {
+        form.setFieldsValue({
+          name: "loaded",
+          task_type: "agent",
+          text: "残留消息",
+          request: { input: wrapRequestText("真实请求") },
+          dispatch: {
+            channel: "console",
+            target: { user_id: "u1", session_id: "s1" },
+          },
+        });
+        formRef = form as unknown as FormInstance;
+        setOpen(true);
+      }, [form]);
+      return (
+        <JobDrawer
+          open={open}
+          editingJob={{ id: "existing", name: "loaded" } as CronJobSpecOutput}
+          form={form as never}
+          saving={false}
+          targetItems={TARGET_ITEMS}
+          targetChannels={["console"]}
+          targetsLoading={false}
+          onReloadTargets={async () => undefined}
+          onClose={() => undefined}
+          onSubmit={() => undefined}
+        />
+      );
+    }
+    render(<LoadHarness />);
+    await screen.findByText("cronJobs.editJob");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(formRef!.getFieldValue(["request", "input"])).toBe(
+      wrapRequestText("真实请求"),
+    );
+    expect(formRef!.getFieldValue("text")).toBe("残留消息");
+  });
 });
 
 describe("JobDrawer footer actions", () => {
