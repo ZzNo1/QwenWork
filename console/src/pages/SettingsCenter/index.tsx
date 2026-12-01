@@ -5,6 +5,8 @@
  * - [ZzNo1|2026-10-27] 设置侧栏重构为 cpd SettingsSidebar（删除内联 aside 与桌面搜索框，+接线 -死类）
  * - [ZzNo1|2026-11-27] 新增「工作区」入口（智能体配置组，layout=flush 铺满内容卡）；
  *   页面自带图标优先于 registry 覆盖；插件扩展组由整组开关改为插件 id 白名单
+ * - [ZzNo1|2026-11-30] 白名单插件设置页改为设置内容卡内嵌渲染（routeId 注入、不赋
+ *   legacyPath）；组件缺失时保留 legacyPath 兜底跳出（旧行为不变）
  */
 import {
   useMemo,
@@ -459,6 +461,15 @@ export default function SettingsCenter() {
         if (!isAllowedExtensionEntry(entry)) return [];
         if (item?.route && representedRoutes.has(item.route)) return [];
         if (!entry.path && !entry.href) return [];
+        // [ZzNo1|2026-11-30] 原因：插件设置页点击后 legacyPath 直跳全局路由会脱离设置布局
+        //   （MainLayout 按 URL 判定非设置态，ChatSidebar 回归、设置壳摘除），浏览连续性中断
+        // 概述：插件路由组件可解析（componentByRouteId 命中）时内嵌设置内容卡渲染——注入
+        //   routeId 让 ActiveComponent 自动解析、不赋 legacyPath 使 openPage 走 /settings/<key>
+        //   分支；组件缺失时保留 legacyPath 兜底跳出（旧行为不变）
+        const embedRouteId =
+          item?.route && componentByRouteId.has(item.route)
+            ? item.route
+            : undefined;
         return [
           {
             key: `extension-${encodeURIComponent(entry.key)}`,
@@ -467,7 +478,8 @@ export default function SettingsCenter() {
             descriptionKey: "settingsCenter.descriptions.extension",
             descriptionFallback: "Extension settings",
             icon: entry.icon,
-            legacyPath: entry.path || undefined,
+            routeId: embedRouteId,
+            legacyPath: embedRouteId ? undefined : entry.path || undefined,
             href: entry.href,
           },
         ];

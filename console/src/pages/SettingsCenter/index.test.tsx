@@ -704,9 +704,67 @@ describe("SettingsCenter", () => {
     await userEvent.click(
       within(extensions!).getByRole("button", { name: "Pets" }),
     );
+    // [ZzNo1|2026-11-30] 原因：白名单插件设置页改为设置内容卡内嵌渲染
+    // 概述：断言 URL 停留在 /settings/extension-<encoded>、插件组件在设置内容区渲染、
+    //   侧栏项高亮（不再 legacyPath 跳出到 /plugin/<id> 的聊天布局）
     expect(screen.getByTestId("location")).toHaveTextContent(
-      "/plugin/qwenpaw-pet/pets",
+      `/settings/extension-${encodeURIComponent(
+        "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+      )}`,
     );
+    expect(screen.getByText("Pet configuration")).toBeVisible();
+    expect(
+      within(extensions!).getByRole("button", { name: "Pets" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  // [ZzNo1|2026-11-30] 原因：内嵌渲染后 extension 页可经 URL 直达（此前直达内容区空白）
+  // 概述：直达 /settings/extension-<encoded> 时插件组件在设置内容区渲染且侧栏项高亮
+  it("renders an allow-listed plugin settings page via deep link", () => {
+    registry.routes = [
+      {
+        id: "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+        path: "/plugin/qwenpaw-pet/pets",
+        Component: () => <div>Pet configuration</div>,
+      },
+    ];
+    registry.settingsMenu = [
+      {
+        id: "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+        location: "primary.settings",
+        label: "Pets",
+        route: "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+      },
+    ];
+
+    renderWithProviders(
+      <>
+        <SettingsCenter />
+        <LocationProbe />
+      </>,
+      {
+        initialEntries: [
+          `/settings/extension-${encodeURIComponent(
+            "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+          )}`,
+        ],
+      },
+    );
+
+    expect(screen.getByText("Pet configuration")).toBeVisible();
+    // [ZzNo1|2026-11-30] 原因：检视修正 概述：URL 断言用全量 key（只查前缀捕获不了编码回归）
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      `/settings/extension-${encodeURIComponent(
+        "legacy:qwenpaw-pet:plugin/qwenpaw-pet/pets",
+      )}`,
+    );
+    const extensions = screen
+      .getByRole("heading", { name: "Extensions" })
+      .closest("section");
+    expect(extensions).not.toBeNull();
+    expect(
+      within(extensions!).getByRole("button", { name: "Pets" }),
+    ).toHaveAttribute("aria-current", "page");
   });
 
   it("drops the Extensions group when no allow-listed plugin registers", () => {
