@@ -74,7 +74,6 @@ export function JobDrawer({
   form,
   saving,
   targetItems,
-  targetChannels,
   targetsLoading,
   onReloadTargets,
   onClose,
@@ -302,26 +301,26 @@ export function JobDrawer({
     return [...merged].sort().map((value) => ({ value, label: value }));
   };
 
-  const channelOptions = useMemo(() => {
-    return mergeOptions(targetChannels, selectedChannel);
-  }, [selectedChannel, targetChannels]);
-
-  const userOptions = useMemo(() => {
-    const options = new Set<string>();
-    targetItems.forEach((item) => {
-      if (!selectedChannel || item.channel === selectedChannel) {
-        options.add(item.user_id);
-      }
-    });
-    return mergeOptions(options, selectedTargetUserId);
-  }, [targetItems, selectedChannel, selectedTargetUserId]);
+  const channelOptions = useMemo<SelectOption[]>(
+    () => [
+      { value: "console", label: "console" },
+      { value: "zhmessage", label: "zhmessage" },
+    ],
+    [],
+  );
 
   const sessionOptions = useMemo(() => {
     const options = new Set<string>();
+    // [ZzNo1|2026-12-01] 原因：目标用户栏位在 console 下不渲染（useWatch 对
+    // 未注册字段拿不到值），此时若仍按用户过滤，新建任务的员工编号不在投递
+    // 目标列表里会导致会话选项为空。概述：只在用户栏位可见的频道（非
+    // console）按用户过滤，console 仍按频道列出全部会话。
+    const scopedUserId =
+      selectedChannel === "console" ? "" : selectedTargetUserId ?? "";
     targetItems.forEach((item) => {
       if (
         (!selectedChannel || item.channel === selectedChannel) &&
-        (!selectedTargetUserId || item.user_id === selectedTargetUserId)
+        (!scopedUserId || item.user_id === scopedUserId)
       ) {
         options.add(item.session_id);
       }
@@ -984,43 +983,36 @@ export function JobDrawer({
                     ]}
                     tooltip={t("cronJobs.dispatchChannelTooltip")}
                   >
-                    <AutoComplete
-                      notFoundContent={
-                        targetsLoading ? t("common.loading") : null
-                      }
-                      placeholder="console"
-                      options={channelOptions}
-                      filterOption={(input, option) =>
-                        (option?.label?.toString() || "")
-                          .toLowerCase()
-                          .includes(input.toLowerCase())
-                      }
-                    />
+                    {/* [ZzNo1|2026-12-01] 原因：目标频道原本是可自由输入、
+                    依赖后端渠道列表的 AutoComplete，与分发模式/执行模型的
+                    下拉交互不一致，且容易输入任意值。概述：改为普通 Select
+                    （打开即展示全部选项），固定 console、zhmessage 两项。 */}
+                    <Select options={channelOptions} placeholder="console" />
                   </Form.Item>
 
+                  {/* [ZzNo1|2026-12-01] 原因：目标用户只能通知本人（新建默认
+                  取员工编号且不允许修改）；console 频道由本地会话接收，展示
+                  该栏位没有意义。概述：频道为 console 时用 Form.Item hidden
+                  隐藏（保持字段注册，form.submit() 的载荷仍带 user_id，上一
+                  版条件渲染卸载字段会导致后端报 Field required）；必填规则
+                  只在栏位可见的频道生效，避免隐藏字段拦截历史空值任务。 */}
                   <Form.Item
                     name={["dispatch", "target", "user_id"]}
                     label={t("cronJobs.dispatchTargetUserId")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("cronJobs.pleaseInputUserId"),
-                      },
-                    ]}
+                    hidden={selectedChannel === "console"}
+                    rules={
+                      selectedChannel === "console"
+                        ? undefined
+                        : [
+                            {
+                              required: true,
+                              message: t("cronJobs.pleaseInputUserId"),
+                            },
+                          ]
+                    }
                     tooltip={t("cronJobs.dispatchTargetUserIdTooltip")}
                   >
-                    <AutoComplete
-                      notFoundContent={
-                        targetsLoading ? t("common.loading") : null
-                      }
-                      placeholder="admin"
-                      options={userOptions}
-                      filterOption={(input, option) =>
-                        (option?.label?.toString() || "")
-                          .toLowerCase()
-                          .includes(input.toLowerCase())
-                      }
-                    />
+                    <Input disabled />
                   </Form.Item>
 
                   <Form.Item

@@ -95,6 +95,18 @@ type OneTimeJobEvent = {
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
+// [ZzNo1|2026-12-01] 原因：新建与从模板创建都需要同一套投递默认值——目标
+// 用户取当前员工编号（只能通知本人），目标会话生成 cron_job_毫秒时间戳。
+// 概述：集中构造 dispatch 默认值，避免两处入口口径漂移。
+const buildDispatchDefaults = () => ({
+  ...DEFAULT_FORM_VALUES.dispatch,
+  target: {
+    ...DEFAULT_FORM_VALUES.dispatch.target,
+    user_id: window.sessionStorage.getItem("sessionUserId") ?? "default",
+    session_id: `cron_job_${Date.now()}`,
+  },
+});
+
 function CronJobsPage() {
   const { t, i18n } = useTranslation();
   const templateSurfaceId = useId();
@@ -183,12 +195,17 @@ function CronJobsPage() {
   const handleCreate = () => {
     setEditingJob(null);
     form.resetFields();
+    // [ZzNo1|2026-12-01] 原因：新建任务要求目标用户默认取当前员工编号（当前
+    // 只能通知本人，且不允许用户修改），目标会话默认生成 cron_job_毫秒时间戳
+    // （可修改），从模板创建也要用同一套默认值。概述：统一构造 dispatch 默认
+    // 值，handleCreate 与 handleUseTemplate 共用。
     // [ZzNo1|2026-11-26] 原因：agent 任务请求内容空值仅靠 placeholder 提示
     // 骨架，用户需逐字手抄完整 JSON 结构。概述：新建时预填默认骨架为真实
     // 表单值（setFieldsValue 不触发 onChange 校验，避免挂载即报错）；未修
     // 改的默认骨架由 JobDrawer 校验拦截误提交。
     form.setFieldsValue({
       ...DEFAULT_FORM_VALUES,
+      dispatch: buildDispatchDefaults(),
       request: {
         ...DEFAULT_FORM_VALUES.request,
         input: wrapRequestText(t("cpd.cronDrawer.defaultRequestText")),
@@ -209,6 +226,14 @@ function CronJobsPage() {
     setTemplateModalOpen(false);
     setEditingJob(null);
     form.resetFields();
+    // [ZzNo1|2026-12-01] 原因：模板自带 dispatch.target（user_id='default'、
+    // session_id='cron_job'），会把新建默认值覆盖掉，导致从模板创建的任务
+    // 无法通知本人。概述：模板其它字段照常生效，但 dispatch.target 的用户
+    // 与会话统一回落到新建默认值（员工编号 + cron_job_毫秒时间戳）。
+    const dispatchDefaults = buildDispatchDefaults();
+    const templateDispatch = (templateValues.dispatch ?? {}) as {
+      target?: Record<string, unknown>;
+    };
     // [ZzNo1|2026-11-26] 原因：同 handleCreate——模板未携带 request 时请求内
     // 容同样为空。概述：预填默认骨架；模板自带 request 时整体覆盖、骨架
     // 不生效。
@@ -223,6 +248,16 @@ function CronJobsPage() {
         timezone: userTimezoneRef.current,
       },
       ...templateValues,
+      dispatch: {
+        ...dispatchDefaults,
+        ...templateDispatch,
+        target: {
+          ...dispatchDefaults.target,
+          ...(templateDispatch.target ?? {}),
+          user_id: dispatchDefaults.target.user_id,
+          session_id: dispatchDefaults.target.session_id,
+        },
+      },
     });
     setDrawerOpen(true);
   };

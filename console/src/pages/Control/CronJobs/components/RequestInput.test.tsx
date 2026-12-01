@@ -58,14 +58,14 @@ describe("RequestInput", () => {
     // Mirrors handleEdit's serialization and handleSubmit's JSON.parse.
     const serialized = JSON.stringify(original, null, 2);
     render(<Editor initial={serialized} />);
-    // [ZzNo1|2026-11-27] 模式不持久化：编辑进来一律 JSON 模式展示原始结构。
-    expect(input().value).toBe(serialized);
-    expect(JSON.parse(saved())).toEqual(original);
-    fireEvent.click(screen.getByText("cronJobs.textMode"));
+    // [ZzNo1|2026-12-01] 默认文本模式：单文本请求直接以可编辑文案展示。
+    expect(selectedMode()).toBe("cronJobs.textMode");
     expect(input().value).toBe("杭州今天天气如何？");
-    fireEvent.click(screen.getByText("cronJobs.jsonMode"));
     expect(JSON.parse(saved())).toEqual(original);
+    fireEvent.click(screen.getByText("cronJobs.jsonMode"));
+    expect(JSON.parse(input().value)).toEqual(original);
     fireEvent.click(screen.getByText("cronJobs.textMode"));
+    expect(JSON.parse(saved())).toEqual(original);
     fireEvent.change(input(), { target: { value: "明天的天气呢？" } });
     expect(JSON.parse(saved())).toEqual(wrap("明天的天气呢？"));
   });
@@ -84,26 +84,25 @@ describe("RequestInput", () => {
     expect(JSON.parse(saved())).toEqual(original);
   });
 
-  // [ZzNo1|2026-11-27] 原因：模式不持久化（后端契约无模式字段），此前可无
-  // 损解包的存量任务初始进文本模式，用户期望请求内容进来一律 JSON 模式。
-  // 概述：新建入口预填骨架、编辑存量单文本任务、空值三种取值初始均断言
-  // JSON 模式（选中态 + 展示原始 JSON）；空值回落 placeholder。
-  it("opens JSON mode for legacy single-text tasks", () => {
+  // [ZzNo1|2026-12-01] 原因：请求内容默认模式改回文本模式（便于直接填写
+  // 自然语言任务），只有无法无损解包的结构才进 JSON 模式。概述：单文本
+  // 存量任务、新建预填骨架、空值三种取值初始均应进文本模式。
+  it("opens text mode for legacy single-text tasks", () => {
     const serialized = JSON.stringify(wrap("存量单文本任务"), null, 2);
     render(<Editor initial={serialized} />);
-    expect(selectedMode()).toBe("cronJobs.jsonMode");
-    expect(input().value).toBe(serialized);
+    expect(selectedMode()).toBe("cronJobs.textMode");
+    expect(input().value).toBe("存量单文本任务");
   });
 
-  it("opens JSON mode showing the prefilled default skeleton", () => {
+  it("opens text mode showing the prefilled default skeleton", () => {
     const skeleton = JSON.stringify(
       wrap("cpd.cronDrawer.defaultRequestText"),
       null,
       2,
     );
     render(<Editor initial={skeleton} />);
-    expect(selectedMode()).toBe("cronJobs.jsonMode");
-    expect(input().value).toBe(skeleton);
+    expect(selectedMode()).toBe("cronJobs.textMode");
+    expect(input().value).toBe("cpd.cronDrawer.defaultRequestText");
     expect(JSON.parse(saved())).toEqual(
       wrap("cpd.cronDrawer.defaultRequestText"),
     );
@@ -116,29 +115,29 @@ describe("RequestInput", () => {
       2,
     );
     render(<Editor initial={skeleton} />);
-    fireEvent.click(screen.getByText("cronJobs.textMode"));
-    expect(input().value).toBe("cpd.cronDrawer.defaultRequestText");
     fireEvent.click(screen.getByText("cronJobs.jsonMode"));
-    expect(JSON.parse(saved())).toEqual(
+    expect(JSON.parse(input().value)).toEqual(
       wrap("cpd.cronDrawer.defaultRequestText"),
     );
+    fireEvent.click(screen.getByText("cronJobs.textMode"));
+    expect(input().value).toBe("cpd.cronDrawer.defaultRequestText");
   });
 
-  it("defaults to JSON mode with a skeleton placeholder for empty values", () => {
+  it("defaults to text mode with the task placeholder for empty values", () => {
     render(<Editor />);
-    expect(selectedMode()).toBe("cronJobs.jsonMode");
+    expect(selectedMode()).toBe("cronJobs.textMode");
     expect(input().value).toBe("");
-    expect(input().placeholder).toBe("cpd.cronDrawer.requestJsonPlaceholder");
+    expect(input().placeholder).toBe("cronJobs.requestTextPlaceholder");
   });
 
-  // [ZzNo1|2026-11-27] 原因：模式控件按设计规范要求 JSON 在左、文本在右，
+  // [ZzNo1|2026-12-01] 原因：模式控件按设计规范要求文本在左、JSON 在右，
   // 顺序调整后易被后续改动回退。概述：断言两个选项的渲染顺序。
-  it("renders JSON mode on the left and text mode on the right", () => {
+  it("renders text mode on the left and JSON mode on the right", () => {
     render(<Editor />);
     const labels = Array.from(
       document.querySelectorAll(".ant-segmented-item-label"),
     ).map((node) => node.textContent);
-    expect(labels).toEqual(["cronJobs.jsonMode", "cronJobs.textMode"]);
+    expect(labels).toEqual(["cronJobs.textMode", "cronJobs.jsonMode"]);
   });
 
   it("wraps plain text for submission from text mode", () => {
@@ -190,6 +189,8 @@ describe("RequestInput", () => {
 
   it("lets users clear invalid JSON and then switch to text mode", () => {
     render(<Editor initial={JSON.stringify(wrap("任务"))} />);
+    // 默认已是文本模式，先切到 JSON 再输入非法内容
+    fireEvent.click(screen.getByText("cronJobs.jsonMode"));
     fireEvent.change(input(), { target: { value: "{unfinished" } });
     fireEvent.click(screen.getByText("cronJobs.textMode"));
     expect(input().value).toBe("{unfinished");
@@ -200,15 +201,15 @@ describe("RequestInput", () => {
     expect(saved()).toBe("");
   });
 
-  it("re-enters JSON mode when the form resets the value to empty", () => {
+  it("re-enters text mode when the form resets the value to empty", () => {
     const onChange = vi.fn();
     const serialized = JSON.stringify(wrap("旧任务"), null, 2);
     const { rerender } = render(
       <Controlled value={serialized} onChange={onChange} />,
     );
-    expect(input().value).toBe(serialized);
+    expect(input().value).toBe("旧任务");
     rerender(<Controlled value="" onChange={onChange} />);
-    expect(selectedMode()).toBe("cronJobs.jsonMode");
+    expect(selectedMode()).toBe("cronJobs.textMode");
     expect(input().value).toBe("");
   });
 });

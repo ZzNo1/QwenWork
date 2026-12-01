@@ -82,7 +82,19 @@ vi.mock("./components", () => ({
     return props.open ? <div data-testid="template-modal" /> : null;
   },
   useCronJobs: () => mockUseCronJobs(),
-  DEFAULT_FORM_VALUES: { schedule: { type: "cron" } },
+  // [ZzNo1|2026-12-01] 原因：新建/模板入口会基于 DEFAULT_FORM_VALUES.dispatch
+  // 推导投递默认值，mock 缺少该字段会直接抛错。概述：补齐与真实常量一致的
+  // dispatch 形状。
+  DEFAULT_FORM_VALUES: {
+    schedule: { type: "cron" },
+    dispatch: {
+      type: "channel",
+      channel: "console",
+      target: { user_id: "", session_id: "" },
+      mode: "stream",
+      silent: false,
+    },
+  },
 }));
 
 vi.mock("@ant-design/icons", () => ({
@@ -838,6 +850,7 @@ describe("CronJobsPage drawer submit", () => {
 describe("CronJobsPage template flow", () => {
   it("create prefills defaults with the user timezone and opens the drawer", async () => {
     mockApi.getUserTimezone.mockResolvedValue({ timezone: "Asia/Shanghai" });
+    window.sessionStorage.setItem("sessionUserId", "emp-42");
     mockHookReturn();
     renderWithProviders(<CronJobsPage />);
 
@@ -860,9 +873,32 @@ describe("CronJobsPage template flow", () => {
       ]?.[0];
     expect(values.schedule.timezone).toBe("Asia/Shanghai");
     expect(capturedDrawer.props!.editingJob).toBeNull();
+    // [ZzNo1|2026-12-01] 目标用户默认取员工编号，会话默认 cron_job_毫秒时间戳
+    expect(values.dispatch.target.user_id).toBe("emp-42");
+    expect(values.dispatch.target.session_id).toMatch(/^cron_job_\d+$/);
+    window.sessionStorage.removeItem("sessionUserId");
+  });
+
+  // [ZzNo1|2026-12-01] 原因：sessionStorage 里没有员工编号时需要兜底值。
+  // 概述：断言目标用户ID回落到 default。
+  it("falls back to the default user id when session storage is empty", async () => {
+    window.sessionStorage.removeItem("sessionUserId");
+    mockHookReturn();
+    renderWithProviders(<CronJobsPage />);
+    const createBtn = screen
+      .getAllByRole("button")
+      .find((b) => b.textContent?.includes("cronJobs.createJob"));
+    fireEvent.click(createBtn!);
+    await waitFor(() => expect(screen.getByTestId("job-drawer")).toBeTruthy());
+    const values =
+      mockForm.setFieldsValue.mock.calls[
+        mockForm.setFieldsValue.mock.calls.length - 1
+      ]?.[0];
+    expect(values.dispatch.target.user_id).toBe("default");
   });
 
   it("applyTemplate closes the picker, resets the form and opens the drawer", async () => {
+    window.sessionStorage.setItem("sessionUserId", "emp-42");
     mockHookReturn();
     renderWithProviders(<CronJobsPage />);
     await waitFor(() => expect(capturedTemplate.props).toBeTruthy());
@@ -877,7 +913,17 @@ describe("CronJobsPage template flow", () => {
     );
 
     act(() => {
-      capturedTemplate.props!.onUseTemplate({ name: "From Template" });
+      // [ZzNo1|2026-12-01] 模板自带 target（default/cron_job）时应被新建默认值覆盖
+      capturedTemplate.props!.onUseTemplate({
+        name: "From Template",
+        dispatch: {
+          type: "channel",
+          channel: "console",
+          target: { user_id: "default", session_id: "cron_job" },
+          mode: "stream",
+          silent: false,
+        },
+      });
     });
 
     expect(mockForm.resetFields).toHaveBeenCalled();
@@ -887,8 +933,12 @@ describe("CronJobsPage template flow", () => {
       ]?.[0];
     expect(values.name).toBe("From Template");
     expect(values.schedule.timezone).toBe("UTC");
+    expect(values.dispatch.channel).toBe("console");
+    expect(values.dispatch.target.user_id).toBe("emp-42");
+    expect(values.dispatch.target.session_id).toMatch(/^cron_job_\d+$/);
     await waitFor(() => expect(capturedDrawer.props!.open).toBe(true));
     expect(capturedDrawer.props!.editingJob).toBeNull();
+    window.sessionStorage.removeItem("sessionUserId");
   });
 
   it("drawer close resets editing state", async () => {

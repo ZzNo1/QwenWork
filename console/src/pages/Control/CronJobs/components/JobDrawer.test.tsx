@@ -222,6 +222,7 @@ const TARGET_ITEMS: CronDispatchTargetItem[] = [
   { channel: "console", user_id: "u1", session_id: "s1" },
   { channel: "console", user_id: "u2", session_id: "s2" },
   { channel: "telegram", user_id: "u3", session_id: "s3" },
+  { channel: "zhmessage", user_id: "u1", session_id: "z1" },
 ] as unknown as CronDispatchTargetItem[];
 
 interface DrawerOverrides {
@@ -468,18 +469,70 @@ describe("JobDrawer dispatch target options", () => {
     capturedSelects.clear();
   });
 
-  it("accepts typed user and session IDs without selecting an option", async () => {
+  // [ZzNo1|2026-12-01] 原因：目标频道由可自由输入的 AutoComplete 改为普通
+  // Select，选项固定为 console、zhmessage。概述：断言下拉只提供这两项。
+  it("offers exactly console and zhmessage in the channel select", async () => {
+    renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    await waitFor(() =>
+      expect(optionLabels("console")).toEqual(["console", "zhmessage"]),
+    );
+  });
+
+  // [ZzNo1|2026-12-01] 原因：console 频道由本地会话接收，展示目标用户栏位
+  // 没有意义；但字段必须保持注册，否则 form.submit() 的载荷会丢 user_id。
+  // 概述：断言栏位以 Form.Item hidden 隐藏且表单值仍在。
+  it("hides the user ID field for the console channel but keeps its value", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    fireEvent.click(screen.getByRole("tab", { name: "heartbeat.target" }));
+    act(() => {
+      getForm().setFieldValue(["dispatch", "target", "user_id"], "emp-1");
+    });
+    act(() => {
+      getForm().setFieldValue(["dispatch", "channel"], "console");
+    });
+    await waitFor(() =>
+      expect(
+        screen
+          .getByText("cronJobs.dispatchTargetUserId")
+          .closest(".ant-form-item")?.className,
+      ).toContain("form-item-hidden"),
+    );
+    expect(getForm().getFieldValue(["dispatch", "target", "user_id"])).toBe(
+      "emp-1",
+    );
+  });
+
+  // [ZzNo1|2026-12-01] 原因：目标用户只能通知本人，取值由新建入口写入且
+  // 不允许用户修改。概述：zhmessage 频道展示只读输入框并回显表单值。
+  it("shows a read-only user ID field for zhmessage", async () => {
+    const { getForm } = renderDrawer();
+    await screen.findByText("cronJobs.createJob");
+    act(() => {
+      getForm().setFieldsValue({
+        dispatch: {
+          channel: "zhmessage",
+          target: { user_id: "emp-1", session_id: "s1" },
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("cronJobs.dispatchTargetUserId"),
+      ).toBeInTheDocument(),
+    );
+    const item = screen
+      .getByText("cronJobs.dispatchTargetUserId")
+      .closest(".ant-form-item") as HTMLElement;
+    const input = item.querySelector("input") as HTMLInputElement;
+    expect(input.value).toBe("emp-1");
+    expect(input.disabled).toBe(true);
+  });
+
+  it("accepts a typed session ID without selecting an option", async () => {
     const { getForm } = renderDrawer();
     fireEvent.click(screen.getByRole("tab", { name: "heartbeat.target" }));
-    fireEvent.change(
-      screen.getByRole("combobox", { name: /cronJobs.dispatchTargetUserId/ }),
-      {
-        target: { value: "custom-user" },
-      },
-    );
-    fireEvent.blur(
-      screen.getByRole("combobox", { name: /cronJobs.dispatchTargetUserId/ }),
-    );
     fireEvent.change(
       screen.getByRole("combobox", {
         name: /cronJobs.dispatchTargetSessionId/,
@@ -493,84 +546,26 @@ describe("JobDrawer dispatch target options", () => {
         name: /cronJobs.dispatchTargetSessionId/,
       }),
     );
-    expect(getForm().getFieldValue(["dispatch", "target", "user_id"])).toBe(
-      "custom-user",
-    );
     expect(getForm().getFieldValue(["dispatch", "target", "session_id"])).toBe(
       "custom-session",
     );
   });
 
-  it("selects an existing ID from the real autocomplete menu", async () => {
-    const { getForm } = renderDrawer();
-    fireEvent.click(screen.getByRole("tab", { name: "heartbeat.target" }));
-    fireEvent.mouseDown(
-      screen.getByRole("combobox", { name: /cronJobs.dispatchTargetUserId/ }),
-    );
-    fireEvent.change(
-      screen.getByRole("combobox", { name: /cronJobs.dispatchTargetUserId/ }),
-      {
-        target: { value: "u" },
-      },
-    );
-    fireEvent.click(
-      await screen.findByText("u1", {
-        selector: ".ant-select-item-option-content",
-      }),
-    );
-    expect(getForm().getFieldValue(["dispatch", "target", "user_id"])).toBe(
-      "u1",
-    );
-  });
-
-  it("lists backend channels in the channel select", async () => {
-    renderDrawer();
-    await screen.findByText("cronJobs.createJob");
-    await waitFor(() => expect(optionLabels("console")).toContain("console"));
-  });
-
-  it("filters user options by the selected channel", async () => {
-    renderDrawer();
-    await screen.findByText("cronJobs.createJob");
-    await waitFor(() => expect(capturedSelects.get("admin")).toBeDefined());
-    expect(optionLabels("admin")).toEqual(expect.arrayContaining(["u1", "u2"]));
-    expect(optionLabels("admin")).not.toContain("u3");
-  });
-
+  // [ZzNo1|2026-12-01] 原因：用户栏位仅在非 console 频道可见并在此时参与
+  // 会话过滤；console 下用户栏位隐藏，会话不再按用户裁剪。概述：改用
+  // zhmessage 频道验证按用户过滤。
   it("filters session options by channel and selected user", async () => {
     const { getForm } = renderDrawer();
     await screen.findByText("cronJobs.createJob");
     act(() => {
-      getForm().setFieldValue(["dispatch", "target", "user_id"], "u1");
+      getForm().setFieldsValue({
+        dispatch: {
+          channel: "zhmessage",
+          target: { user_id: "u1", session_id: "" },
+        },
+      });
     });
-    await waitFor(() => expect(optionLabels("default")).toEqual(["s1"]));
-  });
-
-  it("keeps a user-typed channel option merged into the list", async () => {
-    const { getForm } = renderDrawer();
-    await screen.findByText("cronJobs.createJob");
-    act(() => {
-      getForm().setFieldValue(["dispatch", "channel"], "my-custom-channel");
-    });
-    await waitFor(() =>
-      expect(optionLabels("console")).toContain("my-custom-channel"),
-    );
-  });
-
-  it("merges a typed search term into the channel option list", async () => {
-    renderDrawer();
-    await screen.findByText("cronJobs.createJob");
-    fireEvent.click(screen.getByRole("tab", { name: "heartbeat.target" }));
-    // Free text is a committed form value, not an uncommitted search query.
-    const searchInput = screen.getByRole("combobox", {
-      name: /cronJobs.dispatchChannel/,
-    });
-    act(() => {
-      fireEvent.change(searchInput, { target: { value: "typed-channel" } });
-    });
-    await waitFor(() =>
-      expect(optionLabels("console")).toContain("typed-channel"),
-    );
+    await waitFor(() => expect(optionLabels("default")).toEqual(["z1"]));
   });
 });
 
@@ -1115,12 +1110,12 @@ describe("JobDrawer close blocked by validation errors", () => {
     // 到投递 tab 清空渠道制造校验错误，再切回调度 tab 后关闭，
     // 验证关闭被阻塞时会自动跳回报错栏位所在的 tab。
     fireEvent.click(screen.getByRole("tab", { name: "heartbeat.target" }));
-    fireEvent.change(
-      screen.getByRole("combobox", { name: /cronJobs.dispatchChannel/ }),
-      {
-        target: { value: "" },
-      },
-    );
+    // [ZzNo1|2026-12-01] 频道已改为 Select（mock 渲染为原生 select，未透传
+    // Form.Item 注入的 id），按 placeholder 定位该控件。
+    const channelSelect = document.querySelector(
+      'select[data-placeholder="console"]',
+    ) as HTMLSelectElement;
+    fireEvent.change(channelSelect, { target: { value: "" } });
     fireEvent.click(screen.getByRole("tab", { name: "cronJobs.scheduleType" }));
     fireEvent.click(screen.getByText("mock-close"));
     await waitFor(

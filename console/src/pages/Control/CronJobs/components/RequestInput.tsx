@@ -15,13 +15,12 @@ interface RequestInputProps {
 export function RequestInput({ value = "", onChange, id }: RequestInputProps) {
   const { t } = useTranslation();
   const { message } = useAppMessage();
-  // [ZzNo1|2026-11-27] 原因：文本/JSON 模式不持久化（后端 CronJob 契约无
-  // 模式字段），此前按「可无损解包→文本模式」派生导致单文本任务每次编辑
-  // 都以文本模式打开，与用户预期（请求内容进来应是 JSON 模式）不符。
-  // 概述：初始与外部重置一律进 JSON 模式（Segmented 同步选中 JSON）；组件
-  // 自身 emit 更新不触发重置（lastValue 已同步），用户切到文本模式后不会
-  // 被拉回。
-  const [jsonMode, setJsonMode] = useState(true);
+  // [ZzNo1|2026-12-01] 原因：请求内容进来默认 JSON 模式对普通用户门槛过高，
+  // 需要直接填写自然语言任务描述。概述：模式重新按「能否无损解包」派生——
+  // 单文本/空值进文本模式（可直接填写），只有高级多消息结构或格式错误的
+  // JSON 才进 JSON 模式（否则会丢配置或无法编辑）。组件自身 emit 更新不触发
+  // 重置（lastValue 已同步），用户手动切换过的模式不会被拉回。
+  const [jsonMode, setJsonMode] = useState(() => readText(value) === null);
   const [text, setText] = useState(() => readText(value) ?? "");
   const [jsonDraft, setJsonDraft] = useState(value);
   const lastValue = useRef(value);
@@ -33,7 +32,7 @@ export function RequestInput({ value = "", onChange, id }: RequestInputProps) {
     const plainText = readText(value);
     setText(plainText ?? "");
     setJsonDraft(value);
-    setJsonMode(true);
+    setJsonMode(plainText === null);
   }, [value]);
 
   const emit = (next: string) => {
@@ -99,17 +98,17 @@ export function RequestInput({ value = "", onChange, id }: RequestInputProps) {
         }}
       />
       <div className={styles.requestInputMode}>
-        {/* [ZzNo1|2026-11-27] 原因：旧的单一按钮显示的是「目标模式」文字，
-        用户误以为当前格式就是按钮文字；且需与设计规范对齐（JSON 为主、默认
-        尺寸、8px 圆角）。概述：Segmented 双选项滑块，JSON 模式在左、文本模
-        式在右，滑块停留位即当前模式；去掉 size="small" 用默认 32px 高，8px
+        {/* [ZzNo1|2026-12-01] 原因：旧的单一按钮显示的是「目标模式」文字，
+        用户误以为当前格式就是按钮文字；且需与设计规范对齐（默认尺寸、
+        8px 圆角）。概述：Segmented 双选项滑块，文本模式在左、JSON 模式在
+        右，滑块停留位即当前模式；去掉 size="small" 用默认 32px 高，8px
         圆角在 index.module.less 内提权覆盖（.jobEditor 统一定了 14px）；切
         换复用 toggleMode（JSON 不可无损解包时阻止并提示，滑块不动）。 */}
         <Segmented
           value={jsonMode ? "json" : "text"}
           options={[
-            { value: "json", label: t("cronJobs.jsonMode") },
             { value: "text", label: t("cronJobs.textMode") },
+            { value: "json", label: t("cronJobs.jsonMode") },
           ]}
           onChange={(next) => {
             if (next === (jsonMode ? "json" : "text")) return;
