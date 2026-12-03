@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-CN" data-controls="outline" data-canvas="gray-card">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QwenPaw 设置 · 安全（SETTINGS-SPEC 多 Tab 原型）</title>
+    <link rel="stylesheet" href="settings-spec.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="m12 19-7-7 7-7" />
+        <path d="M19 12H5" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3" />
+        <path d="M14 2v4M8 10v4M16 18v4" />
+      </symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24">
+        <path
+          d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7h2c3 0 5.5-2.5 5.5-5.5C22 6 17.5 2 12 2Z"
+        />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+      </symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24">
+        <rect width="16" height="16" x="4" y="4" rx="2" />
+        <rect width="6" height="6" x="9" y="9" rx="1" />
+      </symbol>
+      <symbol id="i-db" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3" />
+        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+        <path d="M3 12a9 3 0 0 0 18 0" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 6v6l4 2" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+        />
+      </symbol>
+      <symbol id="i-blocks" viewBox="0 0 24 24">
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24">
+        <path
+          d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"
+        />
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path
+          d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
+        />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="i-bug" viewBox="0 0 24 24">
+        <path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3 3 0 1 1 6 0v1" />
+        <path
+          d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6Z"
+        />
+        <path d="M12 20v-9" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path
+          d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+        />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+        <path d="M14 2v6h6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+        <circle cx="5" cy="12" r="1" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M5 12h14M12 5v14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+      </symbol>
+      <symbol id="i-layout" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M3 9h18M9 21V9" />
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4" />
+        <path d="M12 8h.01" />
+      </symbol>
+      <symbol id="i-contrast" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a10 10 0 0 1 0 20Z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24">
+        <path d="m9 18 6-6-6-6" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"
+        />
+      </symbol>
+    </svg>
+
+    <div class="app">
+      <aside class="sidebar">
+        <button class="sidebarBack" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-back" /></svg>
+          返回应用
+        </button>
+
+        <div class="sidebarSearch">
+          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+          <input
+            type="search"
+            placeholder="搜索设置..."
+            aria-label="搜索设置"
+          />
+        </div>
+
+        <nav class="sidebarScroll" aria-label="设置导航">
+          <section>
+            <h2 class="navGroupHead">应用</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-sliders" /></svg
+              ></span>
+              常规
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-palette" /></svg
+              ></span>
+              外观
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-mic" /></svg
+              ></span>
+              语音
+            </button>
+          </section>
+
+          <section>
+            <h2 class="navGroupHead">智能体配置</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-clock" /></svg
+              ></span>
+              定时任务
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-bell" /></svg
+              ></span>
+              渠道
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-sparkles" /></svg
+              ></span>
+              技能
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-wrench" /></svg
+              ></span>
+              工具
+            </button>
+          </section>
+
+          <section>
+            <h2 class="navGroupHead">全局设置</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-blocks" /></svg
+              ></span>
+              扩展管理
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-cpu" /></svg
+              ></span>
+              模型
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-db" /></svg
+              ></span>
+              记忆
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-globe" /></svg
+              ></span>
+              环境变量
+            </button>
+            <button class="navItem isActive" type="button" aria-current="page">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-shield" /></svg
+              ></span>
+              安全
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-folder" /></svg
+              ></span>
+              备份
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-bug" /></svg
+              ></span>
+              调试
+            </button>
+          </section>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <div class="surface">
+          <div class="page page--wide" data-settings-page>
+            <header class="pageHead">
+              <div>
+                <h1 class="pageTitle">安全</h1>
+                <p class="pageDesc">配置工具执行策略、文件防护与技能扫描。</p>
+              </div>
+              <div class="headActions">
+                <button class="btn" type="button">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#i-file" />
+                  </svg>
+                  导出策略
+                </button>
+              </div>
+            </header>
+
+            <div class="tabs" role="tablist" aria-label="安全设置">
+              <button
+                class="tab isActive"
+                type="button"
+                role="tab"
+                aria-selected="true"
+              >
+                工具防护<span class="tabCount">3</span>
+              </button>
+              <button
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                文件防护
+              </button>
+              <button
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                技能扫描
+              </button>
+            </div>
+
+            <div role="tabpanel">
+              <div class="banner">
+                <svg class="icon" aria-hidden="true">
+                  <use href="#i-info" />
+                </svg>
+                <span
+                  >更改会立即生效，无需手动保存；策略变更会记录到审计日志。</span
+                >
+              </div>
+
+              <section class="section">
+                <h2 class="sectionLabel">基础设置</h2>
+                <div class="card">
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-shield" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">启用工具防护</span>
+                      <span class="rowDesc"
+                        >在工具执行前检查风险操作，命中规则时请求授权。</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <button
+                        class="switch"
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-label="启用工具防护"
+                      ></button>
+                    </span>
+                  </div>
+
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-wrench" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">沙箱模式</span>
+                      <span class="rowDesc"
+                        >在隔离环境中运行高风险工具，限制文件与网络访问。</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <button
+                        class="switch"
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-label="沙箱模式"
+                      ></button>
+                    </span>
+                  </div>
+
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-sliders" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">默认策略</span>
+                      <span class="rowDesc"
+                        >未命中任何自定义规则时的处理方式。</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <button class="select w-m" type="button">
+                        询问
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-chevron-down" />
+                        </svg>
+                      </button>
+                    </span>
+                  </div>
+
+                  <div class="row" data-variant="nav" tabindex="0">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-file" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">查看审计日志</span>
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag">近 7 天 42 条</span>
+                    </span>
+                    <svg class="icon rowChevron" aria-hidden="true">
+                      <use href="#i-chevron-right" />
+                    </svg>
+                  </div>
+                </div>
+              </section>
+
+              <section class="section">
+                <h2 class="sectionLabel">执行策略</h2>
+                <div class="card">
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-sparkles" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">策略预设</span>
+                      <span class="rowDesc"
+                        >选择一套预设，自定义规则会在预设之上叠加。</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag tag--accent">均衡</span>
+                    </span>
+                  </div>
+
+                  <div class="row" data-has-panel="true">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-layout" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">选择预设</span>
+                      <span class="rowDesc"
+                        >严格：全部询问；均衡：低风险放行；宽松：仅危险操作询问。</span
+                      >
+                    </span>
+                  </div>
+                  <div class="rowPanel">
+                    <div class="choiceGrid" role="group" aria-label="策略预设">
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-shield" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">严格</span>
+                          <span class="choiceDesc">全部需确认</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="true">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-sliders" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">均衡</span>
+                          <span class="choiceDesc">低风险放行</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-globe" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">宽松</span>
+                          <span class="choiceDesc">仅危险需确认</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="section">
+                <h2 class="sectionLabel">
+                  自定义规则
+                  <span class="count">3</span>
+                  <span class="spacer"></span>
+                  <button class="iconBtn" type="button" aria-label="规则说明">
+                    <svg class="icon" aria-hidden="true">
+                      <use href="#i-help" />
+                    </svg>
+                  </button>
+                </h2>
+
+                <div class="toolbar">
+                  <button class="btn btn--primary" type="button">
+                    <svg class="icon" aria-hidden="true">
+                      <use href="#i-plus" />
+                    </svg>
+                    新增规则
+                  </button>
+                </div>
+
+                <div class="card">
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-file" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">工作区文件写入</span>
+                      <span class="rowDesc"
+                        >作用域：当前工作区 · 匹配 write / edit 工具</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag tag--success">允许</span>
+                      <button
+                        class="iconBtn"
+                        type="button"
+                        aria-label="更多操作"
+                      >
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-more" />
+                        </svg>
+                      </button>
+                    </span>
+                  </div>
+
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-globe" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">外部网络请求</span>
+                      <span class="rowDesc"
+                        >作用域：全部智能体 · 匹配 fetch / http 工具</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag">询问</span>
+                      <button
+                        class="iconBtn"
+                        type="button"
+                        aria-label="更多操作"
+                      >
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-more" />
+                        </svg>
+                      </button>
+                    </span>
+                  </div>
+
+                  <div class="row" data-settings-row="default">
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-wrench" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">删除系统目录</span>
+                      <span class="rowDesc"
+                        >作用域：全部智能体 · 路径命中 /System 时触发</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag tag--accent">拒绝</span>
+                      <button
+                        class="iconBtn"
+                        type="button"
+                        aria-label="更多操作"
+                      >
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-more" />
+                        </svg>
+                      </button>
+                    </span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div class="protoStack">
+      <button class="protoToggle" type="button" data-canvas-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-contrast" /></svg>
+        <span>背景：卡片灰</span>
+      </button>
+      <button class="protoToggle" type="button" data-controls-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>
+        <span>控件：描边</span>
+      </button>
+      <button class="protoToggle" type="button" data-theme-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg>
+        <span>深色预览</span>
+      </button>
+    </div>
+
+    <script>
+      const root = document.documentElement;
+      const params = new URLSearchParams(location.search);
+
+      if (params.get("theme") === "dark") root.classList.add("dark");
+      root.dataset.controls =
+        params.get("controls") === "filled" ? "filled" : "outline";
+      const canvasParam = params.get("canvas");
+      root.dataset.canvas = canvasParam === "white" ? "white" : "gray-card";
+
+      document.querySelectorAll(".switch").forEach((el) => {
+        el.addEventListener("click", () => {
+          const next = el.getAttribute("aria-checked") !== "true";
+          el.setAttribute("aria-checked", String(next));
+        });
+      });
+
+      document.querySelectorAll(".choice").forEach((el) => {
+        el.addEventListener("click", () => {
+          el.parentElement
+            .querySelectorAll(".choice")
+            .forEach((item) => item.setAttribute("aria-pressed", "false"));
+          el.setAttribute("aria-pressed", "true");
+        });
+      });
+
+      const themeToggle = document.querySelector("[data-theme-toggle]");
+      const themeLabel = themeToggle.querySelector("span");
+      const themeUse = themeToggle.querySelector("use");
+      const syncTheme = () => {
+        const dark = root.classList.contains("dark");
+        themeLabel.textContent = dark ? "浅色预览" : "深色预览";
+        themeUse.setAttribute("href", dark ? "#i-sun" : "#i-moon");
+      };
+      themeToggle.addEventListener("click", () => {
+        root.classList.toggle("dark");
+        syncTheme();
+      });
+      syncTheme();
+
+      const controlsToggle = document.querySelector("[data-controls-toggle]");
+      const controlsLabel = controlsToggle.querySelector("span");
+      const syncControls = () => {
+        controlsLabel.textContent =
+          root.dataset.controls === "filled" ? "控件：填充" : "控件：描边";
+      };
+      controlsToggle.addEventListener("click", () => {
+        root.dataset.controls =
+          root.dataset.controls === "filled" ? "outline" : "filled";
+        syncControls();
+      });
+      syncControls();
+
+      const canvasToggle = document.querySelector("[data-canvas-toggle]");
+      const canvasLabel = canvasToggle.querySelector("span");
+      const syncCanvas = () => {
+        canvasLabel.textContent =
+          root.dataset.canvas === "white" ? "背景：白色" : "背景：卡片灰";
+      };
+      const canvasOrder = ["gray-card", "white"];
+      canvasToggle.addEventListener("click", () => {
+        const next =
+          (canvasOrder.indexOf(root.dataset.canvas) + 1) % canvasOrder.length;
+        root.dataset.canvas = canvasOrder[next];
+        syncCanvas();
+      });
+      syncCanvas();
+    </script>
+  </body>
+</html>

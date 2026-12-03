@@ -1,0 +1,1719 @@
+/* ==========================================================================
+   QwenPaw Console · 设置页规范原型样式（SETTINGS-SPEC v2.1）
+   --------------------------------------------------------------------------
+   这份 CSS 是规范的可执行契约：SETTINGS-SPEC.md 里的几何值都能在这里找到。
+   颜色全部走 --app-* 语义令牌（与 console/src/styles/tokens.css 同值），
+   几何走 --set-* 局部令牌，便于 1:1 迁到 CSS Module。
+
+   迁移约定：
+   - 生产代码只保留 --set-* 的几何声明 + --app-* 引用，不复制颜色字面量；
+   - 类名改为 CSS Module 的 camelCase；
+   - antd 的 Select / Switch / Input / Button 由组件层覆盖到本节尺寸。
+
+   覆盖范围：页头、Tabs、分组卡片、设置行（R1/R2/R3/R5）、控件
+   （Switch/Select/Input/Button/Segmented/Keycap/Tag，A 描边 + B 填充）、
+   卡片底（灰卡默认 / 白卡备选）、选择网格（含主题预览卡、2 列变体、
+   角标与虚线新增卡）、展开面板（开关行 / 字段网格 / 小节标题 / 行内规则行）、
+   工具条、提示条（对齐 CPD Design .ds-alert）、空状态、页面操作条。
+   其中卡片头 / Segmented / Keycap / 空状态 / 页面操作条为
+   规范 §6、§8、§9 的保留模块，三份原型未逐一示例。
+   ========================================================================== */
+
+:root {
+  /* ---- Surfaces / text（与 tokens.css 亮色一致） ---- */
+  --app-bg: #f5f5f5;
+  --app-surface: #ffffff;
+  --app-surface-subtle: #fafafa;
+  --app-shell-bg: #f5f5f5;
+  --app-fill-strong: rgba(115, 115, 115, 0.12);
+  --app-fill: rgba(115, 115, 115, 0.08);
+  --app-fill-subtle: rgba(115, 115, 115, 0.04);
+  --app-fill-faint: rgba(115, 115, 115, 0.02);
+  --app-border: rgba(115, 115, 115, 0.12);
+  --app-border-hover: rgba(115, 115, 115, 0.36);
+  --app-border-subtle: rgba(115, 115, 115, 0.08);
+  --app-text: #171717;
+  --app-text-secondary: #404040;
+  --app-text-tertiary: #737373;
+  --app-text-quaternary: #c7c7c7;
+  --app-disabled-text: #a1a1a1;
+  --app-accent: #4b3fe3;
+  --app-accent-hover: #6a6fff;
+  --app-accent-text: #362da3;
+  --app-accent-faint: rgba(75, 63, 227, 0.04);
+  --app-accent-soft: rgba(75, 63, 227, 0.1);
+  --app-accent-border: rgba(75, 63, 227, 0.42);
+  --app-accent-ring: rgba(75, 63, 227, 0.2);
+
+  /* ---- 状态色（对齐 CPD Design --status-*-default；tokens.css 暂缺，合入时统一） ---- */
+  --app-status-info: #2f74ff;
+  --app-status-success: #15a877;
+  --app-status-warning: #e27900;
+  --app-status-error: #e8463a;
+
+  /* ---- 卡片 hover 抬升（对齐 CPD --shadow-card-hover） ---- */
+  --app-shadow-card-hover: 0 2px 12px rgba(31, 33, 36, 0.08);
+
+  --app-success-text: #389e0d;
+  --app-success-bg: #f6ffed;
+  --app-error: #ff4d4f;
+  --app-error-text: #cf1322;
+
+  --font-sans: "SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto,
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  /* ---- 几何令牌（规范 §17.2） ---- */
+  --set-column: 640px;
+  --set-column-wide: 820px;
+  --set-column-full: 1200px;
+  --set-row-h: 60px;
+  --set-row-h-single: 52px;
+  --set-tile: 36px;
+  --set-pad-x: 16px;
+  --set-gap: 12px;
+  --set-control-h: 32px;
+  --set-section-gap: 24px;
+  --set-label-gap: 10px;
+  --set-radius-card: 12px;
+  --set-radius-control: 8px;
+}
+
+html.dark {
+  --app-bg: #0e0e11;
+  --app-surface: #18181b;
+  --app-surface-subtle: #141417;
+  --app-shell-bg: #0e0e11;
+  --app-fill-strong: rgba(255, 255, 255, 0.14);
+  --app-fill: rgba(255, 255, 255, 0.1);
+  --app-fill-subtle: rgba(255, 255, 255, 0.04);
+  --app-fill-faint: rgba(255, 255, 255, 0.02);
+  --app-border: rgba(255, 255, 255, 0.1);
+  --app-border-hover: rgba(255, 255, 255, 0.36);
+  --app-border-subtle: rgba(255, 255, 255, 0.06);
+  --app-text: #ededed;
+  --app-text-secondary: #a1a1a1;
+  --app-text-tertiary: #8a8a8a;
+  --app-text-quaternary: rgba(255, 255, 255, 0.32);
+  --app-disabled-text: #a1a1a1;
+  --app-accent: #6a6fff;
+  --app-accent-hover: #8894ff;
+  --app-accent-text: #a9b2ff;
+  --app-accent-faint: rgba(106, 111, 255, 0.08);
+  --app-accent-soft: rgba(106, 111, 255, 0.16);
+  --app-accent-border: rgba(106, 111, 255, 0.5);
+  --app-accent-ring: rgba(106, 111, 255, 0.32);
+
+  /* ---- 状态色（对齐 CPD Design 暗色 --status-*-default） ---- */
+  --app-status-info: #4c88ff;
+  --app-status-success: #2fb287;
+  --app-status-warning: #f39a35;
+  --app-status-error: #ea574c;
+
+  /* ---- 卡片 hover 抬升（对齐 CPD 暗色 --shadow-card-hover） ---- */
+  --app-shadow-card-hover: 0 2px 12px rgba(0, 0, 0, 0.45);
+
+  --app-success-bg: #162312;
+  --app-error: #dc4446;
+  --app-error-text: #ff7875;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+}
+
+.icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ==========================================================================
+   应用外壳（仅作上下文；生产以 MainLayout + SettingsSidebar 为准）
+   ========================================================================== */
+
+.app {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  height: 100vh;
+  background: var(--app-bg);
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 8px;
+  background: var(--app-shell-bg);
+}
+
+.sidebarBack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 8px 0 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebarBack:hover {
+  background: var(--app-fill);
+}
+
+.sidebarBack .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--app-text-secondary);
+}
+
+.sidebarSearch {
+  position: relative;
+  margin: 0 0 8px;
+}
+
+.sidebarSearch .icon {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  color: var(--app-text-tertiary);
+}
+
+.sidebarSearch input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 8px;
+  outline: 0;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.sidebarSearch input::placeholder {
+  color: var(--app-text-quaternary);
+}
+
+.sidebarScroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.sidebarScroll::-webkit-scrollbar {
+  display: none;
+}
+
+.navGroupHead {
+  margin: 0;
+  padding: 12px 4px 4px 10px;
+  color: var(--app-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.2px;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.navItem:hover {
+  background: var(--app-fill);
+}
+
+.navItem.isActive {
+  background: var(--app-fill-strong);
+  font-weight: 500;
+}
+
+.navIcon {
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--app-text-secondary);
+  place-items: center;
+}
+
+.navIcon .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.surface {
+  flex: 1;
+  min-height: 0;
+  margin: 0 8px 8px 0;
+  padding: 0 40px;
+  overflow-y: auto;
+  border-radius: 22px;
+  background: var(--app-surface);
+  scrollbar-width: none;
+}
+
+.surface::-webkit-scrollbar {
+  display: none;
+}
+
+/* 卡片底模式：灰卡（默认） / 白卡（备选）——内容表面始终为白 */
+html[data-canvas="gray-card"] .card {
+  border-color: var(--app-border);
+  background: var(--app-bg);
+}
+
+html[data-canvas="gray-card"] .rowIcon {
+  background: var(--app-surface);
+}
+
+html[data-canvas="gray-card"] .row + .row::before,
+html[data-canvas="gray-card"] .rowPanel + .row::before,
+html[data-canvas="gray-card"] .cardHead::after,
+html[data-canvas="gray-card"] .rowPanel::before {
+  background: var(--app-border);
+}
+
+html[data-canvas="gray-card"] .rowDesc,
+html[data-canvas="gray-card"] .cardHeadDesc {
+  color: var(--app-text-secondary);
+}
+
+/* ==========================================================================
+   设置列与页头
+   ========================================================================== */
+
+.page {
+  width: 100%;
+  max-width: var(--set-column);
+  margin: 0 auto;
+  padding: 40px 0 64px;
+}
+
+.page--wide {
+  max-width: var(--set-column-wide);
+}
+
+.pageHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 16px;
+}
+
+.pageTitle {
+  margin: 0;
+  color: var(--app-text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+}
+
+.pageDesc {
+  margin: 4px 0 0;
+  color: var(--app-text-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* ==========================================================================
+   Tabs（§5）
+   ========================================================================== */
+
+.tabs {
+  display: flex;
+  gap: 24px;
+  height: 40px;
+  margin: 0 0 24px;
+  overflow-x: auto;
+  box-shadow: inset 0 -1px 0 var(--app-border-subtle);
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-text-tertiary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--app-text-secondary);
+}
+
+.tab.isActive {
+  color: var(--app-accent-text);
+}
+
+.tab.isActive::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--app-accent);
+  content: "";
+}
+
+.tabCount {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--app-fill);
+  color: var(--app-text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  place-items: center;
+}
+
+/* ==========================================================================
+   分组与卡片（§6）
+   ========================================================================== */
+
+.section {
+  margin: 0 0 var(--set-section-gap);
+}
+
+.sectionLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--set-label-gap) 2px;
+  color: var(--app-text-tertiary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.sectionLabel .count {
+  color: var(--app-text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionLabel .spacer {
+  margin-left: auto;
+}
+
+.card {
+  overflow: hidden;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: var(--set-radius-card);
+  background: var(--app-surface);
+}
+
+.cardHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 9px var(--set-pad-x);
+}
+
+.cardHead::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--app-border-subtle);
+  content: "";
+}
+
+.cardHeadCopy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cardHeadTitle {
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.cardHeadDesc {
+  color: var(--app-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ==========================================================================
+   设置行（§7）
+   ========================================================================== */
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--set-gap);
+  min-height: var(--set-row-h);
+  padding: 9px var(--set-pad-x);
+}
+
+/* 行间分隔线（v2.1）：1px 通栏（左右不内缩），颜色 --app-border-subtle；
+   首行上方与行→面板之间不画线；卡片头自带的 ::after 已承担其下分隔，
+   因此 .cardHead + .row 的伪元素保持 0，避免双线。 */
+.row + .row::before,
+.rowPanel + .row::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--app-border-subtle);
+  content: "";
+}
+
+.cardHead + .row::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 0;
+  background: var(--app-border-subtle);
+  content: "";
+}
+
+.row[data-variant="single"] {
+  min-height: var(--set-row-h-single);
+  padding: 16px var(--set-pad-x);
+}
+
+.row[data-variant="nav"] {
+  min-height: var(--set-row-h-single);
+  padding: 8px var(--set-pad-x);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.row[data-variant="nav"]:hover {
+  background: var(--app-fill-faint);
+}
+
+.row[data-variant="nav"]:active {
+  background: var(--app-fill-subtle);
+}
+
+.row[data-disabled="true"] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.rowIcon {
+  display: grid;
+  flex: none;
+  width: var(--set-tile);
+  height: var(--set-tile);
+  border-radius: var(--set-radius-control);
+  background: var(--app-fill);
+  color: var(--app-text-secondary);
+  place-items: center;
+}
+
+.rowIcon .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.rowCopy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rowTitle {
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowDesc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--app-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.rowControl {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.rowChevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--app-text-tertiary);
+}
+
+.rowPanel {
+  position: relative;
+  margin: 0 var(--set-pad-x);
+  padding: 4px 0 var(--set-pad-x) 48px;
+}
+
+/* 面板行与上方设置行之间不画分隔线：面板本身就是「行 + 内容」的延续，
+   再画一条线会把「选择预设」和它的选项切段（v2.1 仍不画） */
+.rowPanel::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 0;
+  background: var(--app-border-subtle);
+  content: "";
+}
+
+.row[data-has-panel="true"] {
+  padding-bottom: 6px;
+}
+
+/* ==========================================================================
+   控件（§8）
+   ========================================================================== */
+
+/* ---- Switch 40×22 ---- */
+.switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--app-fill-strong);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+  content: "";
+  transition: transform 140ms ease;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--app-accent);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(18px);
+}
+
+/* ---- Select ---- */
+.select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: var(--set-control-h);
+  padding: 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.select:hover {
+  border-color: var(--app-border-hover);
+}
+
+.select .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--app-text-tertiary);
+}
+
+.w-s {
+  width: 96px;
+}
+
+.w-m {
+  width: 132px;
+}
+
+.w-l {
+  width: 180px;
+}
+
+/* ---- Input ---- */
+.input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--set-control-h);
+  padding: 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 20px;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.input input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.input .unit {
+  flex: none;
+  color: var(--app-text-tertiary);
+  font-size: 12px;
+}
+
+.input--number {
+  width: 88px;
+}
+
+/* ---- Button ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--set-control-h);
+  padding: 0 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.btn:hover {
+  background: var(--app-fill-faint);
+}
+
+.btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.btn--primary {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  color: #ffffff;
+}
+
+.btn--primary:hover {
+  border-color: var(--app-accent-hover);
+  background: var(--app-accent-hover);
+}
+
+.btn--text {
+  height: 28px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn--text:hover {
+  background: var(--app-fill);
+}
+
+/* ---- Icon button ---- */
+.iconBtn {
+  display: inline-grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--set-radius-control);
+  background: transparent;
+  color: var(--app-text-tertiary);
+  cursor: pointer;
+  place-items: center;
+}
+
+.iconBtn:hover {
+  background: var(--app-fill);
+  color: var(--app-text-secondary);
+}
+
+.iconBtn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- Segmented ---- */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--set-control-h);
+  padding: 2px;
+  border-radius: var(--set-radius-control);
+  background: var(--app-fill-subtle);
+}
+
+.segItem {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.segItem[aria-pressed="true"] {
+  border-color: var(--app-border-subtle);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-weight: 500;
+}
+
+/* ---- Keycap ---- */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  background: var(--app-surface);
+  color: var(--app-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.keyPlus {
+  color: var(--app-text-tertiary);
+  font-size: 11px;
+}
+
+/* ---- Tag ---- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--app-fill);
+  color: var(--app-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.tag--accent {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-text);
+}
+
+.tag--success {
+  background: var(--app-success-bg);
+  color: var(--app-success-text);
+}
+
+.paletteDots {
+  display: inline-flex;
+  padding-left: 4px;
+}
+
+.paletteDots i {
+  width: 18px;
+  height: 18px;
+  margin-left: -4px;
+  border: 2px solid var(--app-surface);
+  border-radius: 50%;
+}
+
+.paletteDots i:first-child {
+  margin-left: 0;
+}
+
+/* ==========================================================================
+   控件风格 B：填充（§8.5，html[data-controls="filled"]）
+   --------------------------------------------------------------------------
+   几何与 A 完全一致，只替换表面：fill → fill-strong → surface + accent 边框。
+   ========================================================================== */
+
+html[data-controls="filled"] .select,
+html[data-controls="filled"] .input,
+html[data-controls="filled"] .searchBox,
+html[data-controls="filled"] .btn:not(.btn--primary):not(.btn--text) {
+  border-color: transparent;
+  background: var(--app-fill);
+}
+
+html[data-controls="filled"] .select:hover,
+html[data-controls="filled"] .input:hover,
+html[data-controls="filled"] .searchBox:hover,
+html[data-controls="filled"] .btn:not(.btn--primary):not(.btn--text):hover {
+  border-color: transparent;
+  background: var(--app-fill-strong);
+}
+
+html[data-controls="filled"] .select:focus-visible,
+html[data-controls="filled"] .input:focus-within,
+html[data-controls="filled"] .searchBox:focus-within {
+  border-color: var(--app-accent);
+  background: var(--app-surface);
+  box-shadow: 0 0 0 2px var(--app-accent-ring);
+  outline: 0;
+}
+
+html[data-controls="filled"] .seg {
+  background: var(--app-fill);
+}
+
+/* 灰卡内的默认（A 描边）控件：白底 + 12% 边框；B 填充由下一段覆盖 */
+html[data-canvas="gray-card"] .select,
+html[data-canvas="gray-card"] .input,
+html[data-canvas="gray-card"] .searchBox,
+html[data-canvas="gray-card"] .btn:not(.btn--primary):not(.btn--text) {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+}
+
+html[data-canvas="gray-card"] .select:hover,
+html[data-canvas="gray-card"] .input:hover,
+html[data-canvas="gray-card"] .searchBox:hover,
+html[data-canvas="gray-card"] .btn:not(.btn--primary):not(.btn--text):hover {
+  border-color: var(--app-border-hover);
+  background: var(--app-surface-subtle);
+}
+
+/* 灰卡 + B 填充：用比卡面更深的中性填充 + 透明边框，
+   与 A 的「白底 + 12% 边框」形成明确差异（v2.0 修复：此前强制白底导致切换看不出变化） */
+html[data-canvas="gray-card"][data-controls="filled"] .select,
+html[data-canvas="gray-card"][data-controls="filled"] .input,
+html[data-canvas="gray-card"][data-controls="filled"] .searchBox,
+html[data-canvas="gray-card"][data-controls="filled"]
+  .btn:not(.btn--primary):not(.btn--text) {
+  border-color: transparent;
+  background: var(--app-fill);
+}
+
+html[data-canvas="gray-card"][data-controls="filled"] .select:hover,
+html[data-canvas="gray-card"][data-controls="filled"] .input:hover,
+html[data-canvas="gray-card"][data-controls="filled"] .searchBox:hover,
+html[data-canvas="gray-card"][data-controls="filled"]
+  .btn:not(.btn--primary):not(.btn--text):hover {
+  border-color: transparent;
+  background: var(--app-fill-strong);
+}
+
+html[data-canvas="gray-card"] .select:focus-visible,
+html[data-canvas="gray-card"] .input:focus-within,
+html[data-canvas="gray-card"] .searchBox:focus-within {
+  border-color: var(--app-accent);
+  background: var(--app-surface);
+  box-shadow: 0 0 0 2px var(--app-accent-ring);
+  outline: 0;
+}
+
+html[data-canvas="gray-card"] .seg {
+  background: var(--app-fill);
+}
+
+/* ==========================================================================
+   复合模块（§9）
+   ========================================================================== */
+
+/* 提示条：对齐 CPD Design .ds-alert（components/alert.json · preview/component-alert.html）
+   —— 中性底 + 1px 中性边框，状态仅由图标色表达，不用品牌 accent 底。
+   令牌对应：--app-bg = CPD --bg-base-secondary；--app-border = CPD --border-neutral-l1；
+   --app-status-* = CPD --status-*-default。 */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin: 0 0 16px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-control);
+  background: var(--app-bg);
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.banner .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--app-status-info);
+}
+
+.banner--success .icon {
+  color: var(--app-status-success);
+}
+
+.banner--warning .icon {
+  color: var(--app-status-warning);
+}
+
+.banner--danger .icon {
+  color: var(--app-status-error);
+}
+
+.banner span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.searchBox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 240px;
+  height: var(--set-control-h);
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-control);
+  background: var(--app-surface);
+}
+
+.searchBox .icon {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  color: var(--app-text-tertiary);
+}
+
+.searchBox input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--app-text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.toolbar .btn {
+  margin-left: auto;
+}
+
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* 选择卡 = CPD Design 卡片纪律的 **C 档（紧凑 / 导航卡）**：
+   固定高 72、水平内缘 16（垂直随高居中）、44×44 tile（内嵌 20）、
+   标题 14/600 单行省略、描述 12/20 secondary 单行省略、尾区插槽 38×38；
+   选中 = --bg-overlay-l2（12% 中性）+ 尾区对勾，不用品牌色；
+   hover = --shadow-card-hover + 边框 border-neutral-l3（36%），背景不变。
+   令牌映射：--app-fill = CPD --bg-overlay-l1（8%，tile 底）；
+   --app-fill-strong = CPD --bg-overlay-l2（12%，选中底）；--app-border-hover = CPD --border-neutral-l3（36%）。 */
+.choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 72px;
+  padding: 0 16px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-card);
+  background: var(--app-surface);
+  color: var(--app-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.choice:hover {
+  border-color: var(--app-border-hover);
+  box-shadow: var(--app-shadow-card-hover);
+}
+
+.choice[aria-pressed="true"] {
+  background: var(--app-fill-strong);
+}
+
+/* 44×44 图标 tile（与「标题 + 描述」文本块等高），内嵌字形 20 */
+.choiceTile {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--set-radius-control);
+  background: var(--app-fill);
+  color: var(--app-text-secondary);
+  place-items: center;
+}
+
+.choiceTile .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* 文本块：标题 20 + 间距 4 + 描述 20 = 44 = tile 高 */
+.choiceText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.choiceTitle {
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choiceDesc {
+  overflow: hidden;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 尾区插槽：C 档 --ok（对勾）占满 38×38，未选中不显示 */
+.choiceSlot {
+  display: inline-grid;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: var(--app-text);
+  opacity: 0;
+  place-items: center;
+}
+
+.choiceSlot .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.choice[aria-pressed="true"] .choiceSlot {
+  opacity: 1;
+}
+
+/* ---- 9.2 字段网格：2 列，列距 20 / 行距 16；字段标签 12/18/500 secondary，标签下控件 8 ---- */
+.fieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  row-gap: 16px;
+  align-items: start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.field > .input,
+.field > .select {
+  width: 100%;
+}
+
+.field > .input--number {
+  width: 88px;
+}
+
+/* ---- 面板内小节标题：与分组标签同规格（12/18/600 tertiary） ---- */
+.subsectionTitle {
+  margin: 12px 0 8px;
+  color: var(--app-text-tertiary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* ---- 面板内开关行：标签左、开关右，高 32 ---- */
+.panelLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--set-control-h);
+}
+
+.panelLineLabel {
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* ---- 面板内行内规则行（干预规则 / 单工具限制等）：横向控件行 ---- */
+.ruleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.ruleRow .input {
+  flex: 1;
+}
+
+.ruleRow .input--number,
+.ruleRow .select {
+  flex: none;
+}
+
+/* ---- 选择网格 2 列变体（4 个选项时） ---- */
+.choiceGrid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---- 虚线「新增」选择卡（同 C 档几何：72 高、水平内缘 16） ---- */
+.choice--add {
+  justify-content: center;
+  gap: 8px;
+  border-style: dashed;
+  color: var(--app-text-tertiary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.choice--add:hover {
+  border-color: var(--app-border-hover);
+  box-shadow: none;
+  color: var(--app-text-secondary);
+}
+
+.choice--add .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* 9.1.1 带预览的选择卡（主题） */
+.themeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.themeChoice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--set-radius-card);
+  background: var(--app-surface);
+  color: var(--app-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.themeChoice:hover {
+  border-color: var(--app-border-hover);
+}
+
+.themeChoice[aria-pressed="true"] {
+  border-color: var(--app-accent);
+  background: var(--app-accent-faint);
+}
+
+.themePreview {
+  display: flex;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid rgb(0 0 0 / 8%);
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.themePreview[data-mode="dark"] {
+  background: #252525;
+}
+
+.themePreview[data-mode="system"] {
+  background: linear-gradient(105deg, #ffffff 50%, #252525 50%);
+}
+
+.themePreviewSide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 30%;
+  padding: 12px 6px;
+  background: rgb(128 128 128 / 14%);
+}
+
+.themePreviewSide i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 18%);
+}
+
+.themePreview[data-mode="dark"] .themePreviewSide i {
+  background: rgb(255 255 255 / 22%);
+}
+
+.themePreviewChat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 8px;
+}
+
+.themePreviewChat i {
+  display: block;
+  width: 78%;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 14%);
+}
+
+.themePreviewChat i:nth-child(2) {
+  width: 56%;
+}
+
+.themePreviewChat i:last-child {
+  width: 42%;
+  height: 10px;
+  margin-top: 4px;
+  background: var(--app-accent);
+  opacity: 0.55;
+}
+
+.themePreview[data-mode="dark"] .themePreviewChat i {
+  background: rgb(255 255 255 / 18%);
+}
+
+.themePreview[data-mode="dark"] .themePreviewChat i:last-child {
+  background: var(--app-accent);
+  opacity: 0.7;
+}
+
+.themeLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.themeLabel .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--app-text-secondary);
+}
+
+.themeLabel .themeCheck {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--app-accent-text);
+  opacity: 0;
+}
+
+.themeChoice[aria-pressed="true"] .themeLabel .themeCheck {
+  opacity: 1;
+}
+
+.rowPanel--full {
+  padding-left: 0;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 120px;
+  color: var(--app-text-tertiary);
+  text-align: center;
+}
+
+.empty .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.emptyTitle {
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.emptyDesc {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.actionBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 56px;
+  margin: 24px 0 0;
+  padding: 0 var(--set-pad-x);
+  border-top: 1px solid var(--app-border-subtle);
+}
+
+/* ==========================================================================
+   焦点态（§16）
+   ========================================================================== */
+
+.select:focus-visible,
+.input:focus-within,
+.btn:focus-visible,
+.iconBtn:focus-visible,
+.switch:focus-visible,
+.choice:focus-visible,
+.themeChoice:focus-visible,
+.tab:focus-visible,
+.navItem:focus-visible,
+.sidebarBack:focus-visible,
+.segItem:focus-visible,
+.row[data-variant="nav"]:focus-visible {
+  outline: 2px solid var(--app-accent-ring);
+  outline-offset: 2px;
+}
+
+.input:focus-within,
+.select:focus-visible {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 2px var(--app-accent-ring);
+  outline: 0;
+}
+
+/* ==========================================================================
+   原型控件（非规范内容）
+   ========================================================================== */
+
+.protoStack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.protoToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.protoToggle .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* ==========================================================================
+   响应式（§14）
+   ========================================================================== */
+
+@media (max-width: 1200px) {
+  .surface {
+    padding: 0 24px;
+  }
+}
+
+@media (max-width: 900px) {
+  .surface {
+    padding: 0 20px;
+  }
+
+  .page {
+    padding-top: 32px;
+  }
+}
+
+@media (max-width: 768px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .surface {
+    margin: 0;
+    padding: 0 16px;
+    border-radius: 0;
+  }
+
+  .page {
+    max-width: none;
+    padding: 24px 0 48px;
+  }
+
+  .pageTitle {
+    font-size: 18px;
+    line-height: 26px;
+  }
+
+  .headActions {
+    padding-top: 0;
+  }
+
+  .row,
+  .row[data-variant="nav"] {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 14px var(--set-pad-x);
+  }
+
+  .rowControl {
+    justify-content: flex-start;
+    width: calc(100% - 48px);
+    margin-left: 48px;
+  }
+
+  .select,
+  .input,
+  .select.w-s,
+  .select.w-m,
+  .select.w-l,
+  .input--number {
+    width: 100%;
+  }
+
+  .choiceGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choice {
+    height: auto;
+    min-height: 76px;
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .searchBox {
+    width: 100%;
+  }
+
+  .toolbar .btn {
+    margin-left: 0;
+  }
+
+  .tabs {
+    margin-right: -16px;
+    margin-left: -16px;
+    padding: 0 16px;
+  }
+
+  .themeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .protoStack {
+    right: 12px;
+    bottom: 12px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

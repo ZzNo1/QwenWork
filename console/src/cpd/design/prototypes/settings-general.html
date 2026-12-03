@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN" data-controls="outline" data-canvas="gray-card">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QwenPaw 设置 · 通用（SETTINGS-SPEC 原型）</title>
+    <link rel="stylesheet" href="settings-spec.css" />
+  </head>
+  <body>
+    <!-- 图标精灵：lucide 线性图标，stroke 1.75，currentColor -->
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="m12 19-7-7 7-7" />
+        <path d="M19 12H5" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3" />
+        <path d="M14 2v4M8 10v4M16 18v4" />
+      </symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24">
+        <path
+          d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7h2c3 0 5.5-2.5 5.5-5.5C22 6 17.5 2 12 2Z"
+        />
+        <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+        <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+        <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+        <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+      </symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24">
+        <rect width="16" height="16" x="4" y="4" rx="2" />
+        <rect width="6" height="6" x="9" y="9" rx="1" />
+        <path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2" />
+      </symbol>
+      <symbol id="i-db" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3" />
+        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+        <path d="M3 12a9 3 0 0 0 18 0" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 6v6l4 2" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+        />
+      </symbol>
+      <symbol id="i-blocks" viewBox="0 0 24 24">
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24">
+        <path
+          d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"
+        />
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path
+          d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
+        />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="i-bug" viewBox="0 0 24 24">
+        <path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3 3 0 1 1 6 0v1" />
+        <path
+          d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6Z"
+        />
+        <path d="M12 20v-9" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path
+          d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+        />
+      </symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24">
+        <rect width="20" height="14" x="2" y="3" rx="2" />
+        <path d="M8 21h8M12 17v4" />
+      </symbol>
+      <symbol id="i-type" viewBox="0 0 24 24">
+        <path d="M4 7V4h16v3M9 20h6M12 4v16" />
+      </symbol>
+      <symbol id="i-message" viewBox="0 0 24 24">
+        <path
+          d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"
+        />
+      </symbol>
+      <symbol id="i-brain" viewBox="0 0 24 24">
+        <path d="M12 5a3 3 0 0 0-3 3v9a3 3 0 0 0 6 0V8a3 3 0 0 0-3-3Z" />
+        <path d="M9 10a3 3 0 0 0-3 3 3 3 0 0 0 3 3" />
+        <path d="M15 10a3 3 0 0 1 3 3 3 3 0 0 1-3 3" />
+      </symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24">
+        <path d="m18 8 4 4-4 4M2 12h20M6 8l-4 4 4 4" />
+      </symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M9 3v18" />
+      </symbol>
+      <symbol id="i-contrast" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a10 10 0 0 1 0 20Z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"
+        />
+      </symbol>
+    </svg>
+
+    <div class="app">
+      <aside class="sidebar">
+        <button class="sidebarBack" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-back" /></svg>
+          返回应用
+        </button>
+
+        <div class="sidebarSearch">
+          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+          <input
+            type="search"
+            placeholder="搜索设置..."
+            aria-label="搜索设置"
+          />
+        </div>
+
+        <nav class="sidebarScroll" aria-label="设置导航">
+          <section>
+            <h2 class="navGroupHead">应用</h2>
+            <button class="navItem isActive" type="button" aria-current="page">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-sliders" /></svg
+              ></span>
+              通用
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-palette" /></svg
+              ></span>
+              外观
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-mic" /></svg
+              ></span>
+              语音
+            </button>
+          </section>
+
+          <section>
+            <h2 class="navGroupHead">智能体配置</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-clock" /></svg
+              ></span>
+              定时任务
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-message" /></svg
+              ></span>
+              渠道
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-sparkles" /></svg
+              ></span>
+              技能
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-wrench" /></svg
+              ></span>
+              工具
+            </button>
+          </section>
+
+          <section>
+            <h2 class="navGroupHead">全局设置</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-blocks" /></svg
+              ></span>
+              扩展管理
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-cpu" /></svg
+              ></span>
+              模型
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-db" /></svg
+              ></span>
+              记忆
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-globe" /></svg
+              ></span>
+              环境变量
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-shield" /></svg
+              ></span>
+              安全
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-folder" /></svg
+              ></span>
+              备份
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-bug" /></svg
+              ></span>
+              调试
+            </button>
+          </section>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <div class="surface">
+          <div class="page page--wide" data-settings-page>
+            <header class="pageHead">
+              <div>
+                <h1 class="pageTitle">通用</h1>
+                <p class="pageDesc">语言、主题和应用行为。</p>
+              </div>
+            </header>
+
+            <section class="section">
+              <h2 class="sectionLabel">外观与语言</h2>
+              <div class="card">
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-globe" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">语言</span>
+                    <span class="rowDesc">更改当前设备上的界面语言。</span>
+                  </span>
+                  <span class="rowControl">
+                    <button class="select w-m" type="button">
+                      简体中文
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#i-chevron-down" />
+                      </svg>
+                    </button>
+                  </span>
+                </div>
+
+                <div class="row" data-has-panel="true">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-palette" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">主题</span>
+                    <span class="rowDesc">使用浅色、深色或跟随系统外观。</span>
+                  </span>
+                </div>
+                <div class="rowPanel rowPanel--full">
+                  <div class="themeGrid" role="group" aria-label="主题">
+                    <button
+                      class="themeChoice"
+                      type="button"
+                      aria-pressed="true"
+                    >
+                      <span
+                        class="themePreview"
+                        data-mode="light"
+                        aria-hidden="true"
+                      >
+                        <span class="themePreviewSide"
+                          ><i></i><i></i><i></i
+                        ></span>
+                        <span class="themePreviewChat"
+                          ><i></i><i></i><i></i
+                        ></span>
+                      </span>
+                      <span class="themeLabel">
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-sun" />
+                        </svg>
+                        浅色
+                        <svg class="icon themeCheck" aria-hidden="true">
+                          <use href="#i-check" />
+                        </svg>
+                      </span>
+                    </button>
+                    <button
+                      class="themeChoice"
+                      type="button"
+                      aria-pressed="false"
+                    >
+                      <span
+                        class="themePreview"
+                        data-mode="dark"
+                        aria-hidden="true"
+                      >
+                        <span class="themePreviewSide"
+                          ><i></i><i></i><i></i
+                        ></span>
+                        <span class="themePreviewChat"
+                          ><i></i><i></i><i></i
+                        ></span>
+                      </span>
+                      <span class="themeLabel">
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-moon" />
+                        </svg>
+                        深色
+                        <svg class="icon themeCheck" aria-hidden="true">
+                          <use href="#i-check" />
+                        </svg>
+                      </span>
+                    </button>
+                    <button
+                      class="themeChoice"
+                      type="button"
+                      aria-pressed="false"
+                    >
+                      <span
+                        class="themePreview"
+                        data-mode="system"
+                        aria-hidden="true"
+                      >
+                        <span class="themePreviewSide"
+                          ><i></i><i></i><i></i
+                        ></span>
+                        <span class="themePreviewChat"
+                          ><i></i><i></i><i></i
+                        ></span>
+                      </span>
+                      <span class="themeLabel">
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-monitor" />
+                        </svg>
+                        跟随系统
+                        <svg class="icon themeCheck" aria-hidden="true">
+                          <use href="#i-check" />
+                        </svg>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-type" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">控制台基准字号</span>
+                    <span class="rowDesc"
+                      >调整控制台与登录页使用的基准字号（不影响桌面 OS
+                      外壳）。</span
+                    >
+                  </span>
+                  <span class="rowControl">
+                    <span class="input input--number">
+                      <input value="14" aria-label="控制台基准字号" />
+                      <span class="unit">px</span>
+                    </span>
+                  </span>
+                </div>
+
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-monitor" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">桌面模式</span>
+                    <span class="rowDesc">打开多窗口桌面工作空间。</span>
+                  </span>
+                  <span class="rowControl">
+                    <button class="btn" type="button">打开</button>
+                  </span>
+                </div>
+
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-sliders" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">自定义主题</span>
+                    <span class="rowDesc"
+                      >选择主题配色，或微调颜色与圆角。</span
+                    >
+                  </span>
+                  <span class="rowControl">
+                    <span class="paletteDots" aria-hidden="true">
+                      <i style="background: #4b3fe3"></i>
+                      <i style="background: #0ea5e9"></i>
+                      <i style="background: #10b981"></i>
+                      <i style="background: #f59e0b"></i>
+                      <i style="background: #ef4444"></i>
+                    </span>
+                    <button class="btn" type="button">自定义</button>
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <section class="section">
+              <h2 class="sectionLabel">侧边栏</h2>
+              <div class="card">
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-panel" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">侧边栏显示内容</span>
+                    <span class="rowDesc"
+                      >调整入口顺序与显示范围，或恢复默认布局。</span
+                    >
+                  </span>
+                  <span class="rowControl">
+                    <button class="btn" type="button">编辑</button>
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <section class="section">
+              <h2 class="sectionLabel">消息展示</h2>
+              <div class="card">
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-expand" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">消息宽度</span>
+                    <span class="rowDesc"
+                      >设置对话内容使用标准宽度或扩展到可用宽度。</span
+                    >
+                  </span>
+                  <span class="rowControl">
+                    <span class="seg" role="group" aria-label="消息宽度">
+                      <button class="segItem" type="button" aria-pressed="true">
+                        标准
+                      </button>
+                      <button
+                        class="segItem"
+                        type="button"
+                        aria-pressed="false"
+                      >
+                        加宽
+                      </button>
+                    </span>
+                  </span>
+                </div>
+
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-message" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">助手消息折叠</span>
+                    <span class="rowDesc"
+                      >设置中间文本、思考和工具消息的折叠方式。</span
+                    >
+                  </span>
+                  <span class="rowControl">
+                    <span class="seg" role="group" aria-label="助手消息折叠">
+                      <button
+                        class="segItem"
+                        type="button"
+                        aria-pressed="false"
+                      >
+                        全部展开
+                      </button>
+                      <button class="segItem" type="button" aria-pressed="true">
+                        过程折叠
+                      </button>
+                      <button
+                        class="segItem"
+                        type="button"
+                        aria-pressed="false"
+                      >
+                        结果折叠
+                      </button>
+                    </span>
+                  </span>
+                </div>
+
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-brain" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">思考过程展示</span>
+                    <span class="rowDesc"
+                      >在对话中展示模型思考过程，不影响模型实际推理。</span
+                    >
+                  </span>
+                  <span class="rowControl">
+                    <button
+                      class="switch"
+                      type="button"
+                      role="switch"
+                      aria-checked="true"
+                      aria-label="思考过程展示"
+                    ></button>
+                  </span>
+                </div>
+
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-wrench" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">工具展示</span>
+                    <span class="rowDesc">选择点击工具卡片后展示的内容。</span>
+                  </span>
+                  <span class="rowControl">
+                    <span class="seg" role="group" aria-label="工具展示">
+                      <button class="segItem" type="button" aria-pressed="true">
+                        卡片视图
+                      </button>
+                      <button
+                        class="segItem"
+                        type="button"
+                        aria-pressed="false"
+                      >
+                        原始参数
+                      </button>
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <section class="section">
+              <h2 class="sectionLabel">桌面应用</h2>
+              <div class="card">
+                <div class="row" data-settings-row="default">
+                  <span class="rowIcon" aria-hidden="true">
+                    <svg class="icon"><use href="#i-monitor" /></svg>
+                  </span>
+                  <span class="rowCopy">
+                    <span class="rowTitle">关闭窗口</span>
+                    <span class="rowDesc">选择关闭桌面窗口时的行为。</span>
+                  </span>
+                  <span class="rowControl">
+                    <button class="select w-m" type="button">
+                      每次询问
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#i-chevron-down" />
+                      </svg>
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div class="protoStack">
+      <button class="protoToggle" type="button" data-canvas-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-contrast" /></svg>
+        <span>背景：卡片灰</span>
+      </button>
+      <button class="protoToggle" type="button" data-controls-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>
+        <span>控件：描边</span>
+      </button>
+      <button class="protoToggle" type="button" data-theme-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg>
+        <span>深色预览</span>
+      </button>
+    </div>
+
+    <script>
+      const root = document.documentElement;
+      const params = new URLSearchParams(location.search);
+
+      // 主题预览
+      if (params.get("theme") === "dark") root.classList.add("dark");
+
+      // 控件风格：默认描边（A），可切到填充（B）
+      root.dataset.controls =
+        params.get("controls") === "filled" ? "filled" : "outline";
+
+      // 卡片底：默认卡片灰，白色为备选
+      root.dataset.canvas =
+        params.get("canvas") === "white" ? "white" : "gray-card";
+
+      document.querySelectorAll(".switch").forEach((el) => {
+        el.addEventListener("click", () => {
+          const next = el.getAttribute("aria-checked") !== "true";
+          el.setAttribute("aria-checked", String(next));
+        });
+      });
+
+      document.querySelectorAll(".seg").forEach((group) => {
+        group.querySelectorAll(".segItem").forEach((item) => {
+          item.addEventListener("click", () => {
+            group
+              .querySelectorAll(".segItem")
+              .forEach((other) => other.setAttribute("aria-pressed", "false"));
+            item.setAttribute("aria-pressed", "true");
+          });
+        });
+      });
+
+      document.querySelectorAll(".themeGrid").forEach((group) => {
+        group.querySelectorAll(".themeChoice").forEach((item) => {
+          item.addEventListener("click", () => {
+            group
+              .querySelectorAll(".themeChoice")
+              .forEach((other) => other.setAttribute("aria-pressed", "false"));
+            item.setAttribute("aria-pressed", "true");
+          });
+        });
+      });
+
+      const themeToggle = document.querySelector("[data-theme-toggle]");
+      const themeLabel = themeToggle.querySelector("span");
+      const themeUse = themeToggle.querySelector("use");
+      const syncTheme = () => {
+        const dark = root.classList.contains("dark");
+        themeLabel.textContent = dark ? "浅色预览" : "深色预览";
+        themeUse.setAttribute("href", dark ? "#i-sun" : "#i-moon");
+      };
+      themeToggle.addEventListener("click", () => {
+        root.classList.toggle("dark");
+        syncTheme();
+      });
+      syncTheme();
+
+      const controlsToggle = document.querySelector("[data-controls-toggle]");
+      const controlsLabel = controlsToggle.querySelector("span");
+      const syncControls = () => {
+        controlsLabel.textContent =
+          root.dataset.controls === "filled" ? "控件：填充" : "控件：描边";
+      };
+      controlsToggle.addEventListener("click", () => {
+        root.dataset.controls =
+          root.dataset.controls === "filled" ? "outline" : "filled";
+        syncControls();
+      });
+      syncControls();
+
+      const canvasToggle = document.querySelector("[data-canvas-toggle]");
+      const canvasLabel = canvasToggle.querySelector("span");
+      const syncCanvas = () => {
+        canvasLabel.textContent =
+          root.dataset.canvas === "white" ? "背景：白色" : "背景：卡片灰";
+      };
+      const canvasOrder = ["gray-card", "white"];
+      canvasToggle.addEventListener("click", () => {
+        const next =
+          (canvasOrder.indexOf(root.dataset.canvas) + 1) % canvasOrder.length;
+        root.dataset.canvas = canvasOrder[next];
+        syncCanvas();
+      });
+      syncCanvas();
+    </script>
+  </body>
+</html>

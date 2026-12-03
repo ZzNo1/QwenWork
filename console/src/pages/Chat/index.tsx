@@ -186,6 +186,7 @@ import { RichFileReferenceInputProvider } from "./RichFileReferenceInput";
 import { LongTextPasteInput, LongTextPasteProvider } from "./LongTextPaste";
 import type { ParsedFileReference } from "./fileReferenceFormatting";
 import { scrollReverseMessageList } from "./messageScroll";
+import { useReverseScrollAnchor } from "@/cpd/hooks/useReverseScrollAnchor";
 import { LONG_CHAT_USER_MESSAGE_ANCHORS } from "./longChatPerformance";
 import { isApprovalInCurrentScope } from "./approvalScope";
 import { buildSubmissionBizParams } from "./submissionBizParams";
@@ -3551,6 +3552,10 @@ export default function ChatPage() {
       root.removeEventListener("wheel", handleMessagesWheel, true);
     };
   }, []);
+
+  // [ZzNo1|2026-12-03] 原因：column-reverse 消息列表浏览器滚动锚定方向语义错乱，历史区滚动被拉回顶部（pal_sdd/feat_chat_scroll_anchor）
+  // 概述：接入 CPD 反向滚动锚定引擎，禁用浏览器锚定并按内容坐标系补偿布局变化
+  useReverseScrollAnchor(chatMessagesAreaRef);
 
   const options = useMemo(() => {
     const i18nConfig = getDefaultConfig(t);

@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="zh-CN" data-controls="outline" data-canvas="gray-card">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QwenPaw 设置 · 运行工作台（SETTINGS-SPEC 执行方式原型）</title>
+    <link rel="stylesheet" href="settings-spec.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="m12 19-7-7 7-7" />
+        <path d="M19 12H5" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3" />
+        <path d="M14 2v4M8 10v4M16 18v4" />
+      </symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24">
+        <path
+          d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7h2c3 0 5.5-2.5 5.5-5.5C22 6 17.5 2 12 2Z"
+        />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+      </symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24">
+        <rect width="16" height="16" x="4" y="4" rx="2" />
+        <rect width="6" height="6" x="9" y="9" rx="1" />
+      </symbol>
+      <symbol id="i-db" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3" />
+        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+        <path d="M3 12a9 3 0 0 0 18 0" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 6v6l4 2" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+        />
+      </symbol>
+      <symbol id="i-shield-check" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+        />
+        <path d="m9 12 2 2 4-4" />
+      </symbol>
+      <symbol id="i-shield-question" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+        />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <path d="M12 17h.01" />
+      </symbol>
+      <symbol id="i-shield-off" viewBox="0 0 24 24">
+        <path d="m2 2 20 20" />
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"
+        />
+      </symbol>
+      <symbol id="i-blocks" viewBox="0 0 24 24">
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24">
+        <path
+          d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"
+        />
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path
+          d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
+        />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="i-bug" viewBox="0 0 24 24">
+        <path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3 3 0 1 1 6 0v1" />
+        <path
+          d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6Z"
+        />
+        <path d="M12 20v-9" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path
+          d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+        />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+        <path d="M14 2v6h6" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M5 12h14M12 5v14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+      </symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24">
+        <path d="m17 2 4 4-4 4" />
+        <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+        <path d="m7 22-4-4 4-4" />
+        <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+      </symbol>
+      <symbol id="i-target" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="2" />
+      </symbol>
+      <symbol id="i-rocket" viewBox="0 0 24 24">
+        <path
+          d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"
+        />
+        <path
+          d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"
+        />
+        <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+        <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+      </symbol>
+      <symbol id="i-check-circle" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="m9 12 2 2 4-4" />
+      </symbol>
+      <symbol id="i-list-checks" viewBox="0 0 24 24">
+        <path d="m3 17 2 2 4-4" />
+        <path d="m3 7 2 2 4-4" />
+        <path d="M13 6h8" />
+        <path d="M13 12h8" />
+        <path d="M13 18h8" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect width="18" height="11" x="3" y="11" rx="2" />
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M3 6h18" />
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+        <circle cx="5" cy="12" r="1" />
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4" />
+        <path d="M12 8h.01" />
+      </symbol>
+      <symbol id="i-contrast" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a10 10 0 0 1 0 20Z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24">
+        <path d="m9 18 6-6-6-6" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"
+        />
+      </symbol>
+    </svg>
+
+    <div class="app">
+      <aside class="sidebar">
+        <button class="sidebarBack" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-back" /></svg>
+          返回应用
+        </button>
+
+        <div class="sidebarSearch">
+          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+          <input
+            type="search"
+            placeholder="搜索设置..."
+            aria-label="搜索设置"
+          />
+        </div>
+
+        <nav class="sidebarScroll" aria-label="设置导航">
+          <section>
+            <h2 class="navGroupHead">应用</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-sliders" /></svg
+              ></span>
+              常规
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-palette" /></svg
+              ></span>
+              外观
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-mic" /></svg
+              ></span>
+              语音
+            </button>
+          </section>
+
+          <section>
+            <h2 class="navGroupHead">智能体配置</h2>
+            <button class="navItem isActive" type="button" aria-current="page">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-cpu" /></svg
+              ></span>
+              运行配置
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-clock" /></svg
+              ></span>
+              定时任务
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-bell" /></svg
+              ></span>
+              渠道
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-sparkles" /></svg
+              ></span>
+              技能
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-wrench" /></svg
+              ></span>
+              工具
+            </button>
+          </section>
+
+          <section>
+            <h2 class="navGroupHead">全局设置</h2>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-blocks" /></svg
+              ></span>
+              扩展管理
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-db" /></svg
+              ></span>
+              记忆
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-globe" /></svg
+              ></span>
+              环境变量
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-shield" /></svg
+              ></span>
+              安全
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true">
+                  <use href="#i-folder" /></svg
+              ></span>
+              备份
+            </button>
+            <button class="navItem" type="button">
+              <span class="navIcon"
+                ><svg class="icon" aria-hidden="true"><use href="#i-bug" /></svg
+              ></span>
+              调试
+            </button>
+          </section>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <div class="surface">
+          <div class="page page--wide" data-settings-page>
+            <header class="pageHead">
+              <div>
+                <h1 class="pageTitle">运行工作台</h1>
+                <p class="pageDesc">让智能体按你的方式工作。</p>
+              </div>
+            </header>
+
+            <div class="tabs" role="tablist" aria-label="运行工作台">
+              <button
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                工作环境
+              </button>
+              <button
+                class="tab isActive"
+                type="button"
+                role="tab"
+                aria-selected="true"
+              >
+                执行方式
+              </button>
+              <button
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                失败与等待
+              </button>
+              <button
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                上下文容量
+              </button>
+              <button
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                记忆与检索
+              </button>
+            </div>
+
+            <div role="tabpanel">
+              <div class="banner">
+                <svg class="icon" aria-hidden="true">
+                  <use href="#i-info" />
+                </svg>
+                <span
+                  >更改立即生效并自动保存；工具审批与文件防护规则独立生效。</span
+                >
+              </div>
+
+              <section class="section">
+                <h2 class="sectionLabel">智能体 Loop 设置</h2>
+                <div class="card">
+                  <div
+                    class="row"
+                    data-settings-row="default"
+                    data-has-panel="true"
+                  >
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-sparkles" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">选择执行模板</span>
+                      <span class="rowDesc"
+                        >选择内置模板，或创建自定义执行流程；内置模板流程锁定、参数可编辑。</span
+                      >
+                    </span>
+                  </div>
+                  <div class="rowPanel">
+                    <div class="choiceGrid" role="group" aria-label="执行模板">
+                      <button class="choice" type="button" aria-pressed="true">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-shield" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">标准</span>
+                          <span class="choiceDesc">默认受控循环</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-target" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">目标</span>
+                          <span class="choiceDesc">有界持续执行</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-rocket" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">任务</span>
+                          <span class="choiceDesc">长时多步执行</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-sparkles" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">夜间批处理</span>
+                          <span class="choiceDesc">自定义流程</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice choice--add" type="button">
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-plus" />
+                        </svg>
+                        新建模板
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    class="row"
+                    data-settings-row="default"
+                    data-has-panel="true"
+                    data-gate
+                  >
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-shield" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">重复行为保护</span>
+                      <span class="rowDesc">检测重复工具调用并进行干预。</span>
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag">内置 · 参数可编辑</span>
+                      <svg class="icon rowChevron" aria-hidden="true">
+                        <use href="#i-chevron-down" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="rowPanel">
+                    <div class="panelLine">
+                      <span class="panelLineLabel">启用重复行为保护</span>
+                      <button
+                        class="switch"
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-label="启用重复行为保护"
+                      ></button>
+                    </div>
+                    <div class="fieldGrid">
+                      <div class="field">
+                        <span class="fieldLabel">检测范围</span>
+                        <div class="input input--number">
+                          <input
+                            type="number"
+                            value="3"
+                            aria-label="检测范围"
+                          />
+                          <span class="unit">次</span>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <span class="fieldLabel">匹配灵敏度</span>
+                        <div class="input input--number">
+                          <input
+                            type="number"
+                            value="1.0"
+                            aria-label="匹配灵敏度"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div class="subsectionTitle">干预规则</div>
+                    <div class="ruleRow">
+                      <div class="input input--number">
+                        <input
+                          type="number"
+                          value="3"
+                          aria-label="连续重复次数"
+                        />
+                        <span class="unit">次</span>
+                      </div>
+                      <button class="select w-m" type="button">
+                        发送提醒
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-chevron-down" />
+                        </svg>
+                      </button>
+                      <div class="input">
+                        <input
+                          type="text"
+                          value="请改变策略，不要重复相同操作。"
+                          aria-label="提示语"
+                        />
+                      </div>
+                      <button
+                        class="iconBtn"
+                        type="button"
+                        aria-label="删除规则"
+                      >
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-trash" />
+                        </svg>
+                      </button>
+                    </div>
+                    <div class="ruleRow">
+                      <div class="input input--number">
+                        <input
+                          type="number"
+                          value="5"
+                          aria-label="连续重复次数"
+                        />
+                        <span class="unit">次</span>
+                      </div>
+                      <button class="select w-m" type="button">
+                        暂停并等待确认
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-chevron-down" />
+                        </svg>
+                      </button>
+                      <div class="input">
+                        <input
+                          type="text"
+                          placeholder="提示语信息..."
+                          aria-label="提示语"
+                        />
+                      </div>
+                      <button
+                        class="iconBtn"
+                        type="button"
+                        aria-label="删除规则"
+                      >
+                        <svg class="icon" aria-hidden="true">
+                          <use href="#i-trash" />
+                        </svg>
+                      </button>
+                    </div>
+                    <button class="btn btn--text" type="button">
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#i-plus" />
+                      </svg>
+                      添加规则
+                    </button>
+                  </div>
+
+                  <div
+                    class="row"
+                    data-settings-row="default"
+                    data-has-panel="true"
+                    data-gate
+                  >
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-repeat" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">迭代次数限制</span>
+                      <span class="rowDesc">限制 ReAct 的最大迭代次数。</span>
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag">内置 · 参数可编辑</span>
+                      <svg class="icon rowChevron" aria-hidden="true">
+                        <use href="#i-chevron-right" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="rowPanel" hidden>
+                    <div class="panelLine">
+                      <span class="panelLineLabel">启用迭代限制</span>
+                      <button
+                        class="switch"
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-label="启用迭代限制"
+                      ></button>
+                    </div>
+                    <div class="fieldGrid">
+                      <div class="field">
+                        <span class="fieldLabel">最大迭代次数</span>
+                        <div class="input input--number">
+                          <input
+                            type="number"
+                            value="40"
+                            aria-label="最大迭代次数"
+                          />
+                          <span class="unit">次</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    class="row"
+                    data-settings-row="default"
+                    data-has-panel="true"
+                    data-gate
+                  >
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-check-circle" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">定性完成度检查</span>
+                      <span class="rowDesc"
+                        >仅在 Agent 给出不包含工具调用的文本答复时触发。</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag">内置 · 参数可编辑</span>
+                      <svg class="icon rowChevron" aria-hidden="true">
+                        <use href="#i-chevron-right" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="rowPanel" hidden>
+                    <div class="panelLine">
+                      <span class="panelLineLabel">启用定性完成度检查</span>
+                      <button
+                        class="switch"
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-label="启用定性完成度检查"
+                      ></button>
+                    </div>
+                    <div class="field">
+                      <span class="fieldLabel">自然语言完成标准</span>
+                      <div class="input">
+                        <input
+                          type="text"
+                          value="每一条明确提出的用户需求都必须被回应。"
+                          aria-label="自然语言完成标准"
+                        />
+                      </div>
+                    </div>
+                    <div class="fieldGrid">
+                      <div class="field">
+                        <span class="fieldLabel">最多判断轮数</span>
+                        <div class="input input--number">
+                          <input
+                            type="number"
+                            value="1"
+                            aria-label="最多判断轮数"
+                          />
+                          <span class="unit">轮</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="section">
+                <h2 class="sectionLabel">工具审批模式</h2>
+                <div class="card">
+                  <div
+                    class="row"
+                    data-settings-row="default"
+                    data-has-panel="true"
+                  >
+                    <span class="rowIcon" aria-hidden="true">
+                      <svg class="icon"><use href="#i-shield" /></svg>
+                    </span>
+                    <span class="rowCopy">
+                      <span class="rowTitle">审批模式</span>
+                      <span class="rowDesc"
+                        >工具调用与外部文件访问的审批策略；更改立即生效。</span
+                      >
+                    </span>
+                    <span class="rowControl">
+                      <span class="tag">自动模式</span>
+                    </span>
+                  </div>
+                  <div class="rowPanel">
+                    <div
+                      class="choiceGrid choiceGrid--two"
+                      role="radiogroup"
+                      aria-label="审批模式"
+                    >
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-shield-check" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">严格模式</span>
+                          <span class="choiceDesc"
+                            >所有工具调用与外部访问需审批</span
+                          >
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-shield-question" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">智能模式</span>
+                          <span class="choiceDesc"
+                            >低风险自动执行，中高风险需审批</span
+                          >
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="true">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-shield" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">自动模式</span>
+                          <span class="choiceDesc">仅命中规则的操作需审批</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button class="choice" type="button" aria-pressed="false">
+                        <span class="choiceTile">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-shield-off" />
+                          </svg>
+                        </span>
+                        <span class="choiceText">
+                          <span class="choiceTitle">关闭模式</span>
+                          <span class="choiceDesc">停用工具与文件审批</span>
+                        </span>
+                        <span class="choiceSlot">
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div class="protoStack">
+      <button class="protoToggle" type="button" data-canvas-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-contrast" /></svg>
+        <span>背景：卡片灰</span>
+      </button>
+      <button class="protoToggle" type="button" data-controls-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>
+        <span>控件：描边</span>
+      </button>
+      <button class="protoToggle" type="button" data-theme-toggle>
+        <svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg>
+        <span>深色预览</span>
+      </button>
+    </div>
+
+    <script>
+      const root = document.documentElement;
+      const params = new URLSearchParams(location.search);
+
+      if (params.get("theme") === "dark") root.classList.add("dark");
+      root.dataset.controls =
+        params.get("controls") === "filled" ? "filled" : "outline";
+      const canvasParam = params.get("canvas");
+      root.dataset.canvas = canvasParam === "white" ? "white" : "gray-card";
+
+      document.querySelectorAll(".switch").forEach((el) => {
+        el.addEventListener("click", () => {
+          const next = el.getAttribute("aria-checked") !== "true";
+          el.setAttribute("aria-checked", String(next));
+        });
+      });
+
+      document.querySelectorAll(".choiceGrid").forEach((grid) => {
+        grid.querySelectorAll(".choice:not(.choice--add)").forEach((el) => {
+          el.addEventListener("click", () => {
+            grid
+              .querySelectorAll(".choice:not(.choice--add)")
+              .forEach((item) => item.setAttribute("aria-pressed", "false"));
+            el.setAttribute("aria-pressed", "true");
+          });
+        });
+      });
+
+      // Gate 行展开/收起：点击行切换其后紧邻的 rowPanel
+      document.querySelectorAll(".row[data-gate]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const panel = row.nextElementSibling;
+          if (!panel || !panel.classList.contains("rowPanel")) return;
+          const expanded = !panel.hidden;
+          panel.hidden = expanded;
+          const chevron = row.querySelector(".rowChevron use");
+          chevron.setAttribute(
+            "href",
+            expanded ? "#i-chevron-right" : "#i-chevron-down",
+          );
+        });
+      });
+
+      const themeToggle = document.querySelector("[data-theme-toggle]");
+      const themeLabel = themeToggle.querySelector("span");
+      const themeUse = themeToggle.querySelector("use");
+      const syncTheme = () => {
+        const dark = root.classList.contains("dark");
+        themeLabel.textContent = dark ? "浅色预览" : "深色预览";
+        themeUse.setAttribute("href", dark ? "#i-sun" : "#i-moon");
+      };
+      themeToggle.addEventListener("click", () => {
+        root.classList.toggle("dark");
+        syncTheme();
+      });
+      syncTheme();
+
+      const controlsToggle = document.querySelector("[data-controls-toggle]");
+      const controlsLabel = controlsToggle.querySelector("span");
+      const syncControls = () => {
+        controlsLabel.textContent =
+          root.dataset.controls === "filled" ? "控件：填充" : "控件：描边";
+      };
+      controlsToggle.addEventListener("click", () => {
+        root.dataset.controls =
+          root.dataset.controls === "filled" ? "outline" : "filled";
+        syncControls();
+      });
+      syncControls();
+
+      const canvasToggle = document.querySelector("[data-canvas-toggle]");
+      const canvasLabel = canvasToggle.querySelector("span");
+      const syncCanvas = () => {
+        canvasLabel.textContent =
+          root.dataset.canvas === "white" ? "背景：白色" : "背景：卡片灰";
+      };
+      const canvasOrder = ["gray-card", "white"];
+      canvasToggle.addEventListener("click", () => {
+        const next =
+          (canvasOrder.indexOf(root.dataset.canvas) + 1) % canvasOrder.length;
+        root.dataset.canvas = canvasOrder[next];
+        syncCanvas();
+      });
+      syncCanvas();
+    </script>
+  </body>
+</html>

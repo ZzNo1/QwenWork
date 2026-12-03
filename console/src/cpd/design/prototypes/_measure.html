@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SETTINGS-SPEC 原型量测</title>
+    <style>
+      body {
+        margin: 0;
+        font: 12px/1.6 monospace;
+      }
+      iframe {
+        width: 1440px;
+        height: 900px;
+        border: 0;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe id="f" src="settings-agentloop.html" title="原型"></iframe>
+    <pre id="out"></pre>
+    <script>
+      window.addEventListener("load", function () {
+        try {
+          var L = [];
+          var doc = document.getElementById("f").contentDocument;
+          var q = function (s) {
+            return doc.querySelector(s);
+          };
+          var cs = function (el, pseudo) {
+            return el ? getComputedStyle(el, pseudo || null) : null;
+          };
+          var log = function (k, v) {
+            L.push(k + " = " + v);
+          };
+
+          log("page.maxWidth", cs(q("[data-settings-page]")).maxWidth);
+          log("tabs.height", cs(q(".tabs")).height);
+
+          var banner = cs(q(".banner"));
+          log(
+            "banner",
+            "h=" +
+              banner.height +
+              " bg=" +
+              banner.backgroundColor +
+              " border=" +
+              banner.borderColor +
+              " radius=" +
+              banner.borderRadius,
+          );
+          log("banner.icon.color", cs(q(".banner .icon")).color);
+
+          var row = cs(q("[data-settings-row]"));
+          log("row", "minH=" + row.minHeight + " pad=" + row.padding);
+          log(
+            "rowIcon",
+            cs(q(".rowIcon")).width + " r=" + cs(q(".rowIcon")).borderRadius,
+          );
+          log(
+            "rowTitle",
+            cs(q(".rowTitle")).fontSize +
+              "/" +
+              cs(q(".rowTitle")).lineHeight +
+              "/" +
+              cs(q(".rowTitle")).fontWeight,
+          );
+
+          // 行间分隔线：面板后的下一行
+          var ps = cs(q(".rowPanel + .row"), "::before");
+          log("rowSeparator", "h=" + ps.height + " bg=" + ps.backgroundColor);
+
+          var choice = cs(q(".choice"));
+          log(
+            "choice",
+            "h=" +
+              choice.height +
+              " pad=" +
+              choice.padding +
+              " r=" +
+              choice.borderRadius +
+              " gap=" +
+              choice.gap,
+          );
+          var cr = q(".choice").getBoundingClientRect();
+          log(
+            "choice.rendered",
+            "w=" + Math.round(cr.width) + " h=" + Math.round(cr.height),
+          );
+          log(
+            "choiceTile",
+            cs(q(".choiceTile")).width +
+              "/" +
+              cs(q(".choiceTile")).height +
+              " glyph=" +
+              cs(q(".choiceTile .icon")).width +
+              " bg=" +
+              cs(q(".choiceTile")).backgroundColor,
+          );
+          log(
+            "choiceTitle/desc",
+            cs(q(".choiceTitle")).fontSize +
+              "/" +
+              cs(q(".choiceTitle")).lineHeight +
+              "/" +
+              cs(q(".choiceTitle")).fontWeight +
+              " · " +
+              cs(q(".choiceDesc")).fontSize +
+              "/" +
+              cs(q(".choiceDesc")).lineHeight +
+              " " +
+              cs(q(".choiceDesc")).color,
+          );
+          log(
+            "choiceSlot",
+            "w=" +
+              cs(q(".choiceSlot")).width +
+              " h=" +
+              cs(q(".choiceSlot")).height,
+          );
+          log(
+            "choice.selected.bg",
+            cs(q('.choice[aria-pressed="true"]')).backgroundColor,
+          );
+          log(
+            "choiceGrid.cols",
+            cs(q(".choiceGrid")).gridTemplateColumns.split(" ").length,
+          );
+          log("choiceGrid.gap", cs(q(".choiceGrid")).columnGap);
+          log(
+            "choiceGrid--two.cols",
+            cs(q(".choiceGrid--two")).gridTemplateColumns.split(" ").length,
+          );
+          log(
+            "choiceText",
+            "w=" + Math.round(q(".choiceText").getBoundingClientRect().width),
+          );
+
+          var fg = cs(q(".fieldGrid"));
+          log(
+            "fieldGrid",
+            "cols=" +
+              fg.gridTemplateColumns.split(" ").length +
+              " gap=" +
+              fg.columnGap +
+              "/" +
+              fg.rowGap,
+          );
+          log(
+            "fieldLabel",
+            cs(q(".fieldLabel")).fontSize +
+              "/" +
+              cs(q(".fieldLabel")).lineHeight +
+              "/" +
+              cs(q(".fieldLabel")).fontWeight,
+          );
+          log("panelLine.height", cs(q(".panelLine")).height);
+          log("subsectionTitle.size", cs(q(".subsectionTitle")).fontSize);
+          log("switch", cs(q(".switch")).width + "x" + cs(q(".switch")).height);
+          log("section.marginBottom", cs(q(".section")).marginBottom);
+          log(
+            "sectionLabel",
+            cs(q(".sectionLabel")).fontSize +
+              "/" +
+              cs(q(".sectionLabel")).lineHeight +
+              "/" +
+              cs(q(".sectionLabel")).fontWeight,
+          );
+
+          var rowRect = q("[data-settings-row]").getBoundingClientRect();
+          log("row.rendered", "h=" + Math.round(rowRect.height));
+          var cardRect = q(".card").getBoundingClientRect();
+          log("card.rendered", "h=" + Math.round(cardRect.height));
+          document.getElementById("out").textContent = L.join("\n");
+        } catch (e) {
+          document.getElementById("out").textContent =
+            "ERR: " + e.message + " | " + L.join(" ; ");
+        }
+      });
+    </script>
+  </body>
+</html>
