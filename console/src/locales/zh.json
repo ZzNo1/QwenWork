@@ -5785,6 +5785,7 @@
       "viewMenuTitle": "视图",
       "defaultWorkspace": "默认工作目录",
       "newChatHere": "在此新建会话",
+      "projectNoTasks": "暂无任务",
       "expandAllProjects": "展开全部项目",
       "collapseAllProjects": "收起全部项目",
       "infoUpdatedAt": "更新于 {{time}}",

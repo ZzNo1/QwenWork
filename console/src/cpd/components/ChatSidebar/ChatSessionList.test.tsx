@@ -389,6 +389,52 @@ describe("ChatSessionList P3", () => {
     ).toBeTruthy();
   });
 
+  // [ZzNo1|2026-12-01] 用户反馈：自定义目录内唯一会话被置顶后整组消失，
+  // 「在此新建」入口随之丢失；修复后组保留、计数 0、组内显示「暂无任务」
+  it("dir 视图：目录内会话全部置顶时保留分组与新建入口（占位暂无任务）", () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Pinned only", {
+        pinned: true,
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    // 目录组仍在（Proj A + 默认工作区），置顶区仍展示该会话
+    expect(screen.getAllByTestId("project-row")).toHaveLength(2);
+    expect(screen.getByText("Proj A")).toBeTruthy();
+    expect(screen.getByText("Pinned only")).toBeTruthy();
+    // 组内空占位 + 「在此新建」入口保留（两组各一个）
+    expect(screen.getByText("No tasks")).toBeTruthy();
+    expect(screen.getAllByLabelText("New chat here")).toHaveLength(2);
+  });
+
+  it("dir 视图：取消置顶后会话回到所属目录组，占位消失", () => {
+    window.localStorage.setItem("cpd.sidebar.view", "dir");
+    mocks.sessionData.sortedSessions = [
+      makeSession("s1", "Nested one", {
+        projectDir: "/work/proj-a",
+        projectDirSource: "session",
+        projectDirLabel: "Proj A",
+      }),
+      makeSession("s2", "Beta"),
+    ];
+    renderWithProviders(
+      <ChatSessionList onSessionClick={vi.fn()} onNewInProject={vi.fn()} />,
+    );
+
+    expect(screen.getByText("Proj A")).toBeTruthy();
+    expect(screen.getByText("Nested one")).toBeTruthy();
+    expect(screen.queryByText("No tasks")).toBeNull();
+    expect(screen.getAllByLabelText("New chat here")).toHaveLength(2);
+  });
+
   it("搜索框已隐藏（用户裁决 2026-10-29）：列表头不渲染搜索输入", () => {
     mocks.sessionData.sortedSessions = [makeSession("s1", "Beta")];
     renderWithProviders(

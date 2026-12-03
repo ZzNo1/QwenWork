@@ -5765,6 +5765,7 @@
       "viewMenuTitle": "View",
       "defaultWorkspace": "Default working directory",
       "newChatHere": "New chat here",
+      "projectNoTasks": "No tasks",
       "expandAllProjects": "Expand all projects",
       "collapseAllProjects": "Collapse all projects",
       "infoUpdatedAt": "Updated {{time}}",

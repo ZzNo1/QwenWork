@@ -90,7 +90,17 @@ type FlatRow =
       nested: boolean;
       animate?: "enter" | "exit";
     }
-  | { kind: "empty"; key: string; message: string }
+  | {
+      kind: "empty";
+      key: string;
+      message: string;
+      /**
+       * [ZzNo1|2026-12-01] 原因：目录内会话全部置顶后组保留，需要组内占位行
+       * 概述：nested=true 渲染为缩进小行（34px，与 nested 会话行同缘），
+       * 区别于分区级空态（60px 居中）
+       */
+      nested?: boolean;
+    }
   | {
       kind: "project";
       key: string;
@@ -106,7 +116,9 @@ type FlatRow =
 /** 行高取值（虚拟列表 itemSize 与吸顶偏移表共用同一口径，CSS 必须同步） */
 function rowHeightOf(row: FlatRow): number {
   if (row.kind === "header") return HEADER_ROW_HEIGHT;
-  if (row.kind === "empty") return EMPTY_ROW_HEIGHT;
+  if (row.kind === "empty") {
+    return row.nested ? SESSION_ROW_HEIGHT : EMPTY_ROW_HEIGHT;
+  }
   return SESSION_ROW_HEIGHT;
 }
 
@@ -166,7 +178,13 @@ const VirtualRow = React.memo(function VirtualRow({
   if (row.kind === "empty") {
     return (
       <div style={style}>
-        <div className={styles.sbListState}>{row.message}</div>
+        <div
+          className={`${styles.sbListState} ${
+            row.nested ? styles.sbListStateNested : ""
+          }`}
+        >
+          {row.message}
+        </div>
       </div>
     );
   }
@@ -494,6 +512,12 @@ export default function ChatSessionList({
    * projectDir 分组，组名 = label ?? basename；其余统一归「默认工作区」。
    * 组序 = 组内最新会话时间降序（会话已按时间降序，取每组首条比较）。
    * label 存原值（不含翻译）供 C2 pending 写入与 C3 落区提示复用。
+   *
+   * [ZzNo1|2026-12-01] 原因：置顶会把会话从「非置顶集合」抽走——目录内会话
+   * 全部被置顶时组内为空、整组消失，「在此新建」入口随之丢失（用户反馈）。
+   * 概述：建组来源改为 filteredSessions（含置顶）——组的存在性只取决于
+   * 「目录是否有关联会话」，与 O9「零会话目录不出现」一致；组内仍只收集
+   * 未置顶会话（置顶已在上方置顶区展示，不重复），计数同口径（全置顶即 0）。
    */
   const dirGroups = useMemo(() => {
     const groups = new Map<
@@ -506,38 +530,41 @@ export default function ChatSessionList({
         sessions: ExtendedChatSession[];
       }
     >();
-    for (const session of unpinnedSessions) {
+    for (const session of filteredSessions) {
       const hasOverride =
         session.projectDirSource === "session" && !!session.projectDir;
       const key = hasOverride ? session.projectDir! : DEFAULT_PROJECT_KEY;
-      const existing = groups.get(key);
-      if (existing) {
-        existing.sessions.push(session);
-        continue;
+      let group = groups.get(key);
+      if (!group) {
+        if (hasOverride) {
+          const label = session.projectDirLabel ?? null;
+          group = {
+            key,
+            name: label || basename(session.projectDir!),
+            label,
+            latest: session.updatedAt ?? session.createdAt ?? "",
+            sessions: [],
+          };
+        } else {
+          group = {
+            key,
+            name: t(
+              "cpd.sidebar.defaultWorkspace",
+              "Default working directory",
+            ),
+            label: null,
+            latest: session.updatedAt ?? session.createdAt ?? "",
+            sessions: [],
+          };
+        }
+        groups.set(key, group);
       }
-      if (hasOverride) {
-        const label = session.projectDirLabel ?? null;
-        groups.set(key, {
-          key,
-          name: label || basename(session.projectDir!),
-          label,
-          latest: session.updatedAt ?? session.createdAt ?? "",
-          sessions: [session],
-        });
-      } else {
-        groups.set(key, {
-          key,
-          name: t("cpd.sidebar.defaultWorkspace", "Default working directory"),
-          label: null,
-          latest: session.updatedAt ?? session.createdAt ?? "",
-          sessions: [session],
-        });
-      }
+      if (!session.pinned) group.sessions.push(session);
     }
     return [...groups.values()].sort((a, b) =>
       a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0,
     );
-  }, [t, unpinnedSessions]);
+  }, [t, filteredSessions]);
 
   /** 扁平化行（含标题行）：搜索 > dir > list 三种口径 */
   const allRows = useMemo<FlatRow[]>(() => {
@@ -621,18 +648,29 @@ export default function ChatSessionList({
           expanded,
         });
         if (expanded) {
-          for (const session of group.sessions) {
+          if (group.sessions.length === 0) {
+            // [ZzNo1|2026-12-01] 组内会话全部置顶：保留组与「在此新建」入口，
+            // 用一行缩进占位说明（计数 0，用户裁决不做含置顶计数）
             rows.push({
-              kind: "session",
-              session,
+              kind: "empty",
+              key: `${group.key}::no-tasks`,
+              message: t("cpd.sidebar.projectNoTasks", "No tasks"),
               nested: true,
-              animate:
-                group.key === closingProject
-                  ? "exit"
-                  : group.key === enteringProject
-                  ? "enter"
-                  : undefined,
             });
+          } else {
+            for (const session of group.sessions) {
+              rows.push({
+                kind: "session",
+                session,
+                nested: true,
+                animate:
+                  group.key === closingProject
+                    ? "exit"
+                    : group.key === enteringProject
+                    ? "enter"
+                    : undefined,
+              });
+            }
           }
         }
       }

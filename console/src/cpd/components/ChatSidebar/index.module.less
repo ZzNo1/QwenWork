@@ -672,6 +672,14 @@
   font-size: var(--app-font-caption);
 }
 
+/* [ZzNo1|2026-12-01] 项目组内空态（目录内会话全部置顶时）：缩进小行，
+   左缘与 nested 会话行同一条线（34px），高度跟随行基元 34px */
+.sbListStateNested {
+  height: 100%;
+  padding: 0 8px 0 34px;
+  justify-content: flex-start;
+}
+
 /* 虚拟列表：6px 悬浮滚动条（SPEC §3.4：常态透明，悬浮可见）。
    [ZzNo1|2026-11-05] 排版交互（用户裁决）：右侧**常驻 8px 留白** =
    滚动条 6px（--sb-scroll-width）+ 2px 呼吸间距；内容与行 hover 背景恒止于
