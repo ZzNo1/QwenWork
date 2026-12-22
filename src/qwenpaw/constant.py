@@ -116,6 +116,16 @@ KEYRING_ACCOUNT_ENV = "QWENPAW_KEYRING_ACCOUNT"
 
 PROJECT_NAME = "QwenPaw"
 
+# Port the local API server binds to by default (`qwenpaw app`). Override with
+# QWENPAW_PORT (or --port) so several local checkouts can run side by side
+# without fighting over the same port.
+DEFAULT_API_PORT = EnvVarLoader.get_int(
+    "QWENPAW_PORT",
+    default=8089,
+    min_value=1,
+    max_value=65535,
+)
+
 # Message metadata tags shared across agent middleware and memory managers.
 QWENPAW_MESSAGE_TAG_KEY = "qwenpaw_tag"
 QWENPAW_CLIENT_MESSAGE_ID_KEY = "qwenpaw_client_message_id"

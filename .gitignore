@@ -154,3 +154,91 @@ docs-site/
 # Local review notes
 docs/reviews/
 tmp/
+
+.workbuddy/
+.trae/
+
+# Per-checkout runtime data (see scripts/dev-up.sh)
+.qwenpaw-local/
+.qwenpaw-local.secret/
+.qwenpaw-local.backups/
+
+/docs/
+src/qwenpaw/app/builtin_agents_initializer.py
+console/.offline-npm/
+Support/QoderCN/
+
+# Design-QA / browser-verification capture artifacts (regenerable;
+# canonical copies are archived under pal_sdd/<feature>/)
+.design-qa/
+console/.design-qa/
+.workbuddy
+
+# ---- 本地专属产物，不入库（2026-11-08 团队决定）----
+# 测试脚本只在本地跑，远程不保留。已跟踪的历史测试文件不受影响
+# （gitignore 只作用于未跟踪文件）；确需入库时用 git add -f。
+/tests/
+
+# 内置浏览器的调研 / 架构 / 排障文档归档（本地产物）
+/BROWSER_*.md
+/architecture/
+/JEV_MODEL_RESEARCH.md
+/MULTITAB_DECISION_RESEARCH.md
+/PROMETHEUS_RESEARCH.md
+/UOS_BROWSER_WORKER_FAILURE_PLAYBOOK.md
+/PATCH_DEFAULT_AGENT_RESET_MINIMAL.md
+/PATCH_DEFAULT_AGENT_RESET_MINIMAL.txt
+/migration_default_agent_reset_v2026_09.py.txt
+
+# 前端单测脚本同样只在本地跑（2026-11-08）
+/console/src/**/*.test.ts
+/console/src/**/*.test.tsx
+src/qwenpaw/app/builtin_agents_initializer.py
+console/.offline-npm/
+Support/QoderCN/
+
+# Design-QA / browser-verification capture artifacts (regenerable;
+# canonical copies are archived under pal_sdd/<feature>/)
+.design-qa/
+console/.design-qa/
+.workbuddy
+src/qwenpaw/app/builtin_agents_initializer.py
+console/.offline-npm/
+Support/QoderCN/
+
+# Design-QA / browser-verification capture artifacts (regenerable;
+# canonical copies are archived under pal_sdd/<feature>/)
+.design-qa/
+console/.design-qa/
+.workbuddy
+
+# ---- 本地专属产物，不入库（2026-11-08 团队决定）----
+# 测试脚本只在本地跑，远程不保留。已跟踪的历史测试文件不受影响
+# （gitignore 只作用于未跟踪文件）；确需入库时用 git add -f。
+/tests/
+
+# 内置浏览器的调研 / 架构 / 排障文档归档（本地产物）
+/BROWSER_*.md
+/architecture/
+/JEV_MODEL_RESEARCH.md
+/MULTITAB_DECISION_RESEARCH.md
+/PROMETHEUS_RESEARCH.md
+/UOS_BROWSER_WORKER_FAILURE_PLAYBOOK.md
+/PATCH_DEFAULT_AGENT_RESET_MINIMAL.md
+/PATCH_DEFAULT_AGENT_RESET_MINIMAL.txt
+/migration_default_agent_reset_v2026_09.py.txt
+
+# 前端单测脚本同样只在本地跑（2026-11-08）
+/console/src/**/*.test.ts
+/console/src/**/*.test.tsx
+
+pal_sdd
+src/qwenpaw/app/builtin_agents_initializer.py
+console/.offline-npm/
+Support/QoderCN/
+
+# Design-QA / browser-verification capture artifacts (regenerable;
+# canonical copies are archived under pal_sdd/<feature>/)
+.design-qa/
+console/.design-qa/
+.workbuddy
