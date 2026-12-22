@@ -1,0 +1,175 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 模型页样式
+   --------------------------------------------------------------------------
+   卡片版式遵循 refactor2/CARD-SPEC.md「中卡片 · 实体卡」一档：
+     图标 tile + 名称/描述 + 状态角标 → 一行截断描述 → 底部计数与操作
+   Endpoint / API Key 等凭据**不在卡面平铺**，收进「设置」详情面板
+   （TraeWork：卡片只承载可扫读信息，细节进二级层）。
+
+   TraeWork 纪律落地：
+     · 卡片 = 白面 + 1px l2 描边 + radius-12，无投影
+     · 不嵌套带边框/填充容器 —— 卡内用分隔线与间距区分
+     · 无冗余区域标题（一页仅一个页面级标题）
+     · 卡片内按钮不得比卡片更尖（12 > 8，软硬对比成立）
+     · 相关卡片间距 ≥16px，卡片组间 24px
+   ========================================================================== */
+
+/* ---------- 默认 LLM 条（用 ds-card 而非新增容器类型） ---------- */
+.default-llm {
+  display: flex; align-items: center; gap: var(--spacer-16);
+  padding: var(--spacer-16) var(--spacer-20);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  margin-bottom: var(--spacer-16);
+}
+.dl-ico {
+  width: 40px; height: 40px; flex: none;
+  border-radius: var(--radius-8);            /* 锐 tile（8）· 软 card（12） */
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+  display: flex; align-items: center; justify-content: center;
+}
+.dl-meta { flex: 1; min-width: 0; }
+.dl-label { font-size: var(--body-sm-font-size); color: var(--text-tertiary); }
+.dl-value {
+  font-family: var(--font-family-metric);
+  font-size: var(--heading-sm-font-size);
+  font-weight: var(--heading-sm-font-weight);
+  color: var(--text-default);
+  display: flex; align-items: center; gap: var(--spacer-8);
+  margin-top: var(--spacer-2);
+}
+.dl-value .dot { background: var(--status-success-default); }
+
+/* ---------- 提供商卡片网格 ---------- */
+/* minmax(280px,1fr)：在880px 内容宽下稳定排 3 列（2×280 + 2×16 ≤ 880） */
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--spacer-16);
+  margin-bottom: var(--spacer-24);
+  align-items: stretch;
+}
+.provider-card {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-16);
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  cursor: pointer;
+}
+.provider-card:hover { border-color: var(--border-neutral-l3); box-shadow: var(--shadow-card-hover); }
+.provider-card:focus-visible { outline: 2px solid var(--border-brand); outline-offset: 2px; }
+
+/* 卡头：图标 tile + 名称/描述 + 状态角标 */
+.pc-head {
+  display: flex; align-items: flex-start; gap: var(--spacer-12);
+}
+.pc-icon {
+  width: 36px; height: 36px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+}
+.pc-meta { flex: 1; min-width: 0; }
+.pc-name {
+  font-size: var(--heading-2xs-font-size);
+  line-height: var(--heading-2xs-line-height);
+  font-weight: var(--heading-2xs-font-weight);
+  color: var(--text-default);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pc-url {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pc-tags { display: flex; align-items: center; gap: var(--spacer-6); flex: none; }
+
+/* 卡面描述：一行截断，是卡面的唯一正文层 */
+.pc-desc {
+  margin-top: var(--spacer-12);
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-secondary);
+  /* 单行截断：卡面高度保持一致，网格不被长文本撑开 */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* B+ 档变体：描述下的第二行灰色次要说明（如接入方式、鉴权来源）
+   与 .pc-desc 分行而非合并，保证第一行仍可单行截断、不撑高同网格其他卡。
+   同一网格内要么全 B、要么全 B+，不得混排。 */
+.pc-desc-sub {
+  margin-top: var(--spacer-4);
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.provider-card--plus .pc-desc { margin-top: var(--spacer-8); }
+
+/* 卡底：模型计数 + 操作。贴卡片 padding 底，与描述拉开 12px */
+.pc-foot {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  margin-top: var(--spacer-12);
+  padding-top: var(--spacer-12);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.pc-count {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.pc-actions { margin-left: auto; display: flex; align-items: center; gap: var(--spacer-8); }
+
+/* ---------- 提供商详情面板（凭据收进此处） ---------- */
+.detail-panel {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  margin-bottom: var(--spacer-24);
+  overflow: hidden;
+}
+.detail-head {
+  display: flex; align-items: center; gap: var(--spacer-12);
+  padding: var(--spacer-16) var(--spacer-20);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+}
+.detail-head .pc-icon { width: 32px; height: 32px; }
+.detail-title { font-size: var(--heading-2xs-font-size); font-weight: var(--heading-2xs-font-weight); color: var(--text-default); }
+.detail-sub { font-size: var(--body-sm-font-size); color: var(--text-tertiary); margin-top: var(--spacer-2); }
+.detail-close { margin-left: auto; }
+
+/* 凭据字段：仍用 ds-form 的行内左置栅格，卡内不再自造栅格 */
+.detail-body { padding: var(--spacer-4) var(--spacer-20) var(--spacer-12); }
+
+/* ---------- 可用提供商列表（行列表，非嵌套卡片） ---------- */
+.available-panel {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+.available-row {
+  display: flex; align-items: center; gap: var(--spacer-12);
+  min-height: var(--control-h);
+  padding: var(--spacer-8) var(--spacer-16);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+  transition: background var(--dur-fast) ease;
+}
+.available-row:last-child { box-shadow: none; }
+.available-row:hover { background: var(--bg-overlay-l1); }
+.ar-icon { color: var(--text-tertiary); display: flex; flex: none; }
+.ar-name { font-size: var(--body-base-font-size); color: var(--text-default); }
+.ar-spacer { margin-left: auto; }
+.ar-config {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-brand);
+  padding: var(--spacer-4) var(--spacer-8);
+  border-radius: var(--radius-8);
+  cursor: pointer;
+}
+.ar-config:hover { background: var(--bg-overlay-l2); }

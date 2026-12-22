@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QwenPaw Console — 会话（refactor2）</title>
+<link rel="stylesheet" href="../assets/tw-tokens.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/shell.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/chat.css?v=20261014h" />
+<script src="../assets/icons.js?v=20261014h" defer></script>
+<script src="../assets/shell.js?v=20261014h" defer></script>
+</head>
+<body>
+<div class="app">
+  <div id="winbarMount"></div>
+  <div class="app-body">
+    <div id="sidebarMount"></div>
+
+    <main class="main">
+      <!-- ============ 标题栏：会话标题（左）+ 模型选择（右） ============ -->
+      <header class="chat-head">
+        <h1 class="chat-head__title">重构 console 侧边栏导航结构</h1>
+        <div class="chat-head__actions">
+          <button class="chat-model-pill" id="modelPill">
+            <span class="mp-dot"></span>
+            Qwen3-Max
+            <span class="mp-sub">· 默认</span>
+            <span data-ico="chevronDown" data-size="14"></span>
+          </button>
+        </div>
+      </header>
+
+      <div class="chat-layout">
+
+        <!-- ============ 消息流 ============ -->
+        <div class="chat-scroll">
+          <div class="chat-stream">
+
+            <!-- 用户消息 -->
+            <div class="msg-user">
+              <div class="msg-user-bubble">帮我梳理一下 console 侧边栏的导航结构，然后把「定时任务」和「运行配置」两个页面按新设计规范重做一版原型。</div>
+            </div>
+
+            <!-- AI 回答 -->
+            <div class="msg-ai">
+              <div class="msg-ai-avatar">
+                <span data-ico="brain" data-size="16"></span>
+              </div>
+              <div class="msg-ai-body">
+                <div class="msg-ai-name">QwenPaw <span class="mn-time">10:24</span></div>
+
+                <!-- ① 思维链：进行中变体 -->
+                <div class="thinking is-open" id="thinking1">
+                  <button class="thinking-head" data-toggle="thinking1" aria-expanded="true" aria-controls="thinking1">
+                    <span class="th-spark"><span data-ico="brain" data-size="14"></span></span>
+                    <span class="th-title">Thought for 4.0 seconds</span>
+                    <span class="th-chev"><span data-ico="chevronDown" data-size="14"></span></span>
+                  </button>
+                  <div class="thinking-body">
+                    <div>
+                      <div class="think-step is-done"><span class="ts-dot"></span><span class="ts-text">读取 builtinMenu.ts 解析导航分组</span><span class="ts-time">1.8s</span></div>
+                      <div class="think-step is-done"><span class="ts-dot"></span><span class="ts-text">扫描 CronJobs 与 AgentConfig 页面字段</span><span class="ts-time">1.5s</span></div>
+                      <div class="think-step is-done"><span class="ts-dot"></span><span class="ts-text">对齐设计规范令牌与组件规格</span><span class="ts-time">0.7s</span></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- ② 工具卡 -->
+                <div class="tool-chip">
+                  <span class="tc-ico"><span data-ico="tool" data-size="14"></span></span>
+                  <span>Ran 3 tools · 4s</span>
+                  <span class="tc-meta">·</span>
+                  <span class="tc-file">builtinMenu.ts <span class="tc-add">+74</span> <span class="tc-del">−41</span></span>
+                </div>
+
+                <div class="msg-text">
+                  <p>已完成结构梳理。侧边栏共 <strong>3 个分组、24 个导航项</strong>，采用「<span class="ds-code">收件箱 + 扩展</span>置顶 → 控制 → 工作区 → 设置」的层级，<span class="ds-code">新建任务</span>作为独立主操作按钮常驻。</p>
+                  <p>两个页面的重设计已按设计规范完成，核心改造点如下：</p>
+                </div>
+
+                <!-- ③ 任务状态行（5 态） -->
+                <div class="task-rows">
+                  <div class="task-row">
+                    <span class="ds-tag ds-tag--run"><span class="dot dot--run"></span>running</span>
+                    <span class="tr-name">重构定时任务表格与卡片风格</span>
+                    <span class="tr-dur">12.4s</span>
+                  </div>
+                  <div class="task-row">
+                    <span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>completed</span>
+                    <span class="tr-name">重排运行配置表单分组</span>
+                    <span class="tr-dur">8.1s</span>
+                  </div>
+                  <div class="task-row">
+                    <span class="ds-tag ds-tag--error"><span class="dot dot--error"></span>failed</span>
+                    <span class="tr-name">导出模型页提供商卡片图标</span>
+                    <span class="tr-dur">3.0s</span>
+                  </div>
+                  <div class="task-row">
+                    <span class="ds-tag ds-tag--neutral"><span class="dot dot--neutral"></span>stopped</span>
+                    <span class="tr-name">生成变更摘要</span>
+                    <span class="tr-dur">1.5s</span>
+                  </div>
+                  <div class="task-row">
+                    <span class="ds-tag ds-tag--warning"><span class="dot dot--warning"></span>waiting</span>
+                    <span class="tr-name">等待用户确认执行权限</span>
+                    <span class="tr-dur">—</span>
+                  </div>
+                </div>
+
+                <!-- ④ 审批卡 -->
+                <div class="approval">
+                  <div class="approval-head">
+                    <span class="ap-title">Permission Request</span>
+                    <span class="ap-step">1 / 3</span>
+                  </div>
+                  <div class="approval-q">
+                    <span>允许 Agent 在终端执行以下命令吗？</span>
+                    <span class="ds-code">pnpm run build --filter console</span>
+                  </div>
+                  <div class="approval-opts" role="radiogroup" aria-label="审批选项">
+                    <label class="approval-opt is-selected" data-appr>
+                      <span class="ds-radio"><input type="radio" name="approval" checked /><span class="ds-radio__dot"></span></span>
+                      <span>允许，仅本次</span>
+                    </label>
+                    <label class="approval-opt" data-appr>
+                      <span class="ds-radio"><input type="radio" name="approval" /><span class="ds-radio__dot"></span></span>
+                      <span>总是允许（写入记忆）</span>
+                    </label>
+                  </div>
+                  <div class="approval-foot">
+                    <span class="ap-skip" id="apSkip">Skip</span>
+                    <button class="ds-btn ds-btn--ghost" id="apReject">Reject</button>
+                    <button class="ds-btn ds-btn--secondary" id="apAllow">Continue</button>
+                  </div>
+                </div>
+
+                <div class="msg-text">
+                  <p>最后确认一点：定时任务表格中仍有 6 个列标题为硬编码英文（<span class="ds-code">TaskType</span>、<span class="ds-code">DispatchType</span> 等），重设计原型中我已一并补齐为中文。</p>
+                </div>
+
+                <!-- ⑤ 引用 -->
+                <div class="citations">
+                  <span class="citation-pill">10 sources</span>
+                  <span class="citation-src">
+                    <span data-ico="link" data-size="14"></span>
+                    qwenpaw.dev
+                  </span>
+                  <span class="citation-src">
+                    <span data-ico="link" data-size="14"></span>
+                    agentscope.io
+                  </span>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ============ 输入框 ============ -->
+        <div class="chat-composer">
+          <div class="composer">
+            <div class="composer-attach">
+              <span class="chip">CronJobs/index.tsx <span class="x" role="button" aria-label="移除附件"></span></span>
+              <span class="chip">AgentConfig/index.tsx <span class="x" role="button" aria-label="移除附件"></span></span>
+            </div>
+            <textarea id="composerInput" placeholder='↑↓ 浏览消息 · "/" 快捷指令 · Enter 发送 · Shift+Enter 换行'>按你的建议来，先把两个页面的原型拉到浏览器里看看效果。</textarea>
+            <div class="composer-bar">
+              <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="添加附件">
+                <span data-ico="attach" data-size="16"></span>
+              </button>
+              <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="语音输入">
+                <span data-ico="voice" data-size="16"></span>
+              </button>
+              <span class="bar-sep"></span>
+              <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="快捷指令">
+                <span data-ico="slash" data-size="16"></span>
+              </button>
+              <span class="cbar-right">
+                <span class="ctx-usage"><span class="bar"><i></i></span>34% 上下文</span>
+                <button class="send-btn" aria-label="发送">
+                  <span data-ico="arrowUp" data-size="16"></span>
+                </button>
+              </span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  initShell('core.sessions', { windowTitle: '会话 · 重构 console 侧边栏导航结构' });
+
+  /* 思维链折叠 */
+  document.querySelectorAll('[data-toggle]').forEach(head => {
+    head.addEventListener('click', () => {
+      const box = document.getElementById(head.dataset.toggle);
+      const open = box.classList.toggle('is-open');
+      head.setAttribute('aria-expanded', String(open));
+    });
+  });
+
+  /* 审批单选：中性叠加选中态 */
+  document.querySelectorAll('[data-appr]').forEach(opt => {
+    opt.addEventListener('click', () => {
+      document.querySelectorAll('[data-appr]').forEach(o => o.classList.remove('is-selected'));
+      opt.classList.add('is-selected');
+    });
+  });
+
+  ['#apAllow', '#apReject', '#apSkip', '#modelPill'].forEach(sel => {
+    const el = document.querySelector(sel);
+    if (el) el.addEventListener('click', () => toast('原型占位交互'));
+  });
+
+  /* textarea 自适应 */
+  const ta = document.getElementById('composerInput');
+  ta.addEventListener('input', () => {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+  });
+});
+</script>
+</body>
+</html>

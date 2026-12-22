@@ -1,0 +1,101 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 设置中心页样式
+   --------------------------------------------------------------------------
+   版式基线：与「运行配置」页（agent-config.html）**完全同风格**，
+   本页不再自造一套容器/间距体系，只补该页没有的模块分类层级。
+
+   三层结构（一页从上到下）：
+     ① 面包屑 + 页面级标题（一页仅一个，见 TraeWork「内容本身即标识区域」）
+     ② 模块分类标题（.sec-head）—— 卡片之外的**分组标识**
+     ③ 分组卡片（.ds-card .cfg-group）—— 32px 图标 tile + 标题/描述 + 行内表单
+
+   间距阶梯（TraeWork §容器间距）：
+     卡片内分组之间  --spacer-24
+     模块分类标题 ↔ 其下卡片  --spacer-12
+     卡片 ↔ 下一模块分类标题  --spacer-32（页面区段）
+   ========================================================================== */
+
+/* ---------- 模块分类标题（卡片之外的分组标识） ----------
+   TraeWork：分类标题不是卡片，不带边框/填充，
+   靠「文字 + 间距」划分区段，避免与卡内 .cfg-group__head 混淆。
+
+   **省略规则**（2026-10-15 用户裁决）：
+     ① 分类名与页面标题同名 → 不展示（重复零信息量）
+     ② 页面内仅一个分组模块 → 不展示（分类标题无意义）
+   即：分类标题只在「一页内出现 2 个以上并列模块」时才需要。 */
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacer-8);
+  margin: var(--spacer-32) 0 var(--spacer-12);
+}
+.sec-head:first-of-type { margin-top: 0; }
+.sec-head__title {
+  font-size: var(--body-base-strong-font-size);
+  line-height: var(--body-base-strong-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-default);
+}
+/* 分类计数：metric 字体 + tabular-nums + tertiary，紧跟标题左对齐 */
+.sec-head__count {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-sm-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+/* 分类右侧动作区（贴行末） */
+.sec-head__actions { margin-left: auto; display: flex; align-items: center; gap: var(--spacer-8); }
+
+/* ---------- 模块分类内的卡片组 ---------- */
+/* 同一分类下多张卡片：相关卡片间 16px（TraeWork「相关卡片 ≥16」） */
+.sec-body { display: flex; flex-direction: column; gap: var(--spacer-16); }
+
+/* 分类内的紧凑行列表（如「应用快捷键」这类无表单的行组） */
+.row-group {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+/* 快捷键整体卡：卡头（说明）+ 行列表合为**一张**卡片。
+   两者是同一个模块，不拆成「说明卡 + 列表卡」两块（用户 2026-10-15 裁决）。
+   不加搜索框——条目数量有限，滚动查看即可。 */
+.kbd-card { overflow: hidden; }
+.kbd-card .cfg-group__head { box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1); }
+/* 卡内列表区：紧贴卡头分隔线，不额外留白 */
+.kbd-card__list { display: flex; flex-direction: column; }
+
+.row-group__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-12);
+  min-height: 56px;
+  padding: var(--spacer-12) var(--spacer-20);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);  transition: background var(--dur-fast) ease;
+}
+.row-group__row:last-child { box-shadow: none; }
+.row-group__row:hover { background: var(--bg-overlay-l1); }
+.row-group__meta { flex: 1; min-width: 0; }
+.row-group__name {
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+}
+.row-group__desc {
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-secondary);
+  margin-top: var(--spacer-2);
+}
+/* 行尾操作区：键位胶囊 + 图标钮 */
+.row-group__actions { display: flex; align-items: center; gap: var(--spacer-8); flex: none; }
+
+/* ---------- 空搜索态 ---------- */
+.panel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacer-8);
+  padding: var(--spacer-48) var(--spacer-20);
+  color: var(--text-tertiary);
+  font-size: var(--body-base-font-size);
+}

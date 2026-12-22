@@ -1,0 +1,111 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 运行配置页样式
+   --------------------------------------------------------------------------
+   内容基线来自 refactor-page/pages/agent-config.html：
+     5 个 Tab（ReAct / Loop / 重试 / 并发限流 / 工具级别）
+     + 分组表单卡片 + 吸底操作栏
+   TraeWork 表单纪律（本次重构的核心改动点）：
+     · 表单标签一律行内左置（ds-form__row 的 180px + 1fr 栅格），
+       全系统统一，绝不在同一页内混用「上方堆叠」
+     · 短提示放在控件下方（ds-form__help），不塞进 label
+     · 开关拨动即生效、不配保存按钮；行内标签写清对立态
+     · 2–5 个互斥需并列比较的选项用 radio，不用 select
+     · 校验用 is-error，绝不用品牌色或 placeholder 表达
+     · 不嵌套带边框/填充容器：分组用卡片 + 卡片内分隔线
+   ========================================================================== */
+
+/* ---------- 分组卡片 ---------- */
+.cfg-group { margin-bottom: var(--spacer-24); }
+.cfg-group:last-of-type { margin-bottom: 0; }
+.cfg-group__head {
+  display: flex; align-items: flex-start; gap: var(--spacer-12);
+  padding: var(--spacer-16) var(--spacer-20);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+}
+.cfg-group__icon {
+  width: 32px; height: 32px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+}
+.cfg-group__title {
+  font-size: var(--heading-2xs-font-size);
+  line-height: var(--heading-2xs-line-height);
+  font-weight: var(--heading-2xs-font-weight);
+  color: var(--text-default);
+}
+.cfg-group__desc {
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-secondary);
+  margin-top: var(--spacer-2);
+}
+/* 卡片内容区直接用 ds-form（其行间自带分隔线），不加嵌套容器 */
+.cfg-group__body { padding: var(--spacer-4) var(--spacer-20) var(--spacer-12); }
+
+/* ---------- 目录选择器（filled 无边框，与全局表单控件一致） ---------- */
+.dir-picker {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  flex: 1; min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--spacer-12);
+  background: var(--surface-field);
+  border: 0;                            /* filled：无边框 */
+  border-radius: var(--radius-8);
+  font-family: var(--code-editor-font-family);
+  font-size: var(--body-sm-font-size);
+  color: var(--text-default);
+}
+.dp-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 单选列表（工具执行级别：3 个互斥需并列比较） ---------- */
+.radio-list {
+  display: flex; flex-direction: column;
+  padding: var(--spacer-4) var(--spacer-20) var(--spacer-12);
+}
+.radio-item {
+  display: flex; align-items: flex-start; gap: var(--spacer-8);
+  padding: var(--spacer-8) var(--spacer-12);
+  margin: var(--spacer-2) 0;
+  border-radius: var(--radius-8);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+.radio-item:hover { background: var(--bg-overlay-l1); }
+/* 选中态：中性叠加，非品牌填充 */
+.radio-item.is-on { background: var(--bg-overlay-l2); }
+.radio-item .ds-radio { min-height: 24px; }
+.ri-text { display: flex; flex-direction: column; gap: 2px; }
+.ri-label { font-size: var(--body-base-font-size); color: var(--text-default); }
+.ri-desc { font-size: var(--body-sm-font-size); color: var(--text-tertiary); }
+
+/* ---------- 设置侧栏内容面板通用 ---------- */
+.settings-panel { max-width: 880px; }
+.settings-panel__intro {
+  display: flex; align-items: center; gap: var(--spacer-12);
+  padding: var(--spacer-16) var(--spacer-20);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  margin-bottom: var(--spacer-24);
+}
+.settings-panel__icon {
+  width: 36px; height: 36px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+  display: flex; align-items: center; justify-content: center;
+}
+.settings-panel__desc {
+  font-size: var(--body-base-font-size);
+  color: var(--text-secondary);
+  margin-top: var(--spacer-2);
+}
+
+/* ---------- 通用：开关行（带对立态说明） ---------- */
+.switch-line {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+}

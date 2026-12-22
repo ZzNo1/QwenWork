@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QwenPaw Console — 定时任务（refactor2）</title>
+<link rel="stylesheet" href="../assets/tw-tokens.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/shell.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/cron.css?v=20261014h" />
+<script src="../assets/icons.js?v=20261014h" defer></script>
+<script src="../assets/shell.js?v=20261014h" defer></script>
+</head>
+<body>
+<div class="app">
+  <div id="winbarMount"></div>
+  <div class="app-body">
+    <div id="sidebarMount"></div>
+
+    <main class="main">
+      <div class="page">
+        <!-- 一页仅一个页面级标题（标题独占一行） -->
+        <div class="page-head page-head--inset page-head--inset-wide">
+          <div class="page-head__text">
+            <h1 class="page-title">定时任务</h1>
+          </div>
+          <div class="page-head__actions">
+            <button class="ds-btn ds-btn--secondary" id="fromTpl">
+              <span data-ico="list" data-size="16"></span>
+              从模板创建
+            </button>
+            <button class="ds-btn ds-btn--primary" id="createJob">
+              <span data-ico="plus" data-size="16"></span>
+              创建任务
+            </button>
+          </div>
+        </div>
+
+        <div class="page-scroll">
+          <div class="page-inner page-inner--wide">
+
+          <!-- 指标概览条：单卡 + 分隔线 + 紧凑指标项（视觉权重低于下方表格） -->
+          <div class="stat-row">
+            <div class="stat-item">
+              <div class="stat-item__ico"><span data-ico="list" data-size="16"></span></div>
+              <div class="stat-item__body">
+                <span class="stat-item__label">任务总数</span>
+                <span class="stat-item__value">24</span>
+                <span class="stat-item__delta stat-item__delta--up">+3 本月</span>
+              </div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-item__ico stat-item__ico--success"><span data-ico="stateDone" data-size="16"></span></div>
+              <div class="stat-item__body">
+                <span class="stat-item__label">已启用</span>
+                <span class="stat-item__value">18</span>
+                <span class="stat-item__delta stat-item__delta--up">75%</span>
+              </div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-item__ico stat-item__ico--info"><span data-ico="stateRunning" data-size="16"></span></div>
+              <div class="stat-item__body">
+                <span class="stat-item__label">今日执行</span>
+                <span class="stat-item__value">46</span>
+                <span class="stat-item__delta stat-item__delta--up">+12%</span>
+              </div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-item__ico stat-item__ico--warning"><span data-ico="stateAlert" data-size="16"></span></div>
+              <div class="stat-item__body">
+                <span class="stat-item__label">失败次数</span>
+                <span class="stat-item__value">3</span>
+                <span class="stat-item__delta stat-item__delta--down">−2 较上周</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 筛选栏：TraeWork 强制复合模式（紧凑单行 / 行内 label+control / 操作右对齐） -->
+          <div class="ds-filterbar section--tight">
+            <div class="ds-field">
+              <span class="ds-field__label">调度类型</span>
+              <span class="ds-field__control">
+                <select class="ds-select ds-select--sm" aria-label="调度类型">
+                  <option>全部调度类型</option>
+                  <option>循环任务</option>
+                  <option>日程任务</option>
+                </select>
+              </span>
+            </div>
+            <div class="ds-field">
+              <span class="ds-field__label">任务类型</span>
+              <span class="ds-field__control">
+                <select class="ds-select ds-select--sm" aria-label="任务类型">
+                  <option>全部任务类型</option>
+                  <option>agent</option>
+                  <option>text</option>
+                </select>
+              </span>
+            </div>
+            <div class="ds-field">
+              <span class="ds-field__label">启用状态</span>
+              <span class="ds-field__control">
+                <select class="ds-select ds-select--sm" aria-label="启用状态">
+                  <option>全部状态</option>
+                  <option>已启用</option>
+                  <option>已停用</option>
+                </select>
+              </span>
+            </div>
+            <div class="ds-field" style="flex:1;min-width:200px">
+              <span class="ds-field__control" style="min-width:0;flex:1">
+                <span class="ds-input ds-input--bare">
+                  <span class="ds-input__icon">
+                    <span data-ico="search" data-size="16"></span>
+                  </span>
+                  <input type="text" placeholder="搜索任务名称或 ID" />
+                  <span class="ds-input__clear" role="button" aria-label="清除" hidden>
+                    <span data-ico="closeSmall" data-size="12"></span>
+                  </span>
+                </span>
+              </span>
+            </div>
+            <div class="ds-filterbar__actions">
+              <div class="ds-segmented" id="cronView" role="tablist">
+                <button class="is-active" data-view-name="list" role="tab" aria-selected="true">
+                  <span data-ico="list" data-size="14"></span>
+                  列表视图
+                </button>
+                <button data-view-name="calendar" role="tab" aria-selected="false">
+                  <span data-ico="calendar" data-size="14"></span>
+                  日历视图
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 列表视图 -->
+          <section data-view-panel="cronView" data-view-name="list">
+            <div class="ds-table-card">
+              <div class="ds-table-scroll">
+                <table class="ds-table">
+                  <thead>
+                    <tr>
+                      <th>任务 ID</th>
+                      <th>任务名称</th>
+                      <th>启用状态</th>
+                      <th>调度类型</th>
+                      <th>执行时间（Cron）</th>
+                      <th>任务类型</th>
+                      <th>目标频道</th>
+                      <th class="col-actions">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="td-mono">job_tech_daily</td>
+                      <td class="td-strong">工作日科技新闻早报</td>
+                      <td><span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>已启用</span></td>
+                      <td><span class="ds-tag ds-tag--brand">循环任务</span></td>
+                      <td class="td-mono" title="0 9 * * 1-5">每周一至周五 09:00</td>
+                      <td>agent</td>
+                      <td class="td-muted">飞书 · 团队群</td>
+                      <td class="col-actions"><span class="cell-actions">
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="禁用" title="禁用">
+                          <span data-ico="stop" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="立即执行" title="立即执行">
+                          <span data-ico="play" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" data-modal="execModal" aria-label="执行记录" title="执行记录">
+                          <span data-ico="backup" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="更多操作" title="更多操作">
+                          <span data-ico="more" data-size="14"></span></button>
+                      </span></td>
+                    </tr>
+                    <tr>
+                      <td class="td-mono">job_standup</td>
+                      <td class="td-strong">每日站会提醒</td>
+                      <td><span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>已启用</span></td>
+                      <td><span class="ds-tag ds-tag--brand">循环任务</span></td>
+                      <td class="td-mono" title="30 9 * * 1-5">每周一至周五 09:30</td>
+                      <td>text</td>
+                      <td class="td-muted">飞书 · 研发群</td>
+                      <td class="col-actions"><span class="cell-actions">
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="禁用" title="禁用">
+                          <span data-ico="stop" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="立即执行" title="立即执行">
+                          <span data-ico="play" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" data-modal="execModal" aria-label="执行记录" title="执行记录">
+                          <span data-ico="backup" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="更多操作" title="更多操作">
+                          <span data-ico="more" data-size="14"></span></button>
+                      </span></td>
+                    </tr>
+                    <tr>
+                      <td class="td-mono">job_release_check</td>
+                      <td class="td-strong">发版前检查清单</td>
+                      <td><span class="ds-tag ds-tag--neutral"><span class="dot dot--neutral"></span>已停用</span></td>
+                      <td><span class="ds-tag ds-tag--run">日程任务</span></td>
+                      <td class="td-mono" title="once">2026-10-15 18:00</td>
+                      <td>agent</td>
+                      <td class="td-muted">企业微信 · 发布群</td>
+                      <td class="col-actions"><span class="cell-actions">
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="启用" title="启用">
+                          <span data-ico="play" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="立即执行" title="立即执行">
+                          <span data-ico="play" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" data-modal="execModal" aria-label="执行记录" title="执行记录">
+                          <span data-ico="backup" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="更多操作" title="更多操作">
+                          <span data-ico="more" data-size="14"></span></button>
+                      </span></td>
+                    </tr>
+                    <tr>
+                      <td class="td-mono">job_token_report</td>
+                      <td class="td-strong">Token 消耗周报</td>
+                      <td><span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>已启用</span></td>
+                      <td><span class="ds-tag ds-tag--brand">循环任务</span></td>
+                      <td class="td-mono" title="0 10 * * 1">每周一 10:00</td>
+                      <td>agent</td>
+                      <td class="td-muted">飞书 · 团队群</td>
+                      <td class="col-actions"><span class="cell-actions">
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="禁用" title="禁用">
+                          <span data-ico="stop" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="立即执行" title="立即执行">
+                          <span data-ico="play" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" data-modal="execModal" aria-label="执行记录" title="执行记录">
+                          <span data-ico="backup" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="更多操作" title="更多操作">
+                          <span data-ico="more" data-size="14"></span></button>
+                      </span></td>
+                    </tr>
+                    <tr>
+                      <td class="td-mono">job_backup</td>
+                      <td class="td-strong">配置自动备份</td>
+                      <td><span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>已启用</span></td>
+                      <td><span class="ds-tag ds-tag--brand">循环任务</span></td>
+                      <td class="td-mono" title="0 2 * * *">每天 02:00</td>
+                      <td>agent</td>
+                      <td class="td-muted">本地</td>
+                      <td class="col-actions"><span class="cell-actions">
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="禁用" title="禁用">
+                          <span data-ico="stop" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="立即执行" title="立即执行">
+                          <span data-ico="play" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" data-modal="execModal" aria-label="执行记录" title="执行记录">
+                          <span data-ico="backup" data-size="14"></span></button>
+                        <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="更多操作" title="更多操作">
+                          <span data-ico="more" data-size="14"></span></button>
+                      </span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <!-- 分页：单处，行数并入 -->
+              <div class="ds-table-foot">
+                <span class="ds-pagination__range">共 24 条 · 每页 5 条</span>
+                <span style="margin-left:auto"></span>
+                <nav class="ds-pagination" aria-label="分页">
+                  <button class="ds-pagination__item" aria-label="上一页" disabled>
+                    <span data-ico="chevronLeft" data-size="14"></span>
+                  </button>
+                  <button class="ds-pagination__item is-active" aria-current="page">1</button>
+                  <button class="ds-pagination__item">2</button>
+                  <button class="ds-pagination__item">3</button>
+                  <button class="ds-pagination__item" aria-label="下一页">
+                    <span data-ico="chevronRightSm" data-size="14"></span>
+                  </button>
+                </nav>
+              </div>
+            </div>
+          </section>
+
+          <!-- 日历视图 -->
+          <section data-view-panel="cronView" data-view-name="calendar" hidden>
+            <div class="calendar">
+              <div class="cal-head">
+                <span class="cal-month">2026 年 10 月</span>
+                <div class="cal-nav">
+                  <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="上一月" title="上一月">
+                    <span data-ico="chevronLeft" data-size="16"></span></button>
+                  <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="下一月" title="下一月">
+                    <span data-ico="chevronRightSm" data-size="16"></span></button>
+                </div>
+              </div>
+              <div class="cal-grid" id="calGrid"></div>
+            </div>
+          </section>
+
+          </div><!-- /.page-inner -->
+        </div><!-- /.page-scroll -->
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 执行记录弹窗 -->
+<div class="ds-backdrop" id="execModal" hidden role="dialog" aria-modal="true" aria-labelledby="execTitle">
+  <div class="ds-dialog ds-dialog--wide">
+    <div class="ds-dialog__head">
+      <span class="ds-dialog__title" id="execTitle">执行记录 · 工作日科技新闻早报</span>
+      <button class="ds-btn ds-btn--icon ds-btn--sm ds-dialog__close" data-close aria-label="关闭">
+        <span data-ico="close" data-size="16"></span>
+      </button>
+    </div>
+    <div class="ds-dialog__body">
+      <div class="exec-list">
+        <div class="exec-row">
+          <span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>成功</span>
+          <span class="er-time">2026-10-10 09:00</span>
+          <span class="er-trigger">定时触发</span>
+          <span class="er-dur">12.4s</span>
+        </div>
+        <div class="exec-row">
+          <span class="ds-tag ds-tag--success"><span class="dot dot--success"></span>成功</span>
+          <span class="er-time">2026-10-09 09:00</span>
+          <span class="er-trigger">定时触发</span>
+          <span class="er-dur">11.8s</span>
+        </div>
+        <div class="exec-row">
+          <span class="ds-tag ds-tag--error"><span class="dot dot--error"></span>失败</span>
+          <span class="er-time">2026-10-08 09:00</span>
+          <span class="er-trigger">定时触发</span>
+          <span class="er-dur">3.1s</span>
+        </div>
+        <div class="exec-row">
+          <span class="ds-tag ds-tag--run"><span class="dot dot--run"></span>执行中</span>
+          <span class="er-time">2026-10-10 15:20</span>
+          <span class="er-trigger">手动触发</span>
+          <span class="er-dur">—</span>
+        </div>
+        <div class="exec-row">
+          <span class="ds-tag ds-tag--neutral"><span class="dot dot--neutral"></span>已取消</span>
+          <span class="er-time">2026-10-07 09:00</span>
+          <span class="er-trigger">定时触发</span>
+          <span class="er-dur">0.4s</span>
+        </div>
+      </div>
+    </div>
+    <div class="ds-dialog__foot">
+      <button class="ds-btn ds-btn--secondary" data-close>关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  initShell('core.cron-jobs', { windowTitle: '定时任务' });
+
+  /* 列表 / 日历双视图 */
+  document.querySelectorAll('#cronView button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const name = btn.dataset.viewName;
+      document.querySelectorAll('#cronView button').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      document.querySelectorAll('[data-view-panel="cronView"]').forEach(p => {
+        p.hidden = p.dataset.viewName !== name;
+      });
+    });
+  });
+
+  /* 弹窗 */
+  const modal = document.getElementById('execModal');
+  document.querySelectorAll('[data-modal]').forEach(btn => {
+    btn.addEventListener('click', () => { modal.hidden = false; });
+  });
+  modal.addEventListener('click', e => { if (e.target === modal) modal.hidden = true; });
+  document.querySelectorAll('[data-close]').forEach(b => {
+    b.addEventListener('click', () => { modal.hidden = true; });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') modal.hidden = true;
+  });
+
+  /* 清除按钮：有值且非禁用时显示 */
+  document.querySelectorAll('.ds-input input').forEach(input => {
+    const clear = input.parentElement.querySelector('.ds-input__clear');
+    if (!clear) return;
+    input.addEventListener('input', () => { clear.hidden = !input.value; });
+    clear.addEventListener('click', () => {
+      input.value = ''; clear.hidden = true; input.focus();
+    });
+  });
+
+  ['#fromTpl', '#createJob'].forEach(sel => {
+    document.querySelector(sel).addEventListener('click', () => toast('原型占位交互'));
+  });
+
+  /* 日历渲染（2026-10，10/1 为周四 → 前置 3 天属上月） */
+  const heads = ['一', '二', '三', '四', '五', '六', '日'];
+  const events = { 5: ['发版前检查清单'], 9: ['工作日科技新闻早报', '每日站会提醒'],
+    12: ['Token 消耗周报'], 15: ['发版前检查清单'], 20: ['工作日科技新闻早报'],
+    26: ['Token 消耗周报'] };
+  let html = heads.map(h => `<div class="cal-cell-head">${h}</div>`).join('');
+  for (let i = 0; i < 3; i++) html += `<div class="cal-cell is-out"><div class="cal-day">${28 + i}</div></div>`;
+  for (let d = 1; d <= 31; d++) {
+    const evs = events[d] || [];
+    const evHtml = evs.slice(0, 3).map(e =>
+      `<div class="cal-event ${e.includes('备份') ? 'ev-warn' : ''}">${e}</div>`).join('');
+    const more = evs.length > 3 ? `<div class="cal-more">+${evs.length - 3}</div>` : '';
+    const today = d === 12 ? ' is-today' : '';
+    html += `<div class="cal-cell${today}"><div class="cal-day">${d}</div>${evHtml}${more}</div>`;
+  }
+  const total = 3 + 31;
+  const tail = (7 - (total % 7)) % 7;
+  for (let i = 1; i <= tail; i++) html += `<div class="cal-cell is-out"><div class="cal-day">${i}</div></div>`;
+  document.getElementById('calGrid').innerHTML = html;
+});
+</script>
+</body>
+</html>

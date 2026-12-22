@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QwenPaw Console — 设置中心（refactor2）</title>
+<link rel="stylesheet" href="../assets/tw-tokens.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/shell.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/agent-config.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/settings.css?v=20261014h" />
+<script src="../assets/icons.js?v=20261014h" defer></script>
+<script src="../assets/shell.js?v=20261014h" defer></script>
+</head>
+<body>
+<div class="app">
+  <div id="winbarMount"></div>
+  <div class="app-body">
+    <div id="sidebarMount"></div>
+
+    <main class="main">
+      <div class="page">
+        <div class="page-head page-head--inset">
+          <div class="page-head__text">
+            <h1 class="page-title" id="setTitle">通用</h1>
+            <p class="page-desc" id="setDesc">配置语言、启动行为与通知等基础偏好。</p>
+          </div>
+        </div>
+
+        <div class="page-scroll">
+          <div class="page-inner page-inner--narrow">
+
+          <!-- 通用 -->
+          <section class="settings-panel" data-panel="general">
+            <div class="sec-head">
+              <span class="sec-head__title">基础偏好</span>
+            </div>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="settings" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">界面与启动</div>
+                  <div class="cfg-group__desc">语言、字号与工作目录</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="setLang">界面语言</label>
+                  <div class="ds-form__control">
+                    <span class="ds-select-wrap" style="max-width:240px">
+                      <select class="ds-select" id="setLang">
+                        <option>简体中文</option><option>繁體中文</option><option>English</option>
+                      </select>
+                      <span class="ds-select__icon"><span data-ico="chevronDown" data-size="16"></span></span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="setFont">界面字号</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="setFont" type="number" value="14" />
+                    </span>
+                    <span class="ds-form__help">正文基准14px，调整后立即生效</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="setDir">默认工作目录</label>
+                  <div class="ds-form__control">
+                    <span class="dir-picker">
+                      <span class="ar-icon"><span data-ico="folder" data-size="14"></span></span>
+                      <span class="dp-path">E:\AI\github\QwenPaw</span>
+                    </span>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">浏览…</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec-head">
+              <span class="sec-head__title">通知与更新</span>
+            </div>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="info" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">提醒</div>
+                  <div class="cfg-group__desc">任务完成与版本更新时的通知方式</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swLaunch">启动时自动登录</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swLaunch" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启 · 启动应用时恢复上次会话</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swNotify">桌面通知</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swNotify" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启 · 任务完成时通知</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swUpdate">自动检查更新</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swUpdate" /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">未开启 · 仅在手动检查时提示</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 侧边栏 -->
+          <section class="settings-panel" data-panel="nav" hidden>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="menu" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">侧边栏行为</div>
+                  <div class="cfg-group__desc">会话分组方式与默认宽度</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="setGroup">默认分组方式</label>
+                  <div class="ds-form__control">
+                    <span class="ds-select-wrap" style="max-width:240px">
+                      <select class="ds-select" id="setGroup">
+                        <option>按时间分组</option><option>按目录分组</option>
+                      </select>
+                      <span class="ds-select__icon"><span data-ico="chevronDown" data-size="16"></span></span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="setWidth">默认侧边栏宽度</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="setWidth" type="number" value="280" />
+                    </span>
+                    <span class="ds-form__unit">px · 可在 240–360 之间拖拽</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swCollapse">记住折叠状态</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swCollapse" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启 · 下次启动保持折叠</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec-head">
+              <span class="sec-head__title">快捷键</span>
+              <span class="sec-head__actions">
+                <button class="ds-btn ds-btn--ghost ds-btn--sm">
+                  <span data-ico="refresh" data-size="14"></span>
+                  重置为默认
+                </button>
+              </span>
+            </div>
+
+            <!-- 快捷键整体：卡头（说明）+ 行列表合为一张卡片，不拆分、不加搜索框 -->
+            <div class="ds-card kbd-card">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="terminal" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">应用快捷键</div>
+                  <div class="cfg-group__desc">查看并修改内置命令的快捷键。修改后立即保存在当前设备。</div>
+                </div>
+              </div>
+              <div class="kbd-card__list">
+                <div class="row-group__row">
+                  <div class="row-group__meta">
+                    <div class="row-group__name">设置</div>
+                    <div class="row-group__desc">打开 Qoder 设置。</div>
+                  </div>
+                  <div class="row-group__actions">
+                    <span class="ds-kbd">Ctrl</span><span class="ds-kbd">,</span>
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="编辑「设置」的快捷键" title="编辑快捷键">
+                      <span data-ico="edit" data-size="16"></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="row-group__row">
+                  <div class="row-group__meta">
+                    <div class="row-group__name">返回</div>
+                    <div class="row-group__desc">在工作台导航历史中返回上一页。</div>
+                  </div>
+                  <div class="row-group__actions">
+                    <span class="ds-kbd">Ctrl</span><span class="ds-kbd">[</span>
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="编辑「返回」的快捷键" title="编辑快捷键">
+                      <span data-ico="edit" data-size="16"></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="row-group__row">
+                  <div class="row-group__meta">
+                    <div class="row-group__name">前进</div>
+                    <div class="row-group__desc">在工作台导航历史中前进到下一页。</div>
+                  </div>
+                  <div class="row-group__actions">
+                    <span class="ds-kbd">Ctrl</span><span class="ds-kbd">]</span>
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="编辑「前进」的快捷键" title="编辑快捷键">
+                      <span data-ico="edit" data-size="16"></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="row-group__row">
+                  <div class="row-group__meta">
+                    <div class="row-group__name">切换任务</div>
+                    <div class="row-group__desc">搜索并切换到另一个任务。</div>
+                  </div>
+                  <div class="row-group__actions">
+                    <span class="ds-kbd">Ctrl</span><span class="ds-kbd">G</span>
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="编辑「切换任务」的快捷键" title="编辑快捷键">
+                      <span data-ico="edit" data-size="16"></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="row-group__row">
+                  <div class="row-group__meta">
+                    <div class="row-group__name">打开或关闭左侧栏</div>
+                    <div class="row-group__desc">切换工作台左侧导航栏的展开状态。</div>
+                  </div>
+                  <div class="row-group__actions">
+                    <span class="ds-kbd">Ctrl</span><span class="ds-kbd">B</span>
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="编辑「打开或关闭左侧栏」的快捷键" title="编辑快捷键">
+                      <span data-ico="edit" data-size="16"></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 通用回填卡：其余 16 个设置项共用 -->
+          <section class="settings-panel" data-panel="generic" hidden>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="settings" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title" id="genTitle">配置项</div>
+                  <div class="cfg-group__desc" id="genDesc">该设置项的内容面板</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="genEnabled">启用该功能</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="genEnabled" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="genScope">生效范围</label>
+                  <div class="ds-form__control">
+                    <span class="ds-select-wrap" style="max-width:240px">
+                      <select class="ds-select" id="genScope">
+                        <option>全局生效</option><option>仅当前工作区</option><option>仅当前会话</option>
+                      </select>
+                      <span class="ds-select__icon"><span data-ico="chevronDown" data-size="16"></span></span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="genNote">备注</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <textarea class="ds-textarea" id="genNote" rows="3" placeholder="补充说明（可选）"></textarea>
+                    <span class="ds-form__help">该说明仅自己可见</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="ds-alert ds-alert--info" style="margin-top:var(--spacer-16)">
+              <span class="ds-alert__icon"><span data-ico="info" data-size="16"></span></span>
+              <div>
+                <div class="ds-alert__title">占位说明</div>
+                <div class="ds-alert__desc">该设置项的专属面板尚未实现，当前为统一回填卡。原型范围内其余 16 项共用此卡。</div>
+              </div>
+            </div>
+          </section>
+
+          </div><!-- /.page-inner -->
+        </div><!-- /.page-scroll -->
+
+        <div class="page-foot">
+          <div class="page-foot__inner">
+            <span class="page-foot__hint">设置修改后需保存才会生效</span>
+            <button class="ds-btn ds-btn--ghost" id="setReset">
+              <span data-ico="refresh" data-size="16"></span>
+              重置
+            </button>
+            <button class="ds-btn ds-btn--primary" id="setSave">保存</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* 各设置项的标题/描述（对齐 SettingsCenter 的 SETTINGS_GROUPS 文案） */
+const PANEL_META = {
+  'general':    ['通用', '配置语言、启动行为与通知等基础偏好。'],
+  'nav':        ['侧边栏', '控制会话列表的分组方式、默认宽度与折叠行为。'],
+  'channels':   ['频道', '管理智能体接入的第三方消息渠道。'],
+  'heartbeat':  ['心跳', '配置定时唤醒与主动任务的触发规则。'],
+  'skills':     ['技能', '管理智能体可调用的技能集合与启用状态。'],
+  'tools':      ['工具', '配置内置工具的可用范围与调用限制。'],
+  'mcp':        ['MCP', '管理 Model Context Protocol 服务器连接。'],
+  'acp':        ['ACP', '管理 Agent Client Protocol 适配器。'],
+  'agents':     ['智能体管理', '管理多智能体的创建、分配与生命周期。'],
+  'skill-pool': ['技能池', '维护可被多个智能体共享的技能池。'],
+  'environments': ['环境变量', '管理注入到工具执行环境的变量。'],
+  'security':   ['安全', '配置执行审批、命令白名单与访问控制。'],
+  'offload':    ['工具后台策略', '决定哪些工具可在后台无审批执行。'],
+  'token-usage':['Token 消耗', '查看与设置各提供商的用量预警阈值。'],
+  'backups':    ['备份', '配置本地数据的自动备份周期与保留数量。'],
+  'debug':      ['调试', '开启详细日志与开发者工具。'],
+  'voice':      ['语音转写', '配置语音输入的识别引擎与语言。'],
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  /* 从设置侧栏点进来时带 ?sel=<id>，据此定位选中项与内容面板 */
+  const sel = new URLSearchParams(location.search).get('sel');
+  initShell(null, {
+    view: 'settings',
+    settingsSel: sel || 'general',
+    windowTitle: '设置',
+  });
+
+  /* 侧栏点击设置项 → 切换右侧内容面板 */
+  window.onSettingsSelect = id => {
+    const meta = PANEL_META[id] || [id, '该设置项的内容面板'];
+    document.getElementById('setTitle').textContent = meta[0];
+    document.getElementById('setDesc').textContent = meta[1];
+
+    const has = ['general', 'nav'].includes(id);
+    document.querySelector('[data-panel="general"]').hidden = !(has && id === 'general');
+    document.querySelector('[data-panel="nav"]').hidden = !(has && id === 'nav');
+    document.querySelector('[data-panel="generic"]').hidden = has;
+
+    if (!has) {
+      document.getElementById('genTitle').textContent = meta[0];
+      document.getElementById('genDesc').textContent = meta[1];
+    }
+    /* 就地切换时同步地址栏，便于刷新后保持同一设置项 */
+    history.replaceState(null, '', `settings.html?sel=${encodeURIComponent(id)}`);
+  };
+  /* 打开页面时按 URL 参数（或默认 general）渲染 */
+  window.onSettingsSelect(sel || 'general');
+
+  ['#setSave', '#setReset'].forEach(sel => {
+    document.querySelector(sel).addEventListener('click', () => toast('原型占位交互'));
+  });
+
+  document.querySelectorAll('.ds-switch input').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const state = cb.closest('.switch-line').querySelector('.ds-switch-row__state');
+      const base = state.dataset.base || (state.dataset.base = state.textContent.trim());
+      state.textContent = base.replace(/^(已开启|未开启)/, cb.checked ? '已开启' : '未开启');
+    });
+  });
+});
+</script>
+</body>
+</html>

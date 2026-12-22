@@ -1,0 +1,478 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 卡片体系（refactor2/CARD-SPEC.md 实现层）
+   --------------------------------------------------------------------------
+   本文件是 CARD-SPEC 的**唯一实现出口**：A/B/C 三档卡片的原子样式。
+   页面只允许组合这些类，不得在页面级 CSS 里另写一套卡片外观。
+
+   三档共用的骨架（TraeWork「容器与表面模型」）：
+     白面 --bg-base-default + 1px l2 描边 + radius-12 + **常态零投影**
+     圆角三级纪律：卡片 12 > 卡内控件 8 > 标签/小控件 4
+     卡内不嵌套带边框/填充容器 —— 层级用分隔线（inset 0 1px 0 l1）+ 间距表达
+
+   **【已批准偏离 · 2026-10-15 第四轮】悬浮态允许叠加 --shadow-card-hover**
+     原因：零投影下 hover 只有 1px 描边 l2→l3，在 C 档 12px 密排网格里肉眼不可辨。
+     约束：常态仍为 none；Y≤2px / 模糊≤12px / 透明度≤.10；三档统一一档不分级。
+     详见 tw-tokens.css §3.4。
+
+   档位划分只看一件事：卡面要不要放下 3 行以上正文。
+     A 档聚合卡：标题 + 列表项×N + 右侧图示区
+     B 档实体卡：图标 tile + 名称/次要信息 + 角标 → 一行描述 → 卡底计数与操作
+     B+ 档实体卡变体：B 档描述下多一行灰色次要说明（两行描述），其余不变
+     C 档紧凑卡：图标 tile + 名称 + 一行描述（纯导航，无操作区）
+   ========================================================================== */
+
+/* ==========================================================================
+   1. A 档 · 大卡片（聚合卡）
+   一个卡片讲清「一类东西」：左侧列表 + 右侧图示，信息密度最高的档位。
+
+   ⚠️ tile 内图标尺寸（2026-10-16 修正）
+   `.ico` 在 tw-tokens.css 里写死了 `width/height: var(--icon-size-16)`，
+   而 **CSS 声明的优先级高于 SVG 的 width/height 表现属性**——
+   这意味着 HTML 里写 `data-size="20"` / `data-size="18"` 全都被压成 16px，
+   实测 A 档 tile 内图标确实只有 16px，与 CARD-SPEC §1.1 标称的 20px 不符。
+   规范与实现漂移，必须在卡片层显式声明，不能依赖 data-size。
+   ========================================================================== */
+.card-a-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: var(--spacer-16);
+  align-items: stretch;
+}
+.card-a {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-20) var(--spacer-24);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-16);
+  /* 硬锁卡高（2026-10-19 第三十二轮）
+     原 min-height: auto —— 列表项 2 条时 402px、4 条时 442px，
+     靠同网格 stretch 碰巧等高，一旦脱离网格或项数不等就参差。
+     402 = 20 padding×2 + 卡头 44 + 16 + 列表 160 + 16 + 图示 112 + 16 + 卡底 40
+     列表区用 flex:1 吸收余量，故 2~4 条列表项都恰好 402px。 */
+  height: 402px;
+  overflow: hidden;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.card-a:hover { border-color: var(--border-neutral-l3); box-shadow: var(--shadow-card-hover); }
+.card-a:focus-visible { outline: 2px solid var(--border-brand); outline-offset: 2px; }
+
+/* 卡头：40px 图标 tile + 大标题 + 一句说明 + 右上角标 */
+.card-a__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacer-12);
+}
+.card-a__tile {
+  width: 40px; height: 40px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+  display: flex; align-items: center; justify-content: center;
+}
+.card-a__tile .ico { width: 20px; height: 20px; }
+.card-a__meta { flex: 1; min-width: 0; }
+.card-a__title {
+  font-size: var(--heading-sm-font-size);
+  line-height: var(--heading-sm-line-height);
+  font-weight: var(--heading-sm-font-weight);
+  color: var(--text-default);
+}
+.card-a__sub {
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-secondary);
+  margin-top: var(--spacer-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-a__tags { display: flex; align-items: center; gap: var(--spacer-6); flex: none; }
+
+/* 列表区：卡内唯一的正文层，行间用间距而非分隔线（项数少时更安静）
+   flex:1 —— 卡高被硬锁为 402px 后，由列表区吸收「项数不足」留下的空白，
+   这样 2 条和 4 条都能撑满同一高度（详见 CARD-SPEC §4.1.1 固定高度机制）。 */
+.card-a__list {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--spacer-8);
+  margin-top: var(--spacer-4);
+  flex: 1;min-height: 0;
+}
+.card-a__item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-8);
+  min-height: 32px;
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-default);
+}
+.card-a__item .ico { color: var(--text-secondary); flex: none; }
+.card-a__item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-a__item-note {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+/* 右侧图示区：装饰性。缺失时左区仍需完整可读 */
+.card-a__figure {
+  width: 100%;
+  height: 112px;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-tertiary);
+  display: flex; align-items: center; justify-content: center;
+  flex: none;
+}
+
+/* 卡底：计数 + 单一进入动作。整卡作为一个操作单元，列表项不带各自按钮 */
+.card-a__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-8);
+  margin-top: auto;
+  padding-top: var(--spacer-12);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.card-a__count {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.card-a__enter { margin-left: auto; }
+
+/* ==========================================================================
+   2. B 档 · 中卡片（实体卡）—— 与 models.html 的 .provider-card 同源
+   ========================================================================== */
+.card-b-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--spacer-16);
+  align-items: stretch;
+}
+.card-b {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-16);
+  display: flex;
+  flex-direction: column;
+  /* 硬锁卡高：156 = 16 padding×2 + 卡头 36 + 12 + 描述 18 + 12 + 卡底 40（+ 12 padding-top） */
+  height: 156px;
+  overflow: hidden;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.card-b:hover { border-color: var(--border-neutral-l3); box-shadow: var(--shadow-card-hover); }
+.card-b:focus-visible { outline: 2px solid var(--border-brand); outline-offset: 2px; }
+
+/* --------------------------------------------------------------------------
+   1.5 B+ 档 · 实体卡变体（描述下多一行灰色次要说明）
+   B 档描述恒 1 行是"保证网格等高"的关键，所以需要第二行信息时**不能**把
+   .card-b__desc 改成 2 行——那会让同网格里"有第二行"和"没第二行"的卡高度不一致。
+   B+ 档的解法：新增一个独立的 .card-b__desc-sub 行，卡面高度由内容自然撑开，
+   同一网格内**要么全部是 B 档、要么全部是 B+ 档**，不得混排。
+   -------------------------------------------------------------------------- */
+.card-b--plus { height: 178px; }   /* 覆盖 .card-b 的 156：B+ 多一行次要说明 */
+.card-b__desc-sub {
+  margin-top: var(--spacer-4);
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.card-b__head { display: flex; align-items: flex-start; gap: var(--spacer-12); }
+.card-b__tile {
+  width: 36px; height: 36px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+}
+.card-b__tile .ico { width: 18px; height: 18px; }
+.card-b__meta { flex: 1; min-width: 0; }
+.card-b__name {
+  font-size: var(--heading-2xs-font-size);
+  line-height: var(--heading-2xs-line-height);
+  font-weight: var(--heading-2xs-font-weight);
+  color: var(--text-default);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-b__sub {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-b__tags { display: flex; align-items: center; gap: var(--spacer-6); flex: none; }
+
+/* 卡面描述：恒 1 行，是保证网格等高的关键 */
+.card-b__desc {
+  margin-top: var(--spacer-12);
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-secondary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-b__foot {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  margin-top: var(--spacer-12);
+  padding-top: var(--spacer-12);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.card-b__count {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.card-b__actions { margin-left: auto; display: flex; align-items: center; gap: var(--spacer-8); }
+
+/* ==========================================================================
+   3. C 档 · 小卡片（紧凑卡）
+   纯导航或极短信息。一旦需要「名称 + 描述 + 操作」，它就已经是 B 档了。
+   ========================================================================== */
+/* 【2026-10-15 第四轮 · 用户裁决】列宽下限 200px → 320px
+   原 200px 在 880px 内容宽下 auto-fill 会排 4 个（4×200+3×12=836 放得下），
+   卡片被压到 264px 宽、描述频繁截断，视觉上"碎且小"。
+   改 320px 后 880px 内容宽恒定排 2 个（2×320+12=652 放得下，3 个需 984 放不下），
+   单卡实宽 434px —— 一行两卡是 C 档的正式排布契约。 */
+.card-c-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--spacer-12);
+  align-items: stretch;
+}
+.card-c {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-12);
+  /* 硬锁 72px（= 12 padding×2 + 38 内容 + 5 余量×2），C 与 C+ 同高故可混排 */
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-10);
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.card-c:hover { border-color: var(--border-neutral-l3); background: var(--bg-overlay-l1); box-shadow: var(--shadow-card-hover); }
+.card-c:focus-visible { outline: 2px solid var(--border-brand); outline-offset: 2px; }
+.card-c__tile {
+  width: 28px; height: 28px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+}
+.card-c__tile .ico { width: 18px; height: 18px; }
+.card-c__meta { flex: 1; min-width: 0; }
+.card-c__name {
+  font-size: var(--heading-2xs-font-size);
+  line-height: var(--heading-2xs-line-height);
+  font-weight: var(--heading-2xs-font-weight);
+  color: var(--text-default);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-c__desc {
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  color: var(--text-secondary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   3.1 C 档 tile 修订（2026-10-16 第五轮 · 用户反馈）
+   ① 「图标高度要和右侧内容高度一致」——原 28×28 明显矮于文字块（20+18=38），
+      视觉上 tile 像没对齐。现在 tile 边长 **38px = 名称行高 20 + 描述行高 18**，
+      与右侧文字块严格等高，上下边缘对齐。
+      卡高min-height 仍为 72px（= 12 padding ×2 + 38 内容 + 5×2 余量），
+      不因 tile 变大而改动 —— 72 是 C 档与 CARD-SPEC §4.3 的既有契约。
+   ② 「图标区域不一定只展示图标，可能会是图片」——
+      tile 内两种内容：
+        · 图标模式（默认）：Lucide 描边图标 **18px** + `--surface-field` 底；
+          图标由 14 → 18px（tile 变大后14px 显得过小，比值与 B 档 18px 拉平）
+        · 图片模式：`<img>` 铺满整个 tile（`object-fit: cover`），无底色。
+      切换只换内容，**不改盒模型**—— 两者都是 38×38 r8。
+   -------------------------------------------------------------------------- */
+.card-c__tile {
+  width: 38px; height: 38px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;                /* 图片模式裁切到 r8 */
+  /* 用 line-height 而非 font-size:0 消除 SVG 基线偏移：
+     font-size:0 会连图片 alt 文本一起吞掉，破坏无障碍。 */
+  line-height: 0;
+}
+.card-c__tile img {
+  width: 100%; height: 100%;
+  object-fit: cover;               /* 图片铺满并保持比例裁切 */
+  display: block;
+}
+/* 图片模式：去掉灰底，避免图片周围露出一圈灰边 */
+.card-c__tile--image { background: transparent; }
+
+/* --------------------------------------------------------------------------
+   3.2 C+ 档 · 条目卡变体（带尾区 · 2026-10-16 第五轮新增）
+   用于「技能 / 插件 / 应用 / 模型市场」这类**列表项**：
+   卡面除「图标 + 名称 + 描述」外，右侧还有一个**尾区**表达该条目的状态或操作。
+
+   典型尾区三种（互斥，同一网格内可混用，因为尾区宽度不参与卡高等高计算）：
+     · `.card-cp__tail--ok`已安装/已完成 → 绿色对勾16px，纯展示不可点
+     · `.card-cp__tail--tag`  版本/更新提示 → 文字角标（ds-tag--neutral）
+     · `.card-cp__tail--act` 可执行的行内操作 → 28×28 描边图标按钮
+
+   与 C 档的关系：卡高、tile、文字规格**完全一致**，只是多一个尾区插槽。
+   因此 C 与 C+ **可以同网格混排**（卡高等高成立），这是与 B / B+ 的关键区别
+   —— B+ 改了卡内行数所以必须独立网格，C+ 只在右侧加列所以可以混排。
+   -------------------------------------------------------------------------- */
+.card-cp__tail {
+  flex: none;
+  margin-left: auto;
+  /* 槽位本身与 tile 同为 38px 高 —— 三种尾区共用，保证切换尾区不改变卡高 */
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+}
+/* 三种尾区内容 —— 均为 TraeWork 既有组件，此处只做槽位内居中 */
+.card-cp__tail--ok { color: var(--status-success-default); }
+.card-cp__tail--tag { }
+.card-cp__tail--act { }
+
+/* --------------------------------------------------------------------------
+   3.3 C+ 档 · hover-reveal 变体（悬浮显操作 · 2026-10-19 第三十二轮）
+   问题：列表项多时每张卡都常驻一个操作按钮，右侧就是一排按钮墙——
+   视觉噪声大，且「每张卡都能做什么」要在扫视时逐个读，认知负担重。
+
+   方案：静态态只显示**状态**（对勾/角标），悬浮时才显示**操作**。
+   两者**共享同一个 38px 槽位**（不是两个槽位），所以：
+     · 卡高恒 72px，C / C+ 混排契约不受影响；
+     · 文字可用宽度不变，不会出现「按钮出现时描述被挤短一截」的抖动。
+
+   实现用「同槽位绝对定位叠放 + 交叉淡入淡出」而非 display 切换——
+   display 切换会重排、导致文字宽度跳变。
+
+   ⚠️ 键盘可达性：`:hover` 对键盘用户无效，所以必须同时挂
+   `:focus-within`（焦点进入卡内任意元素即显形）。这是硬要求，不是可选增强。
+   -------------------------------------------------------------------------- */
+.card-cp--reveal { position: relative; }
+/* 槽位改为相对定位的叠放容器 */
+.card-cp--reveal .card-cp__tail { position: relative; }
+/* 状态层与操作层绝对定位重叠，同处槽位正中 */
+.card-cp--reveal .card-cp__tail-state,
+.card-cp--reveal .card-cp__tail-action {
+  position: absolute;
+  inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity var(--dur-fast) ease;
+}
+/* 静态态：操作层透明且不可点（避免「看不见但能点到」的幽灵热区） */
+.card-cp--reveal .card-cp__tail-action {
+  opacity: 0;
+  pointer-events: none;
+}
+/* 状态层在静态态同样必须关闭指针（2026-10-19 修正）
+   它虽然 `opacity:0` 看不见，但 `pointer-events:auto` 仍会拦截命中测试——
+   实测 Playwright 直接 hover 操作按钮时超时，元素报告
+   「state 层子树拦截了指针事件」。两层绝对定位重叠，必须双向关闭：
+     · 静态态 → 状态层可点（本来就无操作）、操作层不可点
+     · 显形态 → 状态层不可点（已淡出）、操作层可点
+   否则悬浮到按钮时鼠标命中的是透明的状态层，按钮永远收不到 :hover。 */
+.card-cp--reveal .card-cp__tail-state { pointer-events: none; }
+.card-cp--reveal:hover .card-cp__tail-state,
+.card-cp--reveal:focus-within .card-cp__tail-state { pointer-events: none; }
+
+/* --------------------------------------------------------------------------
+   操作按钮的自身 hover 反馈（2026-10-19 修正 · 用户反馈「悬浮按钮没有样式」）
+
+   根因不是「没写 hover 规则」——`.ds-btn--icon:hover` 一直有 `overlay-l2`。
+   真正的问题是**对比度不足**：hover-reveal 卡在悬浮时自身底色已是
+   `--bg-overlay-l1` (.08)，按钮 hover 再叠 `--bg-overlay-l2` (.12)，
+   两层中性叠加后**差值仅 .04**，肉眼基本分辨不出——
+   于是「悬浮卡片→按钮显形」看得见，「悬浮按钮→高亮」看不见。
+
+   修法：hover-reveal 内的按钮 hover 提到 `--bg-overlay-l3` (.16)，
+   相对卡片底的差值从 .04 拉到 .08，是可感知的两倍。
+   同时补 focus-visible 焦点环，让键盘聚焦按钮时也有落点。
+   -------------------------------------------------------------------------- */
+.card-cp--reveal .card-cp__tail-action .ds-btn:hover {
+  background: var(--bg-overlay-l3);       /* .16，相对卡片底 .08 有 .08 差值 */
+  color: var(--text-default);
+}
+.card-cp--reveal .card-cp__tail-action .ds-btn:focus-visible {
+  outline: 2px solid var(--border-brand);
+  outline-offset: 2px;
+}
+/* 选中态卡片底色更深（overlay-l2=.12），按钮 hover 需再抬一档到 l4 才有对比 */
+.card-cp--reveal.is-selected .card-cp__tail-action .ds-btn:hover {
+  background: var(--bg-overlay-l4);       /* .20，相对 .12 有 .08 差值 */
+}
+/* 显形条件：鼠标悬浮 OR 键盘焦点进入卡内（focus-within 覆盖键盘可达性） */
+.card-cp--reveal:hover .card-cp__tail-action,
+.card-cp--reveal:focus-within .card-cp__tail-action {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 同时淡出状态层，形成「状态 → 操作」的语义切换而非叠加 */
+.card-cp--reveal:hover .card-cp__tail-state,
+.card-cp--reveal:focus-within .card-cp__tail-state {
+  opacity: 0;
+}
+/* 禁用态不响应显形（与 .is-disabled 的 pointer-events:none 一致） */
+.card-cp--reveal.is-disabled .card-cp__tail-action,
+.card-cp--reveal.is-disabled:hover .card-cp__tail-action { opacity: 0; pointer-events: none; }
+/* 触控设备无 hover：显形条件降级为「点击聚焦卡内即显形」，靠 focus-within兜住 */
+@media (hover: none) {
+  .card-cp--reveal .card-cp__tail-action { opacity: 1; pointer-events: auto; }
+}
+
+/* ==========================================================================
+   4. 状态矩阵（§5）—— 用 .is-* 变体表达，不新造组件
+   ========================================================================== */
+/* 选中：中性叠加 + 字重 500。**不用品牌紫填充**（SIDEBAR-SPEC §4.2 同理由） */
+.card-b.is-selected,
+.card-c.is-selected {
+  background: var(--bg-overlay-l2);
+}
+.card-b.is-selected .card-b__name,
+.card-c.is-selected .card-c__name { font-weight: var(--font-weight-medium); }
+/* 禁用：整体降透明，且移除 hover 响应 */
+.card-b.is-disabled,
+.card-c.is-disabled {
+  opacity: .4;
+  pointer-events: none;
+}
+/* 加载中：保持卡高，骨架屏占位，避免网格跳动 */
+.card-b.is-loading .card-b__desc,
+.card-b.is-loading .card-b__sub { color: transparent; background: var(--surface-field); border-radius: var(--radius-4); }
+
+/* ==========================================================================
+   5. 详情面板（B 档的二级层）—— 凭据与完整配置不在卡面
+   ========================================================================== */
+.card-detail {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+.card-detail__head {
+  display: flex; align-items: center; gap: var(--spacer-12);
+  padding: var(--spacer-16) var(--spacer-20);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+}
+.card-detail__head .card-b__tile { width: 32px; height: 32px; }
+.card-detail__title {
+  font-size: var(--heading-2xs-font-size);
+  line-height: var(--heading-2xs-line-height);
+  font-weight: var(--heading-2xs-font-weight);
+  color: var(--text-default);
+}
+.card-detail__sub {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  margin-top: var(--spacer-2);
+}
+.card-detail__close { margin-left: auto; }
+/* 表单区直接用 .ds-form（行内左置 180px + 1fr），不自造栅格 */
+.card-detail__body { padding: var(--spacer-4) var(--spacer-20) var(--spacer-12); }

@@ -1,0 +1,1254 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 设计令牌与组件层
+   --------------------------------------------------------------------------
+   规范来源（唯一，不引入任何外部设计规约）：
+     A. 主题颜色 / 语义色 / 表面色  →  QwenPaw Design System.pdf（v1.0 · 2026-10）
+     B. 圆角 / 间距 / 排版 / 组件 / 布局纪律 / 交互 →  TraeWork Design System
+        （docs/design/TraeWork Design2/SKILL.zh.md + colors_and_type.css
+          + components.css + components/index.json + library-consumption.json）
+
+   ⚠️ 已对齐 TraeWork Design2 的更新约束（相对上一版 TraeWork Design 的差异）：
+     1. `.ds-btn--brand` 变体删除，并入 `.ds-btn--primary`
+     2. `.ds-btn--primary` 由黑底(bg-invert) 改为主色紫底(--bg-brand)
+     3. 主操作按钮是页面上唯一常规使用品牌紫的元素，数量保持克制
+     4. `.ds-btn--link` 改用品牌紫文字，新增 :active 态
+     5. `.ds-progress__bar` 统一主题色，`ds-progress--brand` 冗余移除
+     6. 新增 token `--text-brand-active: #3F31C6`
+     7. 新增 icon mode B 契约（currentColor 蒙版，见图标区块注释）
+
+   冲突裁决（已与用户确认）：
+     1. 圆角   → 严格 TraeWork 三级：卡/弹窗 12 · 控件 8 · 小控件 4-6 · 胶囊 full
+                  （PDF 的 window 14 / card 10 不再使用）
+     2. 阴影   → 严格 TraeWork：卡片、页面卡**常态**一律无投影，层次仅靠
+                  1px --border-neutral-l1..l3 描边 + 表面明度差。
+                  仅浮层（.ds-dialog / .ds-menu）保留 TraeWork 契约自带的浮起投影。
+                  **【已批准偏离 · 2026-10-15 第四轮】** 卡片**悬浮态**允许叠加一层
+                  极浅投影 --shadow-card-hover，让"可点"信号不只依赖 1px 描边深浅
+                  （12px 密排网格里仅描边变化几乎不可察觉）。常态仍为 none，
+                  即"无常驻投影、仅交互瞬时抬升"。
+     3. 选中态 → 严格 TraeWork：侧栏项 / 标签页 / 分页 / 菜单选中一律中性叠加
+                  （--bg-overlay-l2/l3），不使用品牌色填充或品牌色文字。
+     4. 深色   → 本版仅浅色（TraeWork 明令 @light-only）。
+     5. 标签   → TraeWork 表单纪律：标签默认行内左置，全系统统一，不混用上方堆叠。
+     6. 间距   → TraeWork：相关容器 ≥16，不同组 ≥24，页面区段 ≥32，主要区域 ≥48。
+                  桌面页面内边距 --spacer-32。
+     7. 品牌色 → TraeWork Design2：主操作按钮(.ds-btn--primary) 是页面上唯一常规
+                  使用品牌紫的元素；品牌标识、焦点环与少量状态点缀亦可使用。
+                  禁止用于通用 hover 行、非激活边框、标签页下划线、装饰性填充。
+     8. 图标   → 采用 TraeWork 本地 assets/icons 的内联 SVG（fill→currentColor）。
+                  新版契约同时提供 icon mode B（--icon-url 蒙版），已保留支持，
+                  但默认不用 —— file:// 直开时蒙版会被 CORS 拦截（见 HANDOVER §6.1）。
+   ========================================================================== */
+
+:root {
+  /* ==========================================================================
+     §1  圆角 · TraeWork 三级纪律
+     ========================================================================== */
+  --radius-0: 0px;
+  --radius-2: 2px;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-24: 24px;
+  --radius-32: 32px;
+  --radius-full: 999px;
+  --radius-xs: var(--radius-2);
+  --radius-sm: var(--radius-4);
+  --radius-md: var(--radius-6);
+  --radius-lg: var(--radius-8);
+  --radius-xl: var(--radius-10);
+
+  /* ==========================================================================
+     §2  间距 · TraeWork spacer 阶梯（完整保留）
+     ========================================================================== */
+  --spacer-0: 0px;
+  --spacer-2: 2px;
+  --spacer-3: 3px;
+  --spacer-4: 4px;
+  --spacer-6: 6px;
+  --spacer-8: 8px;
+  --spacer-10: 10px;
+  --spacer-12: 12px;
+  --spacer-16: 16px;
+  --spacer-20: 20px;
+  --spacer-24: 24px;
+  --spacer-32: 32px;
+  --spacer-40: 40px;
+  --spacer-48: 48px;
+  --spacer-64: 64px;
+
+  /* ==========================================================================
+     §3  主题颜色 · 全部来自 QwenPaw Design System.pdf
+     §3.1 品牌色（PDF 01 色彩体系）
+     ========================================================================== */
+  --bg-brand: #4B3FE3;          /* --cpd-accent-primary          */
+  --bg-brand-hover: #6A6FFF;    /* --cpd-accent-hover            */
+  --bg-brand-active: #3F31C6;   /* --cpd-accent-active           */
+  --bg-brand-soft: #E9E8FC;     /* --cpd-accent-soft 12% on white*/
+  --bg-brand-softer: #F4F3FE;   /* --cpd-accent-softer            */
+  --bg-brand-line: #D5D2F7;     /* --cpd-accent-line              */
+  --bg-brand-disabled: rgba(75, 63, 227, 0.22);
+  --bg-brand-popup: rgba(75, 63, 227, 0.12);
+  --text-onbrand: #FFFFFF;      /* --cpd-ink-on-primary          */
+  --icon-onbrand: #FFFFFF;
+
+  /* 运行态（PDF：跨色板恒定，不被主题染色） */
+  --cpd-run: #624AFF;
+  --cpd-run-soft: #EAE7FF;
+
+  /* ==========================================================================
+     §3.2 语义色 · PDF 01
+     状态色仅表达真实语义；soft = 12% tint 作文本底 / 图章底
+     ========================================================================== */
+  --status-primary-default: #2F74FF;   /* --cpd-state-info        */
+  --status-primary-hover: #1D5FD6;
+  --status-primary-surface-l1: #E8EFFD;
+  --status-success-default: #199A4D;   /* --cpd-state-success     */
+  --status-success-hover: #148042;
+  --status-success-surface-l1: #E4F4EA;
+  --status-alert-default: #EF720D;     /* --cpd-state-warning     */
+  --status-alert-hover: #D6620B;
+  --status-alert-surface-l1: #FCEFE1;
+  --status-warning-default: #EF720D;
+  --status-warning-hover: #D6620B;
+  --status-warning-surface-l1: #FCEFE1;
+  --status-error-default: #E3474C;     /* --cpd-state-error       */
+  --status-error-hover: #C7383D;
+  --status-error-surface-l1: #FBEBEC;
+
+  /* ==========================================================================
+     §3.3 中性表面
+     画布（--bg-base-secondary）→ 页面卡（--surface-page）→ 内容卡（--bg-base-default）
+     三级明度递进，层次由明度差 + 1px 描边共同承载，不使用投影。
+     **唯一例外**：卡片悬浮态用 --shadow-card-hover（见下方 §3.4）。
+
+     取值沿革（均为用户 2026-10-14 决策）：
+       ① #F1F2F3 —— 误取 PDF 02
+       ② #F5F5F5 —— TraeWorkDesign/colors_and_type.css#L202 与
+          design-system-overview.html「--bg-base-secondary #F5F5F5 · 画布/侧栏/顶栏」
+       ③ #FBFAF9 —— 暖白（一度采用）
+       ④ #FFFFFF —— **用户最终指定**：侧栏/顶栏与页面卡同纯白。
+          侧栏与内容区不再靠明度差分层，改由 `.main` 的 1px 描边（四周完整）
+          + 右侧/底部 --layout-page-gap 留白界定边界。
+     ========================================================================== */
+  --bg-base-default: #FFFFFF;   /* 内容卡 / 面板 / 表格容器 / 吸顶表头 / 输入框 */
+  --bg-base-secondary: #FFFFFF; /* 页面画布 / 侧边栏 / 窗口标题栏（用户 2026-10-14 指定） */
+  --bg-base-tertiary: #E5E5E5;
+  --surface-page: #FAFAFB;      /* 页面卡（main）—— 比画布亮一档 */
+  --surface-inset: #F7F8F9;     /* 卡内凹槽 / 表格局部底 */
+  --surface-field: #F2F2F3;     /* 输入框禁用底 / 持平胶囊 */
+
+  /* ==========================================================================
+     §3.4 卡片悬浮投影（唯一允许的"非常态"投影）
+     【已批准偏离 · 2026-10-15 第四轮】
+     背景：原「零投影」纪律下，卡片悬浮只有 1px 描边 l2→l3 的明度变化。
+     在 C 档 12px 密排网格与 B 档灰底卡上，这个变化肉眼几乎不可辨，
+     用户明确要求"悬浮再加上阴影的变化"。
+
+     约束（必须同时满足，否则视为违反纪律）：
+       ① 常态 box-shadow: none —— 页面静止时不允许有任何常驻投影；
+       ② 只在 :hover / :focus-visible 生效，且 ≤ 0.12s 淡入；
+       ③ Y 偏移 ≤ 2px、模糊 ≤ 12px、透明度 ≤ .10 —— 保持"微抬升"而非"浮起"；
+       ④ 同一网格内所有卡片用同一档投影，禁止按档位分级；
+       ⑤ 与浮层投影（.ds-dialog/.ds-menu，Y=12/24px）严格区分，不得混用。
+     ========================================================================== */
+  --shadow-card-hover: 0 2px 12px rgba(31, 33, 36, .08);
+  --shadow-card-hover-strong: 0 2px 12px rgba(31, 33, 36, .10);
+
+  /* 交互中性态叠加阶梯 —— TraeWork 纪律：选中/悬停一律走此阶梯
+     ← 规范 TraeWorkDesign/colors_and_type.css#L204-207 定义为 neutral 灰的 alpha 叠加
+       （.08 二级按钮底 / .12 hover / .16 active选中 / .20 遮罩禁用），
+       design-system-overview.html 色板亦标注「neutral .08 / .12 / .16 / .20」。
+       此前本文件把 l1/l2 写成了对旧画布 #F1F2F3 预混合的实色（#F4F5F6 / #E7E9EB），
+       换画布为 #F5F5F5 后 l1 与画布仅差 [1,0,1] —— 悬浮高亮几乎不可见（2026-10-14 修）。
+       改回 alpha 叠加后可自适应任意底色，不再随画布变更而失效。 */
+  --bg-overlay-l1: rgba(115, 115, 115, 0.08);
+  --bg-overlay-l2: rgba(115, 115, 115, 0.12);
+  --bg-overlay-l3: rgba(115, 115, 115, 0.16);
+  --bg-overlay-l4: rgba(115, 115, 115, 0.20);
+
+  --bg-menu: #FFFFFF;
+  --bg-tooltip: #FFFFFF;
+  --bg-invert: #262626;
+  --bg-invert-hover: #404040;
+  --bg-invert-active: #171717;
+  --bg-invert-disabled: rgba(115, 115, 115, 0.20);
+  --bg-transparent: transparent;
+  --bg-brand-tint-alpha: rgba(75, 63, 227, 0.12);
+
+  /* ==========================================================================
+     §3.4 文字与图标 · PDF 02（ink 三级 + 边框双值）
+     ========================================================================== */
+  --text-default: #1F2124;        /* --cpd-ink-1 主文字   */
+  --text-secondary: #626568;      /* --cpd-ink-2 次文字   */
+  --text-tertiary: #9A9DA3;       /* --cpd-ink-3 辅助文字 */
+  --text-disabled: #B4B6BA;
+  --text-secondary-hover: #1F2124;
+  --text-default-hover: #171717;
+  --text-onbrand: #FFFFFF;
+  --text-brand: #4B3FE3;
+  --text-brand-hover: #6A6FFF;
+  /* TraeWork Design2 新增 token：链接按钮的按下态 */
+  --text-brand-active: #3F31C6;
+
+  --icon-default: #1F2124;
+  --icon-secondary: #626568;
+  --icon-tertiary: #9A9DA3;
+  --icon-disabled: #B4B6BA;
+  --icon-onbrand: #FFFFFF;
+  --icon-brand: #4B3FE3;
+
+  /* ==========================================================================
+     §3.5 描边 · PDF 02 + TraeWork 宽度纪律
+     所有描边恒为 1px（--border-width-default），强弱只由 alpha 阶梯区分。
+     ========================================================================== */
+  --border-width-default: 1px;
+  --border-neutral-l1: #ECEDEF;   /* --cpd-border-base   常规分隔 */
+  --border-neutral-l2: #E0E2E5;   /* --cpd-border-strong 容器边界 */
+  --border-neutral-l3: #C4C7CB;   /* 强调边界 / 占位框   */
+  --border-brand: #4B3FE3;
+  --border-contrast: #1F2124;
+
+  /* ==========================================================================
+     §4  字体 · TraeWork 字体集合
+     --------------------------------------------------------------------------
+     严格采用 TraeWorkDesign/colors_and_type.css 的字体栈，逐字对齐（含顺序）：
+     · 不自行追加规范未列出的字体（Helvetica Neue / Arial / 微软雅黑 等），
+       否则不同平台会回退到不同字形，造成同一页面观感割裂
+     · system-ui 必须保留 —— 它是跨平台的通用回退锚点
+     ========================================================================== */
+  --font-family-default: "SF Pro Text", "PingFang SC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-family-heading: "SF Pro", "PingFang SC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-family-metric: "Inter", "SF Pro Text", "PingFang SC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-family-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --code-editor-font-family: var(--font-family-mono);
+  --font-family: var(--font-family-default);
+  --font-family-base: var(--font-family-default);
+  --font-family-heading-alias: var(--font-family-heading);
+  --font-family-mono-alias: var(--font-family-mono);
+  --font-weight-default: 400;
+  --font-weight-code: 450;
+  --font-weight-medium: 500;
+  --font-weight-strong: 600;
+
+  /* 正文基线：body-base 14px / 20px —— TraeWork 明令产品基线保持在此 */
+  --body-base-font-family: var(--font-family-default);
+  --body-base-font-size: 14px;
+  --body-base-font-weight: 400;
+  --body-base-line-height: 20px;
+  --body-base-letter-spacing: -0.02em;
+  --body-base-strong-font-family: var(--font-family-default);
+  --body-base-strong-font-size: 14px;
+  --body-base-strong-font-weight: 500;
+  --body-base-strong-line-height: 20px;
+  --body-base-strong-letter-spacing: -0.02em;
+
+  --body-sm-font-family: var(--font-family-default);
+  --body-sm-font-size: 12px;
+  --body-sm-font-weight: 400;
+  --body-sm-line-height: 18px;
+  --body-sm-letter-spacing: 0;
+  --body-sm-strong-font-family: var(--font-family-default);
+  --body-sm-strong-font-size: 12px;
+  --body-sm-strong-font-weight: 500;
+  --body-sm-strong-line-height: 18px;
+  --body-sm-strong-letter-spacing: 0;
+
+  --body-xs-font-family: var(--font-family-default);
+  --body-xs-font-size: 11px;
+  --body-xs-font-weight: 400;
+  --body-xs-line-height: 16px;
+  --body-xs-letter-spacing: 0;
+  --body-xs-strong-font-family: var(--font-family-default);
+  --body-xs-strong-font-size: 11px;
+  --body-xs-strong-font-weight: 500;
+  --body-xs-strong-line-height: 16px;
+  --body-xs-strong-letter-spacing: 0;
+
+  --body-lg-font-family: var(--font-family-default);
+  --body-lg-font-size: 16px;
+  --body-lg-font-weight: 400;
+  --body-lg-line-height: 24px;
+  --body-lg-letter-spacing: -0.02em;
+
+  --heading-3xs-font-family: var(--font-family-default);
+  --heading-3xs-font-size: 12px;
+  --heading-3xs-font-weight: 600;
+  --heading-3xs-line-height: 18px;
+  --heading-3xs-letter-spacing: 0;
+  --heading-2xs-font-family: var(--font-family-default);
+  --heading-2xs-font-size: 13px;
+  --heading-2xs-font-weight: 600;
+  --heading-2xs-line-height: 20px;
+  --heading-2xs-letter-spacing: 0;
+  --heading-xs-font-family: var(--font-family-default);
+  --heading-xs-font-size: 14px;
+  --heading-xs-font-weight: 600;
+  --heading-xs-line-height: 20px;
+  --heading-xs-letter-spacing: 0;
+  --heading-sm-font-family: var(--font-family-default);
+  --heading-sm-font-size: 16px;
+  --heading-sm-font-weight: 600;
+  --heading-sm-line-height: 24px;
+  --heading-sm-letter-spacing: 0;
+  --heading-md-font-family: var(--font-family-heading);
+  --heading-md-font-size: 20px;
+  --heading-md-font-weight: 600;
+  --heading-md-line-height: 28px;
+  --heading-md-letter-spacing: 0;
+  --heading-lg-font-family: var(--font-family-heading);
+  --heading-lg-font-size: 22px;
+  --heading-lg-font-weight: 600;
+  --heading-lg-line-height: 30px;
+  --heading-lg-letter-spacing: 0;
+  --heading-xl-font-family: var(--font-family-heading);
+  --heading-xl-font-size: 24px;
+  --heading-xl-font-weight: 600;
+  --heading-xl-line-height: 32px;
+  --heading-xl-letter-spacing: 0;
+
+  /* 表格表头 11px uppercase（TraeWork 表格纪律） */
+  --table-head-font-family: var(--font-family-default);
+  --table-head-font-size: 11px;
+  --table-head-font-weight: 600;
+  --table-head-line-height: 16px;
+  --table-head-letter-spacing: 0.3px;
+
+  --code-editor-font-size: 13px;
+  --code-editor-font-weight: 450;
+  --code-editor-line-height: 20px;
+  --code-text: #17181A;
+  --code-doc: #626568;
+  --code-link: #4B3FE3;
+  --code-number: #EF720D;
+  --code-action: #4B3FE3;
+  --code-instruction: #624AFF;
+  --code-function: #E3474C;
+  --code-constant: #2F74FF;
+  --code-parameter: #199A4D;
+  --code-attribute: #EF720D;
+  --code-tag: #E3474C;
+
+  /* ==========================================================================
+     §5  动效 · TraeWork（120ms 交互 / 200ms 状态 / 300ms 布局）
+     ========================================================================== */
+  --dur-fast: 0.12s;
+  --dur-normal: 0.2s;
+  --dur-slow: 0.3s;
+  --ease-out: cubic-bezier(0, 0, .2, 1);
+  --ease-out-strong: cubic-bezier(.23, 1, .32, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+
+  /* ==========================================================================
+     §6  图标尺寸 · TraeWork（默认 16，紧凑 14，大型 24）
+     ========================================================================== */
+  --icon-size-12: 12px;
+  --icon-size-14: 14px;
+  --icon-size-16: 16px;
+  --icon-size-20: 20px;
+  --icon-size-24: 24px;
+
+  /* ==========================================================================
+     §7  布局尺寸
+     --------------------------------------------------------------------------
+     侧栏尺寸令牌的**真源**是 TraeWorkDesign/colors_and_type.css 的 sidebar 段
+     与 SKILL.zh.md「侧边栏纪律」章节。本原型不直接 link 规范的 css
+     （那会把整套 TraeWork token 重复引入），故在此镜像声明并在注释中标明出处。
+     修改任一侧必须同步另一侧——见 HANDOVER §19。
+     ========================================================================== */
+  --layout-winbar: 40px;               /* 窗口标题栏 */
+  --layout-sidebar: 240px;             /* ← 规范：侧栏默认宽 */
+  --layout-sidebar-min: 200px;         /* ← 规范：拖拽最小宽 */
+  --layout-sidebar-max: 300px;         /* ← 规范：拖拽最大宽 */
+  --layout-sidebar-collapsed: 72px;    /* ← 规范：折叠态 rail */
+  --layout-page-gap: var(--spacer-8);  /* 页面卡与壳之间的留白 */
+  --row-table: 44px;                   /* 表格行高 */
+  --control-h: 32px;                   /* 控件标准高 */
+  --control-h-sm: 28px;
+  --nav-item-h: 32px;                  /* 菜单项高（2026-10-14 用户裁决：与 --sb-item-h 统一为 32px） */
+  --sb-item-h: 32px;                   /* ← 规范：会话项/项目项高 */
+  --sb-item-pad-x: 10px;               /* ← 规范：行水平内边距 */
+  --sb-item-gap: var(--spacer-8);      /* 图标↔文字间距 8px（菜单项与会话项统一） */
+  --sb-group-gap: var(--spacer-2);     /* 分组内行间距 2px */
+  --sb-foot-h: 48px;                   /* ← 规范：底栏总高（40px 行 + 8px 下留白） */
+  --sb-foot-row-h: 40px;               /* ← 底栏内用户行高（与菜单项同一垂直线） */
+  --sb-dir-count-pad-r: 4px;           /* 项目统计数右侧内边距 */
+}
+
+/* ==========================================================================
+   §8  基础重置
+   ========================================================================== */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  letter-spacing: var(--body-base-letter-spacing);
+  color: var(--text-default);
+  background: var(--bg-base-secondary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+input, textarea, select {
+  font-family: inherit;
+  border: none;
+  background: none;
+  color: inherit;
+  outline: none;
+}
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"].ds-input { text-align: right; font-variant-numeric: tabular-nums; }
+a { color: var(--text-brand); text-decoration: none; }
+h1, h2, h3, h4, h5, h6, p, figure { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+
+/* 焦点必须可见（TraeWork 无障碍纪律），使用主色描边而非辉光 */
+:focus-visible {
+  outline: 2px solid var(--border-brand);
+  outline-offset: 1px;
+  border-radius: var(--radius-4);
+}
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #D8DADD; border-radius: var(--radius-full); }
+::-webkit-scrollbar-thumb:hover { background: #C4C7CB; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* 图标：TraeWork 图标规范 —— 保留原始 SVG 几何，仅统一尺寸与着色 */
+.ico {
+  width: var(--icon-size-16);
+  height: var(--icon-size-16);
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+/* 图标着色：内联 SVG 的 fill 已在图标模块内统一替换为 currentColor，
+   尺寸由 .ico / .ico-N 控制（TraeWork 仅允许 12/14/16/18/20/24 几档） */
+.ico-12 { width: var(--icon-size-12); height: var(--icon-size-12); }
+.ico-14 { width: var(--icon-size-14); height: var(--icon-size-14); }
+.ico-18 { width: 18px; height: 18px; }
+.ico-20 { width: var(--icon-size-20); height: var(--icon-size-20); }
+.ico-24 { width: var(--icon-size-24); height: var(--icon-size-24); }
+
+/* --------------------------------------------------------------------------
+   icon mode B —— currentColor 蒙版（TraeWork Design2 新增契约）
+   语法：<span class="icon" style="--icon-url:url(assets/icons/{name}.svg)"></span>
+   父级 color 须解析为 token（var(--icon-default) / var(--text-onbrand) 等）。
+
+   注：本原型默认采用「内联 SVG」而非蒙版。原因是实测 Chrome 在 file:// 下
+   会以 CORS 拦截 CSS mask 加载外部 SVG（详见 HANDOVER §6.1），
+   蒙版写法仅在经 http 服务预览时可用。此处保留契约以支持两种用法并存。
+   -------------------------------------------------------------------------- */
+.icon[style*="--icon-url"],
+.icon--mask {
+  display: inline-block;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-url) center / contain no-repeat;
+  mask: var(--icon-url) center / contain no-repeat;
+  width: var(--icon-size-16);
+  height: var(--icon-size-16);
+  flex: none;
+}
+
+/* ==========================================================================
+   §9  TraeWork 组件层（类名与 components/index.json 契约一致）
+   ========================================================================== */
+
+/* ---------- 9.1 按钮 Button --------------------------------------------
+   层级：品牌 CTA 稀缺（每屏≤1）· secondary 中性 · ghost 无边框
+   圆角 --radius-8（控件档），高度 32 / 28（--control-h）             */
+.ds-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: var(--spacer-6);
+  height: var(--control-h);
+  padding: 0 var(--spacer-12);
+  border-radius: var(--radius-8);
+  border: 1px solid transparent;
+  cursor: pointer; user-select: none; white-space: nowrap;
+  font-family: var(--body-base-strong-font-family);
+  font-size: var(--body-base-strong-font-size);
+  line-height: var(--body-base-strong-line-height);
+  font-weight: var(--body-base-strong-font-weight);
+  letter-spacing: var(--body-base-strong-letter-spacing);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease,
+              border-color var(--dur-fast) ease, opacity var(--dur-fast) ease;
+}
+.ds-btn--sm { height: var(--control-h-sm); padding: 0 var(--spacer-10); font-size: var(--body-sm-strong-font-size); }
+.ds-btn--lg { height: 36px; padding: 0 var(--spacer-16); }
+.ds-btn[disabled], .ds-btn.is-disabled {
+  cursor: not-allowed; opacity: .5;
+}
+
+/* 主操作按钮 —— TraeWork Design2：
+   原 .ds-btn--brand 变体已并入 primary；primary 由黑底(bg-invert) 改为主色紫底。
+   规约：主操作按钮是页面上唯一常规使用品牌紫的元素，数量保持克制。 */
+.ds-btn--primary {
+  background: var(--bg-brand);
+  color: var(--text-onbrand);
+  border-color: var(--bg-brand);
+}
+.ds-btn--primary:hover { background: var(--bg-brand-hover); border-color: var(--bg-brand-hover); }
+.ds-btn--primary:active { background: var(--bg-brand-active); border-color: var(--bg-brand-active); }
+.ds-btn--primary[disabled] {
+  background: var(--bg-brand-disabled);
+  color: var(--text-onbrand);
+  border-color: transparent;
+  cursor: not-allowed;
+}
+
+/* secondary —— 中性面 + 1px 描边 */
+.ds-btn--secondary {
+  background: var(--bg-base-default);
+  color: var(--text-default);
+  border-color: var(--border-neutral-l2);
+}
+.ds-btn--secondary:hover { background: var(--bg-overlay-l1); border-color: var(--border-neutral-l3); }
+.ds-btn--secondary:active { background: var(--bg-overlay-l2); }
+
+/* ghost —— 无边框 */
+.ds-btn--ghost {
+  background: transparent; color: var(--text-secondary); border-color: transparent;
+}
+.ds-btn--ghost:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+
+/* tertiary —— 与 ghost 同级，仅保留 hover 叠加 */
+.ds-btn--tertiary { background: transparent; color: var(--text-default); border-color: transparent; }
+.ds-btn--tertiary:hover { background: var(--bg-overlay-l2); }
+
+/* link —— TraeWork Design2：品牌紫文字（非继承 text-default） */
+.ds-btn--link { background: transparent; color: var(--text-brand); border-color: transparent; padding: 0; height: auto; }
+.ds-btn--link:hover { color: var(--text-brand-hover); text-decoration: none; }
+.ds-btn--link:active { color: var(--text-brand-active); }
+
+.ds-btn--danger { background: var(--bg-base-default); color: var(--status-error-default); border-color: var(--border-neutral-l2); }
+.ds-btn--danger:hover { background: var(--status-error-surface-l1); border-color: var(--status-error-default); }
+
+/* icon button —— 32×32，圆角 8（控件档），需 aria-label */
+.ds-btn--icon {
+  width: var(--control-h); height: var(--control-h);
+  padding: 0; flex: none;
+  background: transparent; color: var(--text-secondary);
+  border-color: transparent; border-radius: var(--radius-8);
+}
+.ds-btn--icon:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+.ds-btn--icon.is-active { background: var(--bg-overlay-l2); color: var(--text-default); }
+.ds-btn--icon[disabled] { opacity: .4; cursor: not-allowed; }
+.ds-btn--icon.ds-btn--sm { width: var(--control-h-sm); height: var(--control-h-sm); }
+
+/* 按钮组 */
+.ds-btn-group { display: inline-flex; gap: var(--spacer-8); }
+.ds-btn-group--joined { gap: 0; }
+.ds-btn-group--joined .ds-btn { border-radius: 0; margin-left: -1px; }
+.ds-btn-group--joined .ds-btn:first-child { border-radius: var(--radius-8) 0 0 var(--radius-8); margin-left: 0; }
+.ds-btn-group--joined .ds-btn:last-child { border-radius: 0 var(--radius-8) var(--radius-8) 0; }
+
+/* ---------- 9.2 输入框 Input -------------------------------------------
+   高 32，圆角 8。
+   **filled 填充样式**（2026-10-15 用户裁决）：一律 `--surface-field` 填充底 + **无边框**，
+   不再使用 1px 描边表达边界。聚焦靠品牌色 2px outline + 底色加深表达，
+   hover 靠底色加深，不动描边。
+   —— 描边样式会让表单在满屏卡片里显得「框框框」，filled 更安静、更整片。 */
+.ds-input {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  min-height: var(--control-h);
+  padding: 0 var(--spacer-12);
+  background: var(--surface-field);
+  border: 0;                          /* filled：无边框 */
+  border-radius: var(--radius-8);
+  color: var(--text-default);
+  width: 100%;
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.ds-input:hover { background: var(--bg-overlay-l1); }
+/* 聚焦：2px 品牌色 outline + 底色回到纯白，形成「浮起」层次（不用边框，故用 outline） */
+.ds-input:focus-within {
+  background: var(--bg-base-default);
+  box-shadow: 0 0 0 2px var(--border-brand);
+}
+.ds-input input {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: var(--text-default); font: inherit; min-width: 0;
+}
+.ds-input input::placeholder { color: var(--text-tertiary); }
+.ds-input__icon { width: var(--icon-size-16); height: var(--icon-size-16); flex: none; color: var(--text-tertiary); }
+
+/* 裸输入（无壳，用于筛选栏内联控件） */
+.ds-input--bare {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--spacer-10);
+}
+
+/* 清除按钮（有值且非禁用时显示） */
+.ds-input__clear {
+  width: 18px; height: 18px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-4);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.ds-input__clear:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+
+/* 校验态 —— 绝不用品牌色或 placeholder 表达。
+   filled 样式下没有边框，改用 2px outline 表达错误态。 */
+.ds-input.is-error, .ds-input.is-error input { box-shadow: 0 0 0 2px var(--status-error-default); }
+.ds-input.is-warning, .ds-input.is-warning input { box-shadow: 0 0 0 2px var(--status-warning-default); }
+
+/* textarea —— 与 .ds-input 同为 filled 无边框 */
+.ds-textarea {
+  width: 100%;
+  padding: var(--spacer-8) var(--spacer-12);
+  background: var(--surface-field);
+  border: 0;                          /* filled：无边框 */
+  border-radius: var(--radius-8);
+  color: var(--text-default);
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  resize: vertical;
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.ds-textarea:hover { background: var(--bg-overlay-l1); }
+.ds-textarea:focus {
+  background: var(--bg-base-default);
+  box-shadow: 0 0 0 2px var(--border-brand);
+  outline: none;
+}
+.ds-textarea::placeholder { color: var(--text-tertiary); }
+.ds-textarea:disabled { background: var(--surface-field); color: var(--text-disabled); cursor: not-allowed; }
+
+/* ---------- 9.3 下拉 Select -------------------------------------------- */
+.ds-select-wrap { position: relative; width: 100%; display: block; }
+.ds-select {
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--spacer-32) 0 var(--spacer-12);
+  background-color: var(--surface-field);   /* filled 填充底 */
+  color: var(--text-default);
+  /* filled 样式：一律无边框。UA 默认边框必须清掉，否则会多出一圈硬边 */
+  border: 0;
+  border-radius: var(--radius-8);
+  appearance: none; -webkit-appearance: none;
+  font: inherit;
+  font-size: var(--body-base-font-size);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.ds-select:hover { background-color: var(--bg-overlay-l1); }
+.ds-select:focus {
+  background-color: var(--bg-base-default);
+  box-shadow: 0 0 0 2px var(--border-brand);
+  outline: none;
+}
+.ds-select:disabled { background-color: var(--surface-field); color: var(--text-disabled); cursor: not-allowed; }
+.ds-select__icon {
+  position: absolute; right: var(--spacer-10); top: 50%;
+  transform: translateY(-50%);
+  width: var(--icon-size-16); height: var(--icon-size-16);
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.ds-select--sm { height: var(--control-h-sm); font-size: var(--body-sm-font-size); }
+
+/* ---------- 9.4 卡片 Card ----------------------------------------------
+   白面 + 1px l2 描边 + radius-12，无投影（TraeWork 纪律）            */
+.ds-card {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  color: var(--text-default);
+}
+.ds-card__title {
+  font-size: var(--heading-sm-font-size);
+  line-height: var(--heading-sm-line-height);
+  font-weight: var(--heading-sm-font-weight);
+}
+.ds-card__desc {
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-secondary);
+}
+
+/* ---------- 9.5 标签 Tag -----------------------------------------------
+   圆角 4-6（紧凑档），高度 20，状态底为 12% tint                    */
+.ds-tag {
+  display: inline-flex; align-items: center; gap: var(--spacer-4);
+  height: 20px;
+  padding: 0 var(--spacer-8);
+  border-radius: var(--radius-4);
+  font-size: var(--body-xs-font-size);
+  line-height: var(--body-xs-line-height);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  border: none;
+}
+.ds-tag--neutral { background: var(--surface-field); color: var(--text-secondary); }
+.ds-tag--brand { background: var(--bg-brand-soft); color: var(--text-brand); }
+.ds-tag--run { background: var(--cpd-run-soft); color: var(--cpd-run); }
+.ds-tag--info { background: var(--status-primary-surface-l1); color: var(--status-primary-default); }
+.ds-tag--success { background: var(--status-success-surface-l1); color: var(--status-success-default); }
+.ds-tag--warning { background: var(--status-warning-surface-l1); color: var(--status-warning-default); }
+.ds-tag--error { background: var(--status-error-surface-l1); color: var(--status-error-default); }
+
+/* 计数胶囊 */
+.ds-tag.num {
+  margin-left: var(--spacer-6);
+  min-width: 18px; height: 18px; padding: 0 var(--spacer-6);
+  display: inline-grid; place-items: center; vertical-align: middle;
+  border-radius: var(--radius-full);
+  background: var(--bg-overlay-l2); color: var(--text-secondary);
+  font-family: var(--font-family-metric);
+  font-size: var(--body-xs-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态圆点 */
+.dot { width: 6px; height: 6px; border-radius: var(--radius-full); flex: none; display: inline-block; }
+.dot--run { background: var(--cpd-run); }
+.dot--success { background: var(--status-success-default); }
+.dot--warning { background: var(--status-warning-default); }
+.dot--error { background: var(--status-error-default); }
+.dot--info { background: var(--status-primary-default); }
+.dot--neutral { background: var(--text-tertiary); }
+
+/* ---------- 9.6 开关 Switch --------------------------------------------
+   拨动即生效，不配保存按钮；行内标签须写清对立态                    */
+.ds-switch {
+  position: relative; display: inline-flex;
+  width: 32px; height: 18px;
+  background: var(--bg-overlay-l3);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: background var(--dur-normal) ease, border-color var(--dur-normal) ease;
+  flex: none;
+}
+.ds-switch input { display: none; }
+.ds-switch__thumb {
+  position: absolute; top: 2px; left: 2px;
+  width: 12px; height: 12px;
+  background: var(--bg-base-default);
+  border-radius: var(--radius-full);
+  transition: left var(--dur-normal) ease;
+}
+.ds-switch input:checked ~ .ds-switch__thumb { left: 16px; }
+.ds-switch:has(input:checked) { background: var(--bg-brand); border-color: var(--bg-brand); }
+.ds-switch:has(input:checked) .ds-switch__thumb { background: var(--text-onbrand); }
+.ds-switch:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+
+/* 开关行：标签 + 开关 + 当前态说明 */
+.ds-switch-row { display: inline-flex; align-items: center; gap: var(--spacer-8); }
+.ds-switch-row__state { font-size: var(--body-sm-font-size); color: var(--text-tertiary); }
+
+/* ---------- 9.7 单选 / 复选 --------------------------------------------
+   2-5 个互斥需并列比较 → radio（圆形 dot + 中心实心点）
+   配合提交的多选集合 → check（方形 box + 对勾）                */
+.ds-radio {
+  display: inline-flex; align-items: center; gap: var(--spacer-8);
+  min-height: 40px;
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+  cursor: pointer; user-select: none;
+}
+.ds-radio input { display: none; }
+/* 契约类名为 __dot（圆形），非 __box */
+.ds-radio__dot {
+  width: 16px; height: 16px; flex: none;
+  border: 1px solid var(--border-neutral-l2);
+  background: var(--bg-base-default);
+  border-radius: var(--radius-full);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: border-color var(--dur-fast) ease;
+}
+.ds-radio input:checked + .ds-radio__dot { border-color: var(--bg-brand); }
+.ds-radio input:checked + .ds-radio__dot::after {
+  content: ""; width: 10px; height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-brand);
+}
+.ds-radio__text { display: flex; flex-direction: column; gap: 2px; }
+.ds-radio__desc { font-size: var(--body-sm-font-size); color: var(--text-tertiary); }
+
+.ds-check { display: inline-flex; align-items: center; gap: var(--spacer-8); cursor: pointer; }
+.ds-check input { display: none; }
+.ds-check__box {
+  width: 16px; height: 16px; flex: none;
+  border: 1px solid var(--border-neutral-l3);
+  background: var(--bg-base-default);
+  border-radius: var(--radius-4);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-onbrand);
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.ds-check input:checked + .ds-check__box { background: var(--bg-brand); border-color: var(--bg-brand); }
+.ds-check input:checked + .ds-check__box::after {
+  content: ""; width: 8px; height: 4px;
+  border-left: 2px solid var(--text-onbrand); border-bottom: 2px solid var(--text-onbrand);
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+
+/* ---------- 9.8 标签页 Tabs ---------------------------------------------
+   选中态中性叠加 + ink 文字，下划线用 --icon-default（非品牌色）      */
+.ds-tabs {
+  display: flex; gap: var(--spacer-24);
+  border-bottom: 1px solid var(--border-neutral-l1);
+}
+.ds-tab {
+  display: inline-flex; align-items: center;
+  padding: var(--spacer-12) 0;
+  background: transparent; border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  font-weight: var(--font-weight-medium);
+  position: relative;
+  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.ds-tab:hover { color: var(--text-default); }
+.ds-tab.is-active { color: var(--text-default); }
+.ds-tab.is-active::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px;
+  height: 2px; background: var(--icon-default);
+}
+
+/* ---------- 9.9 分段控件 Segmented（视图切换等二态互斥） --------------- */
+.ds-segmented {
+  display: inline-flex; padding: 2px;
+  background: var(--surface-field);
+  border-radius: var(--radius-8);
+}
+.ds-segmented button {
+  display: inline-flex; align-items: center; gap: var(--spacer-6);
+  height: 26px; padding: 0 var(--spacer-10);
+  border-radius: var(--radius-6);
+  font-size: var(--body-sm-strong-font-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.ds-segmented button:hover { color: var(--text-default); }
+.ds-segmented button.is-active {
+  background: var(--bg-base-default);
+  color: var(--text-default);
+}
+
+/* ---------- 9.10 表格 Table ---------------------------------------------
+   TraeWork 表格纪律：吸顶表头（inset box-shadow 分隔，不用 border-bottom）
+   · 行分隔线 · 行内状态标签 · 表格下方单处分页 · 行数并入分页 · 不整行染色 */
+.ds-table-card {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+.ds-table-scroll { overflow: auto; max-height: 520px; }
+.ds-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.ds-table th, .ds-table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: 0 var(--spacer-16);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  white-space: nowrap;
+}
+.ds-table thead th {
+  position: sticky; top: 0; z-index: 2;
+  height: 36px;
+  background: var(--bg-base-default);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l2);
+  font-family: var(--table-head-font-family);
+  font-size: var(--table-head-font-size);
+  font-weight: var(--table-head-font-weight);
+  line-height: var(--table-head-line-height);
+  letter-spacing: var(--table-head-letter-spacing);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.ds-table tbody td {
+  height: var(--row-table);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+  color: var(--text-default);
+}
+.ds-table tbody tr:last-child td { box-shadow: none; }
+.ds-table tbody tr:hover td { background: var(--bg-overlay-l1); }
+/* 无斑马纹：TraeWork 靠行分隔线，不做整行染色 */
+.ds-table .col-actions { text-align: right; }
+.ds-table .cell-actions {
+  display: inline-flex; align-items: center; gap: var(--spacer-2);
+  opacity: 0; transition: opacity var(--dur-fast) ease;
+}
+.ds-table tbody tr:hover .cell-actions { opacity: 1; }
+.ds-table .cell-actions:focus-within { opacity: 1; }
+.ds-table .td-muted { color: var(--text-secondary); }
+.ds-table .td-mono {
+  font-family: var(--code-editor-font-family);
+  font-size: var(--body-sm-font-size);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.ds-table .td-num { font-family: var(--font-family-metric); font-variant-numeric: tabular-nums; }
+.ds-table .td-strong { font-weight: var(--font-weight-medium); }
+
+/* ---------- 9.11 分页 Pagination（单处，行数并入） -------------------- */
+.ds-pagination {
+  display: inline-flex; align-items: center; gap: var(--spacer-4);
+}
+.ds-pagination__item {
+  min-width: 28px; height: var(--control-h-sm);
+  padding: 0 var(--spacer-8);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-base-default);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-8);
+  font-family: var(--body-sm-font-family);
+  font-size: var(--body-sm-font-size);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.ds-pagination__item:hover { background: var(--bg-overlay-l1); color: var(--text-default); }
+/* 当前页：中性叠加，非品牌填充 */
+.ds-pagination__item.is-active {
+  background: var(--bg-overlay-l2);
+  color: var(--text-default);
+  border-color: var(--border-neutral-l3);
+}
+.ds-pagination__item[disabled] { opacity: .4; cursor: not-allowed; }
+.ds-pagination__range {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.ds-table-foot {
+  display: flex; align-items: center;
+  padding: var(--spacer-12) var(--spacer-16);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+
+/* ---------- 9.12 菜单 Menu（浮层，保留契约自带浮起投影） --------------- */
+.ds-menu {
+  display: flex; flex-direction: column; gap: var(--spacer-2);
+  background: var(--bg-menu);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-8);
+  min-width: 200px;
+  color: var(--text-default);
+  box-shadow: 0 12px 32px rgba(31, 33, 36, .12), 0 2px 8px rgba(31, 33, 36, .08);
+}
+.ds-menu__item {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  min-height: var(--control-h);
+  padding: var(--spacer-6) var(--spacer-8);
+  border-radius: var(--radius-8);
+  color: var(--text-default);
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size);
+  cursor: pointer;
+}
+.ds-menu__item:hover { background: var(--bg-overlay-l2); }
+.ds-menu__item.is-active { background: var(--bg-overlay-l2); }
+.ds-menu__icon { width: var(--icon-size-16); height: var(--icon-size-16); flex: none; color: var(--text-secondary); }
+.ds-menu__shortcut {
+  margin-left: auto;
+  font-family: var(--code-editor-font-family);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-tertiary);
+}
+.ds-menu__divider { height: 1px; margin: var(--spacer-6) 0; background: var(--border-neutral-l1); }
+.ds-menu__group-label {
+  padding: var(--spacer-6) var(--spacer-8) var(--spacer-2);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-tertiary);
+}
+
+/* ---------- 9.13 弹窗 Dialog ------------------------------------------- */
+.ds-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(31, 33, 36, .32);
+  display: flex; align-items: center; justify-content: center;
+  animation: ds-fade-in var(--dur-normal) ease both;
+}
+.ds-backdrop[hidden] { display: none; }
+.ds-dialog {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  width: 100%; max-width: 520px;
+  overflow: hidden;
+  color: var(--text-default);
+  box-shadow: 0 24px 64px rgba(31, 33, 36, .14), 0 4px 16px rgba(31, 33, 36, .08);
+  animation: ds-pop-in var(--dur-normal) var(--ease-out-strong) both;
+}
+.ds-dialog--wide { max-width: 680px; }
+.ds-dialog__head {
+  padding: var(--spacer-16) var(--spacer-20);
+  display: flex; align-items: center; justify-content: space-between;
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+}
+.ds-dialog__title {
+  font-size: var(--heading-sm-font-size);
+  line-height: var(--heading-sm-line-height);
+  font-weight: var(--heading-sm-font-weight);
+}
+.ds-dialog__body {
+  padding: var(--spacer-16) var(--spacer-20);
+  max-height: 60vh; overflow-y: auto;
+}
+.ds-dialog__foot {
+  padding: var(--spacer-12) var(--spacer-20);
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--spacer-8);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+  background: var(--bg-base-default);
+}
+.ds-dialog__close { margin-right: calc(var(--spacer-4) * -1); }
+
+/* ---------- 9.14 提示条 Alert ------------------------------------------ */
+.ds-alert {
+  display: flex; align-items: flex-start; gap: var(--spacer-8);
+  padding: var(--spacer-12) var(--spacer-16);
+  border: 1px solid var(--border-neutral-l2);
+  background: var(--bg-base-default);
+  border-radius: var(--radius-8);
+  color: var(--text-default);
+}
+.ds-alert__icon { width: var(--icon-size-16); height: var(--icon-size-16); flex: none; margin-top: 2px; }
+.ds-alert__title { font-size: var(--body-base-strong-font-size); font-weight: var(--font-weight-medium); }
+.ds-alert__desc { font-size: var(--body-sm-font-size); color: var(--text-secondary); margin-top: 2px; }
+.ds-alert--info { background: var(--status-primary-surface-l1); border-color: transparent; }
+.ds-alert--info .ds-alert__icon { color: var(--status-primary-default); }
+.ds-alert--warning { background: var(--status-warning-surface-l1); border-color: transparent; }
+.ds-alert--warning .ds-alert__icon { color: var(--status-warning-default); }
+.ds-alert--success { background: var(--status-success-surface-l1); border-color: transparent; }
+.ds-alert--success .ds-alert__icon { color: var(--status-success-default); }
+.ds-alert--danger { background: var(--status-error-surface-l1); border-color: transparent; }
+.ds-alert--danger .ds-alert__icon { color: var(--status-error-default); }
+
+/* ---------- 9.15 空态 Empty -------------------------------------------- */
+.ds-empty {
+  display: flex; flex-direction: column; align-items: center;
+  padding: var(--spacer-40) var(--spacer-24);
+  color: var(--text-tertiary);
+  text-align: center;
+  border: 1px dashed var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+}
+.ds-empty__icon { width: var(--icon-size-24); height: var(--icon-size-24); color: var(--text-tertiary); margin-bottom: var(--spacer-12); }
+.ds-empty__title { font-size: var(--body-base-strong-font-size); font-weight: var(--font-weight-medium); color: var(--text-secondary); }
+.ds-empty__desc { font-size: var(--body-sm-font-size); margin-top: var(--spacer-4); }
+
+/* ---------- 9.16 进度条 Progress --------------------------------------- */
+.ds-progress {
+  height: 4px; width: 100%;
+  background: var(--bg-overlay-l2);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.ds-progress__bar { height: 100%; background: var(--bg-brand); border-radius: var(--radius-full); transition: width var(--dur-slow) var(--ease-out); }
+/* TraeWork Design2：进度条填充统一主题色，原 .ds-progress--brand 变体已冗余移除 */
+.ds-progress--success .ds-progress__bar { background: var(--status-success-default); }
+
+/* ---------- 9.17 头像 Avatar -------------------------------------------- */
+.ds-avatar {
+  width: 28px; height: 28px; flex: none;
+  border-radius: var(--radius-full);
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: var(--body-sm-strong-font-size);
+  font-weight: var(--font-weight-medium);
+}
+.ds-avatar--sm { width: 20px; height: 20px; font-size: var(--body-xs-font-size); }
+.ds-avatar--lg { width: 36px; height: 36px; font-size: var(--heading-xs-font-size); }
+
+/* ---------- 9.18 代码 / 键盘 ------------------------------------------- */
+.ds-code {
+  font-family: var(--code-editor-font-family);
+  font-size: var(--code-editor-font-size);
+  line-height: var(--code-editor-line-height);
+  font-weight: var(--code-editor-font-weight);
+  color: var(--code-text);
+  background: var(--surface-inset);
+  border-radius: var(--radius-4);
+  padding: 1px var(--spacer-6);
+  white-space: nowrap;
+}
+.ds-kbd {
+  display: inline-flex; align-items: center;
+  min-width: 18px; height: 18px;
+  padding: 0 var(--spacer-4);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-4);
+  background: var(--bg-base-default);
+  font-family: var(--code-editor-font-family);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-secondary);
+}
+
+/* ---------- 9.19 面包屑 Breadcrumb ------------------------------------- */
+.ds-breadcrumb {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+}
+.ds-breadcrumb a { color: var(--text-tertiary); }
+.ds-breadcrumb a:hover { color: var(--text-default); }
+.ds-breadcrumb__sep { color: var(--border-neutral-l3); }
+.ds-breadcrumb__current { color: var(--text-secondary); font-weight: var(--font-weight-medium); }
+
+/* ---------- 9.20 Stat / KPI 卡片（TraeWork 强制复合模式） -------------
+   图标 tile 居左 + 右对齐文字块 + delta 为状态胶囊                 */
+.ds-stat {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--spacer-12);
+  padding: var(--spacer-16) var(--spacer-20);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+}
+.ds-stat__tile {
+  width: 40px; height: 40px; flex: none;
+  border-radius: var(--radius-8);          /* 锐 tile（8）· 软 card（12） */
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+}
+.ds-stat__tile--success { background: var(--status-success-surface-l1); color: var(--status-success-default); }
+.ds-stat__tile--warning { background: var(--status-warning-surface-l1); color: var(--status-warning-default); }
+.ds-stat__tile--info { background: var(--status-primary-surface-l1); color: var(--status-primary-default); }
+.ds-stat__tile--neutral { background: var(--surface-field); color: var(--text-secondary); }
+.ds-stat__body {
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--spacer-2);
+  text-align: right;                       /* 右对齐块 */
+  margin-left: auto;
+}
+.ds-stat__label { font-size: var(--body-sm-font-size); color: var(--text-tertiary); }
+.ds-stat__value {
+  font-family: var(--font-family-metric);
+  font-size: var(--heading-xl-font-size);
+  line-height: var(--heading-xl-line-height);
+  font-weight: var(--heading-xl-font-weight);
+  font-variant-numeric: tabular-nums;
+}
+.ds-stat__delta {
+  display: inline-flex; align-items: center; gap: var(--spacer-4);
+  padding: 2px var(--spacer-8);
+  border-radius: var(--radius-full);
+  background: var(--surface-field);
+  color: var(--text-tertiary);
+  font-size: var(--body-xs-font-size);
+}
+.ds-stat__delta--up { background: var(--status-success-surface-l1); color: var(--status-success-default); }
+.ds-stat__delta--down { background: var(--status-error-surface-l1); color: var(--status-error-default); }
+
+/* ---------- 9.21 筛选栏 Filter bar（TraeWork 强制复合模式） -----------
+   紧凑单行、行内 label+control、承载于 ds-card、操作右对齐            */
+.ds-filterbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacer-12);
+  padding: var(--spacer-12) var(--spacer-16);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+}
+.ds-field {
+  display: inline-flex; align-items: center; gap: var(--spacer-8);
+}
+.ds-field__label {
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.ds-field__control { min-width: 150px; display: inline-flex; }
+.ds-filterbar__actions { margin-left: auto; display: inline-flex; align-items: center; gap: var(--spacer-8); }
+
+/* ---------- 9.22 表单 Form（标签行内左置，全系统统一） ----------------
+   TraeWork：短提示置于控件下方；说明不放label 里                    */
+.ds-form { display: flex; flex-direction: column; }
+.ds-form__row {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  align-items: center;
+  gap: var(--spacer-16);
+  padding: var(--spacer-12) 0;
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.ds-form__row:first-child { box-shadow: none; }
+.ds-form__row--top { align-items: start; }
+.ds-form__label {
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+  line-height: var(--body-base-line-height);
+}
+.ds-form__control { min-width: 0; display: flex; align-items: center; gap: var(--spacer-8); }
+.ds-form__control--stack { flex-direction: column; align-items: stretch; gap: var(--spacer-6); }
+.ds-form__help { font-size: var(--body-sm-font-size); color: var(--text-tertiary); }
+.ds-form__unit { font-size: var(--body-sm-font-size); color: var(--text-tertiary); flex: none; }
+
+/* ==========================================================================
+   §10  动效 keyframes + reduced-motion
+   ========================================================================== */
+@keyframes ds-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ds-pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(.995); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ds-spin { to { transform: rotate(360deg); } }
+@keyframes ds-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@keyframes ds-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   §11  Toast（临时反馈，克制）
+   ========================================================================== */
+.toast-host {
+  position: fixed; left: 50%; bottom: var(--spacer-32);
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex; flex-direction: column; gap: var(--spacer-8);
+  align-items: center;
+  pointer-events: none;
+}
+.toast {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  max-width: 460px;
+  padding: var(--spacer-8) var(--spacer-16);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-8);
+  box-shadow: 0 12px 32px rgba(31, 33, 36, .12), 0 2px 8px rgba(31, 33, 36, .08);
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+  animation: ds-pop-in var(--dur-normal) var(--ease-out-strong) both;
+}
+.toast__icon { width: var(--icon-size-16); height: var(--icon-size-16); flex: none; color: var(--text-secondary); }

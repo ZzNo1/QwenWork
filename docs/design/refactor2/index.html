@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QwenPaw Console — refactor2 原型索引</title>
+<link rel="stylesheet" href="assets/tw-tokens.css?v=20261014h" />
+<style>
+  body { background: var(--bg-base-secondary); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: var(--spacer-48) var(--spacer-32) var(--spacer-64); }
+  .hd { margin-bottom: var(--spacer-32); }
+  .hd h1 {
+    font-family: var(--heading-lg-font-family);
+    font-size: var(--heading-lg-font-size);
+    line-height: var(--heading-lg-line-height);
+    font-weight: var(--heading-lg-font-weight);
+    color: var(--text-default);
+  }
+  .hd p { margin-top: var(--spacer-8); color: var(--text-secondary); }
+  .srcs { display: flex; gap: var(--spacer-8); margin-top: var(--spacer-16); flex-wrap: wrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--spacer-16); }
+  .link-card {
+    display: block;
+    background: var(--bg-base-default);
+    border: 1px solid var(--border-neutral-l2);
+    border-radius: var(--radius-12);
+    padding: var(--spacer-20);
+    color: inherit;
+    transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+  }
+  .link-card:hover { border-color: var(--border-neutral-l3); background: var(--bg-overlay-l1); }
+  .lc-ico {
+    width: 36px; height: 36px;
+    border-radius: var(--radius-8);
+    background: var(--bg-brand-soft); color: var(--text-brand);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: var(--spacer-12);
+  }
+  .lc-title { font-size: var(--heading-2xs-font-size); font-weight: var(--heading-2xs-font-weight); color: var(--text-default); }
+  .lc-desc { font-size: var(--body-sm-font-size); color: var(--text-secondary); margin-top: var(--spacer-4); }
+  .card { margin-top: var(--spacer-32); padding: var(--spacer-20); }
+  .card h2 { font-size: var(--heading-xs-font-size); font-weight: var(--heading-xs-font-weight); margin-bottom: var(--spacer-12); color: var(--text-default); }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--spacer-12); }
+  .sw-row { display: flex; align-items: center; gap: var(--spacer-8); }
+  .sw-chip { width: 28px; height: 28px; border-radius: var(--radius-4); border: 1px solid var(--border-neutral-l2); flex: none; }
+  .sw-name { font-size: var(--body-sm-font-size); color: var(--text-default); }
+  .sw-hex { font-family: var(--code-editor-font-family); font-size: var(--body-xs-font-size); color: var(--text-tertiary); }
+  table.spec { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--body-sm-font-size); }
+  table.spec th, table.spec td { text-align: left; padding: var(--spacer-8) var(--spacer-12); box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1); }
+  table.spec th { font-size: var(--table-head-font-size); text-transform: uppercase; letter-spacing: var(--table-head-letter-spacing); color: var(--text-tertiary); font-weight: var(--table-head-font-weight); }
+  code.k { font-family: var(--code-editor-font-family); font-size: var(--body-xs-font-size); background: var(--surface-inset); border-radius: var(--radius-4); padding: 1px 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <h1>QwenPaw Console — refactor2 重构原型</h1>
+    <p>以 TraeWork Design System 为骨架、QwenPaw Design System 为主题色来源，对 <code class="k">refactor-page</code> 的五页排版做一次规范对齐重构。refactor-page 原页面未做任何改动。</p>
+    <div class="srcs">
+      <span class="ds-tag ds-tag--brand">主题色 · QwenPaw Design System.pdf</span>
+      <span class="ds-tag ds-tag--info">其余规约 · TraeWork Design2</span>
+      <span class="ds-tag ds-tag--neutral">仅浅色模式</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <a class="link-card" href="pages/chat.html">
+      <div class="lc-ico"><span data-ico="ai" data-size="18"></span></div>
+      <div class="lc-title">会话 · 聊天</div>
+      <div class="lc-desc">思维链折叠 · 工具卡 · 五态任务行 · 审批卡 · 引用 · 输入框</div>
+    </a>
+    <a class="link-card" href="pages/cron-jobs.html">
+      <div class="lc-ico"><span data-ico="clock" data-size="18"></span></div>
+      <div class="lc-title">定时任务</div>
+      <div class="lc-desc">KPI 卡· 筛选栏 · 列表/日历双视图 · 执行记录弹窗</div>
+    </a>
+    <a class="link-card" href="pages/models.html">
+      <div class="lc-ico"><span data-ico="brain" data-size="18"></span></div>
+      <div class="lc-title">模型</div>
+      <div class="lc-desc">默认 LLM 条 · 提供商卡片网格 · 云端/本地双 Tab</div>
+    </a>
+    <a class="link-card" href="pages/agent-config.html">
+      <div class="lc-ico"><span data-ico="sliders" data-size="18"></span></div>
+      <div class="lc-title">运行配置</div>
+      <div class="lc-desc">5 Tab · 行内左置标签表单 · 开关即时生效 · 吸底操作栏</div>
+    </a>
+    <a class="link-card" href="pages/settings.html">
+      <div class="lc-ico"><span data-ico="settings" data-size="18"></span></div>
+      <div class="lc-title">设置中心</div>
+      <div class="lc-desc">设置侧栏 3 组 19 项 · 专属面板 + 通用回填卡</div>
+    </a>
+    <a class="link-card" href="pages/card-spec.html">
+      <div class="lc-ico"><span data-ico="card" data-size="18"></span></div>
+      <div class="lc-title">卡片规范</div>
+      <div class="lc-desc">A/B/C 三档量测规格 · 状态矩阵 · 详情面板（CARD-SPEC）</div>
+    </a>
+  </div>
+
+  <div class="ds-card card">
+    <h2>规范单一真源</h2>
+    <table class="spec">
+      <thead>
+        <tr><th>规范</th><th>覆盖范围</th><th>可视化核对页</th><th>无头验证</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code class="k">SIDEBAR-SPEC.md</code></td>
+          <td>窗口标题栏 · 主视图侧栏 · 设置侧栏 · 会话列表 · 折叠态 · 图标来源</td>
+          <td><a href="pages/chat.html">聊天页</a> / <a href="pages/settings.html">设置页</a>（侧栏本体即示例）</td>
+          <td><code class="k">verify-sidebar.js</code>（208 项断言）</td>
+        </tr>
+        <tr>
+          <td><code class="k">CARD-SPEC.md</code></td>
+          <td>A 大卡片 / B 中卡片 / C 小卡片 · 状态矩阵 · 详情面板 · 网格响应</td>
+          <td><a href="pages/card-spec.html">卡片规范页</a></td>
+          <td><code class="k">verify-card.js</code>（72 项断言）</td>
+        </tr>
+        <tr>
+          <td><code class="k">tw-tokens.css</code></td>
+          <td>尺寸 / 颜色 / 间距 / 字号令牌，两份规范共享的唯一真源</td>
+          <td>本页下方色板</td>
+          <td>—</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="ds-card card">
+    <h2>主题色（来源：QwenPaw Design System.pdf）</h2>
+    <div class="swatches">
+      <div class="sw-row"><span class="sw-chip" style="background:#4B3FE3"></span><div><div class="sw-name">accent</div><div class="sw-hex">#4B3FE3</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#6A6FFF"></span><div><div class="sw-name">accent-hover</div><div class="sw-hex">#6A6FFF</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#E9E8FC"></span><div><div class="sw-name">accent-soft</div><div class="sw-hex">#E9E8FC</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#624AFF"></span><div><div class="sw-name">run 运行态</div><div class="sw-hex">#624AFF</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#199A4D"></span><div><div class="sw-name">success</div><div class="sw-hex">#199A4D</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#EF720D"></span><div><div class="sw-name">warning</div><div class="sw-hex">#EF720D</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#E3474C"></span><div><div class="sw-name">error</div><div class="sw-hex">#E3474C</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#2F74FF"></span><div><div class="sw-name">info</div><div class="sw-hex">#2F74FF</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#1F2124"></span><div><div class="sw-name">ink-1</div><div class="sw-hex">#1F2124</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#F1F2F3"></span><div><div class="sw-name">canvas 画布</div><div class="sw-hex">#F1F2F3</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#FAFAFB"></span><div><div class="sw-name">page 页面卡</div><div class="sw-hex">#FAFAFB</div></div></div>
+      <div class="sw-row"><span class="sw-chip" style="background:#ECEDEF"></span><div><div class="sw-name">border-base</div><div class="sw-hex">#ECEDEF</div></div></div>
+    </div>
+  </div>
+
+  <div class="ds-card card">
+    <h2>相对 refactor-page 的关键改动</h2>
+    <table class="spec">
+      <thead>
+        <tr><th>维度</th><th>refactor-page</th><th>refactor2（本版）</th><th>依据</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>窗口页面卡圆角</td><td>14px（window 档）</td><td>12px（card 档）</td><td>TraeWork 三级圆角</td></tr>
+        <tr><td>卡片投影</td><td>四级 hairline 投影</td><td>全部去除，仅靠 1px 描边 + 表面明度差</td><td>TraeWork 表面纪律</td></tr>
+        <tr><td>侧栏/标签页选中态</td><td>accent-soft 底 + 主色文字</td><td>中性叠加底 + ink-1 文字</td><td>TraeWork 中性叠加纪律</td></tr>
+        <tr><td>表格</td><td>斑马纹整行染色</td><td>仅行分隔线，状态用标签表达</td><td>TraeWork 表格纪律</td></tr>
+        <tr><td>分页</td><td>独立 pager 条</td><td>并入表格下方单处，行数并入分页区</td><td>TraeWork 表格纪律</td></tr>
+        <tr><td>表单标签</td><td>行内左置 + 上方堆叠混用</td><td>全系统统一行内左置</td><td>TraeWork 标签位置一致性</td></tr>
+        <tr><td>工具条</td><td>裸工具条</td><td>紧凑单行行内 label+control 的筛选卡</td><td>TraeWork 筛选栏强制模式</td></tr>
+        <tr><td>页面标题</td><td>多处区块标题</td><td>一页仅一个页面级标题</td><td>TraeWork 无冗余标题</td></tr>
+        <tr><td>图标</td><td>内联手绘 16px stroke</td><td>TraeWork 本地 SVG 内联，currentColor 着色</td><td>TraeWork 图标规范</td></tr>
+        <tr><td>正文基准</td><td>13px</td><td>14px / 20px（body-base）</td><td>TraeWork 产品基线</td></tr>
+        <tr><td>深色模式</td><td>外壳预览式深色</td><td>仅浅色</td><td>TraeWork @light-only</td></tr>
+        <tr><td>指标卡</td><td>4 张独立大卡，高约 100px，内部空档大</td><td>单张概览卡 + 分隔线，高 73px</td><td>TraeWork「每卡一层白表面」</td></tr>
+        <tr><td>目录视图</td><td>目录行静态、不可展开</td><td>目录可展开收起，会话缩进带引导线</td><td>需求补齐</td></tr>
+        <tr><td>设置联动</td><td>无 href 的项点了只弹 toast</td><td>跳 settings.html?sel= 定位对应面板</td><td>需求补齐</td></tr>
+        <tr><td>主操作按钮</td><td>黑底 primary + 独立品牌 CTA</td><td>primary 即品牌紫主按钮</td><td>TraeWork Design2</td></tr>
+        <tr><td>单选控件</td><td>误用方形 box + 对勾</td><td><span style="font-family:var(--code-editor-font-family);font-size:12px">.ds-radio__dot</span> 圆形点</td><td>Design2 组件契约</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script src="assets/icons.js?v=20261014h"></script>
+<script src="assets/shell.js?v=20261014h"></script>
+<script>hydrateIcons();</script>
+</body>
+</html>

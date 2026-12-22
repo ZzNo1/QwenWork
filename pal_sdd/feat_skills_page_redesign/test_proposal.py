@@ -1,0 +1,113 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+
+BASE = Path("E:/AI/github/QwenPaw/pal_sdd/feat_skills_page_redesign/mockup-v1-proposal.html").as_uri()
+results = []
+errors = []
+
+def check(name, cond, detail=""):
+    results.append((name, bool(cond), detail))
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel="chrome", headless=True)
+    page = browser.new_page(viewport={"width": 1240, "height": 900})
+    page.on("console", lambda m: errors.append(("console", m.type, m.text)) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(("pageerror", str(e))))
+
+    page.goto(BASE + "?open=p1")
+    page.wait_for_timeout(500)
+    check("详情弹窗可见", page.locator("#pmModal").is_visible())
+    check("技能名", page.locator("#pmName").inner_text() == "doc_outline")
+    check("类型标签", page.locator("#pmKind").inner_text() == "新建技能")
+    check("置信度", "86%" in page.locator("#pmConf").inner_text())
+    check("来源经验", "4 条经验" in page.locator("#pmSourceMeta").inner_text())
+    check("描述存在", "20MB" in page.locator("#pmDesc").inner_text())
+    check("预览含分片流程", "大文件分片上传" in page.locator("#pmText").inner_text())
+    check("评审原因", "重试成本" in page.locator("#pmRationale").inner_text())
+    check("应用影响", "新建技能" in page.locator("#pmImpactText").inner_text())
+
+    page.click("#pmApply")
+    page.wait_for_timeout(150)
+    check("应用确认出现", page.locator("#pmConfirm").is_visible())
+    check("应用确认标题", page.locator("#pmcTitle").inner_text() == "应用这条提案？")
+    page.click("#pmcCancel")
+    page.wait_for_timeout(150)
+    check("取消后详情仍在", page.locator("#pmModal").is_visible())
+
+    page.click("#pmApply")
+    page.wait_for_timeout(100)
+    page.click("#pmcOk")
+    page.wait_for_timeout(200)
+    check("应用中出现 spinner", page.locator("#pmApply .spinner").count() == 1)
+    page.wait_for_timeout(900)
+    check("应用后弹窗关闭", not page.locator("#pmModal").is_visible())
+    check("应用后卡片移除", page.locator('#ppList [data-id="p1"]').count() == 0)
+    check("应用后计数=6", page.locator("#ppBadge").inner_text() == "6")
+    check("应用提示", "已应用提案" in page.locator("#toastText").inner_text())
+
+    page.goto(BASE + "?open=p2")
+    page.wait_for_timeout(400)
+    page.click("#pmReject")
+    page.wait_for_timeout(150)
+    check("拒绝确认出现", page.locator("#pmConfirm").is_visible())
+    check("拒绝确认标题", page.locator("#pmcTitle").inner_text() == "拒绝这条提案？")
+    page.click("#pmcOk")
+    page.wait_for_timeout(1000)
+    check("拒绝后弹窗关闭", not page.locator("#pmModal").is_visible())
+    check("拒绝后卡片移除", page.locator('#ppList [data-id="p2"]').count() == 0)
+    check("拒绝提示", "已拒绝提案" in page.locator("#toastText").inner_text())
+
+    page.goto(BASE + "?state=stale&open=p2")
+    page.wait_for_timeout(450)
+    check("过期横幅可见", page.locator("#pmBanner").is_visible())
+    check("过期文案", "已过期" in page.locator("#pmBannerText").inner_text())
+    check("过期时应用隐藏", not page.locator("#pmApply").is_visible())
+    check("过期时关闭按钮", page.locator("#pmCloseFoot").is_visible())
+    page.click("#pmCloseFoot")
+    page.wait_for_timeout(150)
+    check("过期关闭弹窗", not page.locator("#pmModal").is_visible())
+
+    page.goto(BASE + "?state=gone&open=p3")
+    page.wait_for_timeout(450)
+    check("已处理横幅", "已被处理" in page.locator("#pmBannerText").inner_text())
+    check("已处理时应用隐藏", not page.locator("#pmApply").is_visible())
+
+    page.goto(BASE + "?state=peak")
+    page.wait_for_timeout(400)
+    page.click("#ppRun")
+    page.wait_for_timeout(150)
+    check("高峰期确认", page.locator("#pmConfirm").is_visible())
+    check("高峰标题", page.locator("#pmcTitle").inner_text() == "当前不在低峰时段")
+    page.click("#pmcOk")
+    page.wait_for_timeout(200)
+    check("评审中按钮禁用", page.locator("#ppRun").is_disabled())
+    page.wait_for_timeout(2400)
+    check("评审结束恢复", not page.locator("#ppRun").is_disabled())
+    check("评审完成提示", "评审完成" in page.locator("#toastText").inner_text())
+
+    page.goto(BASE)
+    page.wait_for_timeout(400)
+    page.click('#ppList [data-id="p1"] .js-apply')
+    page.wait_for_timeout(150)
+    check("卡片快捷应用确认", page.locator("#pmConfirm").is_visible())
+    page.click("#pmcOk")
+    page.wait_for_timeout(1000)
+    check("卡片快捷应用移除", page.locator('#ppList [data-id="p1"]').count() == 0)
+
+    page.goto(BASE + "?open=p1")
+    page.wait_for_timeout(400)
+    page.click("#pmApply")
+    page.wait_for_timeout(150)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("Esc 先关确认", not page.locator("#pmConfirm").is_visible() and page.locator("#pmModal").is_visible())
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("Esc 再关详情", not page.locator("#pmModal").is_visible())
+
+    browser.close()
+
+for name, ok, detail in results:
+    print(("PASS" if ok else "FAIL"), "-", name, detail)
+print("console errors:", errors)
+print("SUMMARY", sum(1 for _, ok, _ in results if ok), "/", len(results))

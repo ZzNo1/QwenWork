@@ -1,0 +1,693 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 外壳层
+   --------------------------------------------------------------------------
+   规范：TraeWork Design System（布局与表面纪律）
+   颜色：QwenPaw Design System.pdf（主题色 / 中性表面 / 文字 / 描边）
+
+   表面模型（TraeWork「灰画布、白内容」+ PDF 三级明度）：
+     壳体（窗口标题栏 + 侧栏）  = --bg-base-secondary #F5F5F5（← 规范真源）
+     页面卡 .main               = --surface-page      #FAFAFB（比画布亮一档）
+     卡内内容（.ds-card 等）     = --bg-base-default  #FFFFFF（白内容）
+
+   圆角：TraeWork 三级 —— 页面卡/弹窗 12 · 控件 8 · 小控件 4-6 · 胶囊 full
+   阴影：卡片与页面卡一律无投影（TraeWork 纪律），层次仅靠
+         1px 描边（l1/l2 alpha 阶梯）+ 表面明度差。浮层保留契约自带投影。
+   描边：恒为 1px，强弱只由 --border-neutral-l1..l3 区分，不改宽度。
+   ========================================================================== */
+
+/* ---------- 应用容器 ---------- */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-base-secondary);
+}
+.app-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* 侧栏挂载点：必须是 flex 容器，.sidebar 的高度才会被 .app-body 拉伸约束。
+   默认 display:block 时 .sidebar 按内容撑高——会话/目录一多就把底栏顶出
+   可视区，并被 .app 的 overflow:hidden 裁掉（表现为「设置按钮不见了」）。 */
+#sidebarMount {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ==========================================================================
+   窗口标题栏 · 与侧栏同属左侧壳体
+   同底色、无下边框，二者视觉上连成一体
+   ========================================================================== */
+.winbar {
+  position: relative;
+  height: var(--layout-winbar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-8);
+  padding: 0 var(--spacer-8) 0 var(--spacer-12);
+  background: var(--bg-base-secondary);
+  user-select: none;
+}
+.winbar-left { display: flex; align-items: center; gap: var(--spacer-8); min-width: 0; }
+.winbar-tools {
+  display: flex; align-items: center; gap: var(--spacer-2);
+  flex: none;
+}
+.winbar-controls { margin-left: auto; display: flex; align-items: center; gap: var(--spacer-2); flex: none; }
+.winbar-btn {
+  width: 28px; height: 24px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-4);
+  color: var(--text-secondary);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.winbar-btn:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+.winbar-btn.is-close:hover { background: var(--status-error-default); color: var(--text-white); }
+
+/* 搜索态：输入框紧邻折叠按钮展开，占满标题栏剩余宽度 */
+.winbar-search {
+  width: clamp(180px, 26vw, 320px);
+  height: var(--control-h-sm);
+  padding: 0 var(--spacer-10);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-8);
+  font-size: var(--body-sm-font-size);
+  color: var(--text-default);
+  transition: border-color var(--dur-fast) ease;
+}
+.winbar-search::placeholder { color: var(--text-tertiary); }
+.winbar-search:focus { border-color: var(--border-brand); }
+
+/* ==========================================================================
+   侧边栏 · 壳体一部分（灰画布），与窗口标题栏同底色、无右边框
+   ==========================================================================
+   【用户约束 · 已纳入 TraeWorkDesign 侧栏规范，见 SKILL.zh.md「侧边栏」章节】
+     · 宽度默认 240px，可拖拽，范围 200–300px
+     · 容器 padding: 0 var(--spacer-8)
+     · 菜单项（新建对话 / 导航 / 智能体行）高 --nav-item-h 32px，与会话项统一
+       项间距 --spacer-2；水平 padding 0 var(--sb-item-pad-x) 10px
+       图标 16px · 文字 body-base 14px · 图文间距 --sb-item-gap 8px
+     · 会话项 / 项目标题项高 --sb-item-h 32px，同样 16px 图标 + 14px 文字 + 8px 图文间距
+     · 所有可交互行左对齐到同一条垂直线（相同 padding-x 与图标宽度）
+     · hover 用 --bg-overlay-l1，选中用 --bg-overlay-l2，圆角均 --radius-8
+     · 底栏总高 48px（--sb-foot-h），内含 40px 用户行 + 8px 下留白，
+       padding 0 8px 8px 8px，固定底部，亦对齐同一条垂直线
+   ========================================================================== */
+.sidebar {
+  width: var(--layout-sidebar);
+  min-width: var(--layout-sidebar-min);
+  max-width: var(--layout-sidebar-max);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-base-secondary);
+  border-right: none;
+  overflow: hidden;
+  transition: width var(--dur-normal) var(--ease-out);
+}
+.sidebar.is-collapsed { width: var(--layout-sidebar-collapsed); min-width: var(--layout-sidebar-collapsed); }
+.sidebar.is-dragging { transition: none; user-select: none; }
+.sidebar-resizer {
+  position: absolute; top: 0; bottom: 0;
+  width: 5px; cursor: col-resize; z-index: 30;
+}
+
+/* ---------- 侧栏主区（自身不滚动，滚动下沉到 .sb-scroll） ---------- */
+.sidebar-main {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  padding: 0 var(--spacer-8);
+}
+
+/* 会话/设置列表滚动区
+   只有本区域滚动：「新建对话 / 导航 / 分组头」与底栏始终固定 */
+.sb-scroll {
+  flex: 1; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  /* 负外边距抵消 sidebar-main 的水平内边距：滚动条贴齐侧栏右缘 */
+  margin: 0 calc(var(--spacer-8) * -1);
+  padding: 0 var(--spacer-8) var(--spacer-8);
+  /* 滚动条仅在悬浮时出现，且比全局默认更窄（6px vs 8px） */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color var(--dur-fast) ease;
+}
+.sb-scroll:hover { scrollbar-color: var(--border-neutral-l3) transparent; }
+.sb-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.sb-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--radius-full);
+  transition: background var(--dur-fast) ease;
+}
+.sb-scroll:hover::-webkit-scrollbar-thumb { background: var(--border-neutral-l3); }
+.sb-scroll::-webkit-scrollbar-thumb:hover { background: var(--border-neutral-l2); }
+.sb-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* ==========================================================================
+   侧栏行的通用基元
+   所有可交互行共享：height · padding-x · gap · 圆角 · 字号
+   —— 这是「一条垂直线对齐」的实现基础
+   ========================================================================== */
+.sb-new,
+.sb-nav__item,
+.sb-session,
+.sb-dir,
+.sb-user {
+  display: flex;
+  align-items: center;
+  gap: var(--sb-item-gap);            /* 图文间距 8px（菜单项与会话项统一） */
+  width: 100%;
+  padding: 0 var(--sb-item-pad-x);
+  border-radius: var(--radius-8);
+  font-size: var(--body-base-font-size);   /* 14px */
+  color: var(--text-default);
+  text-align: left;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.sb-new:hover,
+.sb-nav__item:hover,
+.sb-session:hover,
+.sb-dir:hover,
+.sb-user:hover { background: var(--bg-overlay-l1); }
+.sb-nav__item.is-active,
+.sb-session.is-active { background: var(--bg-overlay-l2); font-weight: var(--font-weight-medium); }
+
+/* 行内图标统一 16px —— 与 14px 文字构成规范的图文配比 */
+.sb-new__ico,
+.sb-nav__ico,
+.sb-dir__ico,
+.sb-session__lead {
+  width: var(--icon-size-16);
+  height: var(--icon-size-16);
+  flex: none;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 选中态加深：菜单项与项目标题的文字、图标同步加深。
+   项目图标不参与此规则 —— 它需与项目标题同为 --text-secondary（见 .sb-dir__ico），
+   「展开」不改变图标色，开合只靠文件夹形态与底色高亮表达。 */
+.sb-nav__item.is-active .sb-nav__ico { color: var(--text-default); }
+
+/* 智能体选择器 —— 位于侧栏顶部，不设额外上外边距（用户约束：去掉 margin-top） */
+.sb-agent-wrap { position: relative; }
+.sb-agent {
+  display: flex; align-items: center; gap: var(--sb-item-gap);
+  width: 100%; height: var(--nav-item-h);
+  padding: 0 var(--sb-item-pad-x);
+  border-radius: var(--radius-8);
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+  text-align: left;
+  transition: background var(--dur-fast) ease;
+}
+.sb-agent:hover { background: var(--bg-overlay-l1); }
+.sb-agent__ico { flex: none; color: var(--text-secondary); display: inline-flex; }
+.sb-agent__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-agent__chev { flex: none; color: var(--text-tertiary); }
+
+/* 下拉浮层（浮层保留契约自带投影，见 TraeWork 阴影纪律） */
+.sb-agent-pop {
+  position: absolute;
+  left: 0; right: 0;
+  top: calc(100% + var(--spacer-4));
+  z-index: 40;
+  animation: ds-pop-in var(--dur-normal) var(--ease-out-strong) both;
+}
+.sb-agent-pop[hidden] { display: none; }
+.sb-agent-pop .ds-menu { min-width: 0; }
+.sb-agent-opt__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-agent-opt__check { margin-left: auto; flex: none; color: var(--text-brand); display: inline-flex; }
+
+/* ==========================================================================
+   新建对话 · 菜单项高 36px，与导航项对齐
+   ========================================================================== */
+.sb-new {
+  height: var(--nav-item-h);
+  margin: var(--spacer-4) 0 var(--spacer-8);
+  font-weight: var(--font-weight-medium);
+}
+/* 悬浮反馈：轻微放大（不用旋转）——
+   图标已改为 message-circle-plus（非对称字形），旋转 90° 会破坏其可读性 */
+.sb-new__ico { transition: transform var(--dur-fast) var(--ease-out); }
+.sb-new:hover .sb-new__ico { transform: scale(1.08); }
+
+/* 主操作 CTA（品牌紫，每屏唯一）—— 仅「新建对话」
+   不设 border：背景已是 --bg-brand，同色描边不可见，却会把行内图标挤到 x=19px，
+   破坏「所有行图标同在一条垂直线（x=18）」的强制约束 */
+.sb-new--primary {
+  background: var(--bg-brand);
+  color: var(--text-onbrand);
+}
+.sb-new--primary:hover { background: var(--bg-brand-hover); }
+.sb-new--primary .sb-new__ico { color: var(--text-onbrand); }
+.sb-new--primary:hover .sb-new__ico { transform: scale(1.08); }
+
+/* ==========================================================================
+   导航项 · 高 32px（与会话项统一），项间距 2px
+   ========================================================================== */
+.sb-nav { display: flex; flex-direction: column; gap: var(--sb-group-gap); }
+.sb-nav__item { height: var(--nav-item-h); }
+.sb-nav__count {
+  margin-left: auto;
+  font-family: var(--font-family-metric);
+  font-size: var(--body-xs-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* ==========================================================================
+   分区标题（「置顶任务」/「会话」/「项目」等结构标识）
+   —— 非交互项，仅承担分组标识与统计数展示
+   文字颜色统一为 --text-secondary（--text-secondary），与项目标题行一致；
+   项目标题与会话记录同为 14px但用 secondary，会话记录用 default，
+   形成「结构标识 / 分组名」与「内容项」的层次区分。
+   ========================================================================== */
+.sb-group-head {
+  display: flex; align-items: center; gap: var(--spacer-6);
+  width: 100%;
+  /* 右内边距收到 4px：统计数 / 悬浮按钮贴行末，与行内 10px 左边距不对称 */
+  padding: var(--spacer-12) var(--spacer-4) var(--spacer-4) var(--sb-item-pad-x);
+  font-size: var(--body-sm-strong-font-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  letter-spacing: .2px;
+}
+.sb-group-head:hover { color: var(--text-secondary); }
+/* 分区统计数：格式 (x)，颜色与标题一致（继承 --text-secondary） */
+.sb-group-head__count {
+  /* 统计数嵌套在 .sb-group-head__label 内部，紧跟标题文字左对齐排布，
+     因此**不是**右对齐元素 —— 不使用 margin-left: auto。 */
+  margin-left: var(--spacer-4);
+  font-family: var(--font-family-metric);
+  font-size: var(--body-sm-strong-font-size);
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+/* 分区标题文字：占满剩余空间并左对齐，把右侧操作钮推到行末（分两侧布局） */
+.sb-group-head__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 行末操作区：视图切换钮等，贴齐行末 */
+.sb-group-head__actions { margin-left: auto; display: flex; align-items: center; gap: var(--spacer-2); flex: none; }
+/* 注：统计数已移入 .sb-group-head__label 内部左对齐排布，
+   不再是 .sb-group-head__actions 的相邻兄弟，故原
+   `.sb-group-head__count + .sb-group-head__actions { margin-left: 8px }` 已失效并删除。 */
+
+/* ==========================================================================
+   视图切换：按钮 + 下拉菜单（用户 2026-10-14 裁决）
+   按钮在分区标题行末（右侧），点击后向下展开 .ds-menu，
+   菜单项为「图标 + 文字」（列表视图 / 项目视图），当前项打勾。
+   按钮图标统一用 lucide `list-filter`（语义 = 列表+筛选，即「视图/排序」）。
+   ========================================================================== */
+.sb-view-btn {
+  height: 20px;
+  display: inline-flex; align-items: center; gap: var(--spacer-4);
+  padding: 0 var(--spacer-6);
+  border-radius: var(--radius-4);
+  color: var(--text-tertiary);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.sb-view-btn:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+.sb-view-btn[aria-expanded="true"] { background: var(--bg-overlay-l2); color: var(--text-default); }
+.sb-view-btn__ico { flex: none; display: inline-flex; }
+
+/* 下拉浮层：挂在按钮下方展开，用 fixed 定位由 shell.js 计算位置，
+   避免被 .sb-scroll / .sidebar 的 overflow:hidden 裁切 */
+.sb-view-pop {
+  position: fixed;
+  z-index: 70;
+  min-width: 132px;
+  animation: ds-pop-in var(--dur-normal) var(--ease-out-strong) both;
+}
+.sb-view-pop[hidden] { display: none; }
+.sb-view-pop .ds-menu__item { gap: var(--spacer-8); }
+.sb-view-opt__check { margin-left: auto; flex: none; color: var(--text-brand); display: inline-flex; }
+
+/* 分组头（会话/目录）：标签区即视图切换按钮 */
+.sb-session-head__label {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center;
+  text-align: left; cursor: pointer;
+  font: inherit; letter-spacing: inherit; color: inherit;
+}
+.sb-head-btn {
+  width: 20px; height: 20px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-4);
+  color: var(--text-tertiary);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.sb-head-btn:hover { background: var(--bg-overlay-l2); color: var(--text-default); }
+.sb-group-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-normal) var(--ease-out);
+}
+.sb-group-body.is-collapsed { grid-template-rows: 0fr; }
+.sb-group-body > div { overflow: hidden; min-height: 0; }
+
+/* ==========================================================================
+   会话项 · 高 32px，图标与菜单项同在一条垂直线上
+   ========================================================================== */
+.sb-session {
+  height: var(--sb-item-h);
+  min-height: var(--sb-item-h);
+  margin: 0;
+  cursor: pointer;
+}
+/* 列表视图：相邻会话行之间 2px（--sb-group-gap），让平铺的会话有呼吸。
+   项目视图不加此间距 —— 项目行与其下会话靠文件夹图标表达从属，间距归零。 */
+.sb-scroll--list .sb-session:not(.sb-session--nested) { margin-bottom: var(--sb-group-gap); }
+/* 列表视图：会话项不渲染行首图标占位，标题直接与菜单项图标对齐在 x=18px
+   （项目视图才需要占位，见 .sb-session--nested） */
+.sb-session--nested { padding-left: var(--sb-item-pad-x); }
+.sb-session__title {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* ==========================================================================
+   行尾槽位（trailing slot）—— pin / loading / more 三者互斥占同一位置
+   --------------------------------------------------------------------------
+   规则（用户 2026-10-14 裁决）：
+     · 置顶会话：常态显示 pin；鼠标悬浮时 pin 隐藏、more 出现
+     · 运行会话：常驻 loading（与 more 互斥，运行态不提供更多操作）
+     · 普通会话：仅 more，悬浮时出现
+   实现：三者同处 .sb-session__actions 内，用 CSS 显隐互斥，不触发 JS 重渲染。
+   ========================================================================== */
+.sb-session__actions {
+  display: flex; align-items: center; gap: var(--spacer-2);
+  opacity: 0; flex: none;
+  transition: opacity var(--dur-fast) ease;
+}
+/* 常驻可见的三种情形：悬浮 / 选中 / 运行中 */
+.sb-session:hover .sb-session__actions,
+.sb-session.is-active .sb-session__actions,
+.sb-session[data-running] .sb-session__actions { opacity: 1; }
+/* 置顶会话：即使不悬浮，只要操作区被强制可见（选中态）也该露出 pin */
+.sb-session.is-pinned .sb-session__actions { opacity: 1; }
+
+/* --- more：仅悬浮时出现，且当行是置顶或运行时隐藏 --- */
+.sb-session__btn[data-more] { display: none; }
+.sb-session:hover .sb-session__btn[data-more] { display: inline-flex; }
+.sb-session[data-running] .sb-session__btn[data-more] { display: none !important; }
+
+/* --- pin：常态显示；悬浮时让位给 more；运行中让位给 loading --- */
+.sb-session__pin { display: inline-flex; }
+.sb-session:hover .sb-session__pin { display: none; }
+.sb-session[data-running] .sb-session__pin { display: none; }
+
+/* 三者占位尺寸一致，保证互斥切换时行尾不发生位移 */
+.sb-session__btn,
+.sb-session__pin,
+.sb-spinner { width: var(--icon-size-14); height: var(--icon-size-14); flex: none; }
+.sb-session__btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-4);
+  color: var(--text-tertiary);
+}
+.sb-session__btn:hover { background: var(--bg-overlay-l3); color: var(--text-default); }
+.sb-session__pin { color: var(--text-tertiary); align-items: center; justify-content: center; }
+
+/* 运行中：旋转圆环 loading，占据与 pin / more 相同的行尾位置 */
+.sb-spinner {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-tertiary);
+  animation: sb-spin 1s linear infinite;
+}
+.sb-spinner__ico { width: 100%; height: 100%; display: block; }
+@keyframes sb-spin { to { transform: rotate(360deg); } }
+/* 尊重系统「减少动态效果」设置 */
+@media (prefers-reduced-motion: reduce) {
+  .sb-spinner { animation: none; }
+}
+
+/* ==========================================================================
+   项目标题项 · 与会话项同高 32px、同字号 14px、同圆角 8px
+   本身即可展开的菜单项（hover / 选中同样有高亮）
+   垂直线：用户约束「项目图标前方的展开箭头统一去掉」，故项目行不再有 chevron，
+          文件夹图标直接落在与其他行一致的 x=18px 上（行首无额外占位）。
+          开合状态由文件夹图标开/合形 + is-open 底色高亮共同表达。
+   ========================================================================== */
+.sb-dir {
+  height: var(--sb-item-h);
+  min-height: var(--sb-item-h);
+  cursor: pointer;
+}
+/* 展开的项目标题不做底色高亮（用户约束）：
+   项目行的高亮语义只保留「鼠标悬浮」，会话的选中/悬浮另行表达，
+   避免项目展开态与会话选中态在视觉上混淆。 */
+/* 项目标题文字：--text-secondary，比会话记录（--text-default）浅一档，
+   用于区分「分组名」与「内容项」；分区标题行已统一为同一颜色 */
+.sb-dir__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+/* 项目图标：与项目标题同色（--text-secondary），保证「图标+文字」一体 */
+.sb-dir__ico { color: var(--text-secondary); }
+/* 项目行尾「新建会话」按钮：常态隐藏，悬浮项目行时出现。
+   用绝对定位叠在统计数原位，与统计数同位互斥、尺寸一致 —— 若按文档流排在统计数
+   之后会额外右移「统计数宽度 + gap」。
+   right 用 --spacer-10(10px)，与行内通用水平内边距一致（统计数自身仍用 4px）。 */
+.sb-dir { position: relative; }
+.sb-dir__new {
+  position: absolute;
+  right: var(--spacer-10);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px; height: 14px;
+  display: none;
+  align-items: center; justify-content: center;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.sb-dir:hover .sb-dir__new { display: inline-flex; }
+/* 悬浮时统计数让位给「新建会话」钮（二者同位互斥，避免叠字） */
+.sb-dir:hover .sb-dir__count { visibility: hidden; }
+.sb-dir__new:hover { color: var(--text-default); }
+.sb-dir__count {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-xs-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  flex: none;
+  padding-right: var(--sb-dir-count-pad-r);
+}
+
+/* ==========================================================================
+   侧栏底栏 · 总高 48px（= 40px 用户行 + 8px 下留白），固定底部，同样对齐左侧垂直线
+   padding: 0 8px 8px 8px —— 底部 8px 留白由容器承担，内部 .sb-user 行高仍为 40px，
+   因此用户行不会因 padding 被压缩（规范 --sb-foot-h 48 / --sb-foot-row-h 40）
+   顶部分隔线已按用户要求去掉（与侧栏同底色，靠留白区分）
+   ========================================================================== */
+.sidebar-foot {
+  flex: none;
+  height: var(--sb-foot-h);
+  display: flex;
+  align-items: flex-start;
+  padding: 0 var(--spacer-8) var(--spacer-8);
+}
+/* 底栏用户行：图文间距沿用全局 8px（此处显式声明以免被后续改动遗漏） */
+.sb-user {
+  height: var(--sb-foot-row-h);
+  gap: var(--sb-item-gap);
+}
+.sb-user__meta { flex: 1; min-width: 0; }
+.sb-user__name { font-size: var(--body-sm-font-size); font-weight: var(--font-weight-medium); color: var(--text-default); }
+.sb-user__role { font-size: var(--body-xs-font-size); color: var(--text-tertiary); }
+
+/* 折叠态 rail */
+/* 折叠态隐藏智能体选择器（下拉浮层宽度会越出 72px rail 并被壳体裁切，故整块收起） */
+.sidebar.is-collapsed .sb-agent-wrap { display: none; }
+.sidebar.is-collapsed .sb-new span:not(.sb-new__ico),
+.sidebar.is-collapsed .sb-nav__item span:not(.sb-nav__ico),
+.sidebar.is-collapsed .sb-nav__count,
+.sidebar.is-collapsed .sb-session__title,
+.sidebar.is-collapsed .sb-session__actions,
+.sidebar.is-collapsed .sb-session__lead,
+.sidebar.is-collapsed .sb-dir__name,
+.sidebar.is-collapsed .sb-dir__count,
+.sidebar.is-collapsed .sb-dir__new,
+.sidebar.is-collapsed .sb-group-head span,
+.sidebar.is-collapsed .sb-group-head__actions,
+.sidebar.is-collapsed .sb-group-body,
+.sidebar.is-collapsed .sb-user__meta { display: none; }
+.sidebar.is-collapsed .sb-new,
+.sidebar.is-collapsed .sb-nav__item,
+.sidebar.is-collapsed .sb-session,
+.sidebar.is-collapsed .sb-dir,
+.sidebar.is-collapsed .sb-user { justify-content: center; padding: 0; }
+.sidebar.is-collapsed .sb-new { margin: var(--spacer-4) 0 var(--spacer-8); }
+.sidebar.is-collapsed .sb-session--nested { padding-left: 0; }
+
+/* 齿轮菜单（浮层，向上展开）
+   挂在 .sidebar 之外并用 position:fixed，由 shell.js 按按钮位置定位。
+   若放回 .sidebar 内会被其 overflow:hidden 裁切 —— 底栏固定 40px 后
+   菜单高度必然溢出侧栏底部，表现为「弹窗下半截消失 / 点不到」。 */
+.gear-pop {
+  position: fixed;
+  z-index: 70;
+  animation: ds-pop-in var(--dur-normal) var(--ease-out-strong) both;
+}
+.gear-pop[hidden] { display: none; }
+/* ==========================================================================
+   主区 · 右侧圆角页面卡
+   四周留白浮在灰画布上；radius-12（TraeWork 卡片档，非 PDF 的 14）
+   无投影——靠 --surface-page 与 --bg-base-secondary 的明度差 + 1px 描边分层
+   ========================================================================== */
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* 左不留白：页面卡左侧缘与侧栏右缘相接（用户约束 margin-left: 0），
+     仅右侧与底部保留 --layout-page-gap 画布留白。
+     四边描边完整：左侧描边是壳体与内容区的唯一分界，不可去掉 */
+  margin: 0 var(--layout-page-gap) var(--layout-page-gap) 0;
+  background: var(--surface-page);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+
+/* ---------- 页面三段式布局（2026-10-15 用户裁决）
+   .page        flex 列容器，本身**不滚动**（overflow: hidden）
+   .page-head   顶部标题区，固定
+   .page-scroll 中间内容区，**唯一滚动容器**
+   .page-foot   底部操作栏，固定（重置/保存）
+   —— 只有中间滚动，头与尾恒可见，长内容不把操作按钮顶出可视区。 */
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 中间内容滚动区：唯一滚动容器 */
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* 滚动条贴齐页面卡右缘 */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color var(--dur-fast) ease;
+}
+.page-scroll:hover { scrollbar-color: var(--border-neutral-l3) transparent; }
+.page-scroll::-webkit-scrollbar { width: 6px; }
+.page-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--radius-full);
+  transition: background var(--dur-fast) ease;
+}
+.page-scroll:hover::-webkit-scrollbar-thumb { background: var(--border-neutral-l3); }
+.page-scroll::-webkit-scrollbar-thumb:hover { background: var(--border-neutral-l2); }
+.page-scroll::-webkit-scrollbar-track { background: transparent; }
+
+.page-inner {
+  /* TraeWork：桌面页面内边距 --spacer-32 */
+  padding: var(--spacer-32);
+}
+.page-inner--wide { max-width: 1360px; margin: 0 auto; }
+.page-inner--narrow { max-width: 880px; margin: 0 auto; }
+
+/* 无滚动需求时（如聊天页）直接用 .page-inner 作为内容，不套 .page-scroll */
+
+/* ---------- 页面级标题（一页仅一个页面级标题） ----------
+   --inset：位于 .page-scroll 之外时（页面头固定），
+   宽度与滚动区内的 .page-inner 保持同一栅格（narrow 880 / wide 1360），
+   因此标题左缘与下方内容左缘严格对齐。
+
+   注意（2026-10-15 用户裁决 · 修复）：
+     .page 是 flex 列容器，**交叉轴上的 auto margin 会禁用 stretch**。
+     此前此处写 `margin: 0 auto`，导致 .page-head 收缩到内容宽（实测 325px）
+     再被居中，标题被推到 x=674，而下方 .page-inner 在 x=396 —— 两者错位 278px。
+     正确写法：`width:100% + max-width + align-self:center`，
+     由 align-self 负责居中，不依赖 auto margin。 */
+.page-head {
+  display: flex; align-items: flex-start; gap: var(--spacer-24);
+  margin-bottom: var(--spacer-24);
+}
+.page-head--inset {
+  flex: none;
+  width: 100%;
+  max-width: 880px;                      /* 与 .page-inner--narrow 同宽 */
+  align-self: center;                    /* 居中不靠 auto margin */
+  padding: var(--spacer-32) var(--spacer-32) 0;
+}
+.page-head--inset .page-head { margin-bottom: var(--spacer-24); }
+/* 宽版页面头（1360px 内容区，如定时任务页），与 .page-inner--wide 同宽 */
+.page-head--inset-wide { max-width: 1360px; }
+.page-head__text { min-width: 0; }
+.page-title {
+  font-family: var(--heading-md-font-family);
+  font-size: var(--heading-md-font-size);
+  line-height: var(--heading-md-line-height);
+  font-weight: var(--heading-md-font-weight);
+  letter-spacing: var(--heading-md-letter-spacing);
+  color: var(--text-default);
+}
+.page-desc {
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-secondary);
+  margin-top: var(--spacer-4);
+}
+.page-head__actions {
+  margin-left: auto;
+  display: flex; align-items: center; gap: var(--spacer-8);
+  flex: none;
+}
+
+/* ---------- 区段间距（TraeWork 容器间距阶梯） ---------- */
+.section { margin-bottom: var(--spacer-32); }
+.section--tight { margin-bottom: var(--spacer-24); }
+
+/* 区块容器间距：相关 ≥16，不同组 ≥24 */
+.stack { display: flex; flex-direction: column; gap: var(--spacer-16); }
+.stack--loose { gap: var(--spacer-24); }
+
+/* ---------- 底部固定操作栏（2026-10-15 用户裁决）
+   由 .page 的第三段承担，`flex: none` + 无 sticky。
+   内容再长也只在 .page-scroll 里滚动，本栏恒贴页面卡底可见。 */
+.page-foot {
+  flex: none;
+  background: var(--surface-page);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);  /* 顶部分隔线 */
+}
+.page-foot__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-8);
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--spacer-12) var(--spacer-32);
+}
+.page-foot--wide .page-foot__inner { max-width: 1360px; }
+.page-foot__hint {
+  margin-right: auto;
+  font-size: var(--body-sm-font-size);
+  color: var(--text-tertiary);
+}
+
+/* ---------- 通用原子 ---------- */
+.toolbar-row {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  flex-wrap: wrap;
+}
+.toolbar-row__spacer { margin-left: auto; }
+
+.icon-tile {
+  width: 36px; height: 36px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--surface-field);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+}

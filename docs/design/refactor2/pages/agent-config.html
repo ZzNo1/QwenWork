@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QwenPaw Console — 运行配置（refactor2）</title>
+<link rel="stylesheet" href="../assets/tw-tokens.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/shell.css?v=20261014h" />
+<link rel="stylesheet" href="../assets/agent-config.css?v=20261014h" />
+<script src="../assets/icons.js?v=20261014h" defer></script>
+<script src="../assets/shell.js?v=20261014h" defer></script>
+</head>
+<body>
+<div class="app">
+  <div id="winbarMount"></div>
+  <div class="app-body">
+    <div id="sidebarMount"></div>
+
+    <main class="main">
+      <div class="page">
+        <div class="page-head page-head--inset">
+          <div class="page-head__text">
+            <h1 class="page-title">运行配置</h1>
+            <p class="page-desc">调整智能体的运行参数、重试策略与并发限流，修改后需保存生效。</p>
+          </div>
+        </div>
+
+        <div class="page-scroll">
+          <div class="page-inner page-inner--narrow">
+
+          <div class="ds-tabs" id="cfgTab" role="tablist" style="margin-bottom:var(--spacer-24)">
+            <button class="ds-tab is-active" data-tab-name="react" role="tab" aria-selected="true">ReAct 智能体</button>
+            <button class="ds-tab" data-tab-name="loop" role="tab" aria-selected="false">智能体 Loop 设置</button>
+            <button class="ds-tab" data-tab-name="retry" role="tab" aria-selected="false">LLM 自动重试</button>
+            <button class="ds-tab" data-tab-name="limit" role="tab" aria-selected="false">LLM 并发限流</button>
+            <button class="ds-tab" data-tab-name="tool" role="tab" aria-selected="false">工具执行级别</button>
+          </div>
+
+          <!-- ========== ReAct 智能体 ========== -->
+          <section data-tab-panel="cfgTab" data-tab-name="react">
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="folder" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">默认项目目录</div>
+                  <div class="cfg-group__desc">智能体读写文件时的默认工作目录</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgDir">项目目录</label>
+                  <div class="ds-form__control">
+                    <span class="dir-picker">
+                      <span class="ar-icon"><span data-ico="folder" data-size="14"></span></span>
+                      <span class="dp-path">E:\AI\github\QwenPaw</span>
+                    </span>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">浏览…</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="clock" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">ReAct 智能体</div>
+                  <div class="cfg-group__desc">推理-行动循环的核心参数</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgIter">最大迭代次数</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgIter" type="number" value="30" />
+                    </span>
+                    <span class="ds-form__unit">次</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgCtx">最大输入长度</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgCtx" type="number" value="131072" />
+                    </span>
+                    <span class="ds-form__unit">tokens</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgTimeout">Shell 命令超时</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgTimeout" type="number" value="120" />
+                    </span>
+                    <span class="ds-form__unit">秒</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgShell">Shell 可执行程序</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:320px">
+                      <input id="cfgShell" type="text" placeholder="留空则使用系统默认 Shell" />
+                    </span>
+                    <span class="ds-form__help">例如 /bin/bash 或 C:\Windows\System32\cmd.exe</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgLang">智能体语言</label>
+                  <div class="ds-form__control">
+                    <span class="ds-select-wrap" style="max-width:240px">
+                      <select class="ds-select" id="cfgLang">
+                        <option>简体中文</option><option>繁體中文</option><option>English</option>
+                      </select>
+                      <span class="ds-select__icon"><span data-ico="chevronDown" data-size="16"></span></span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgTz">用户时区</label>
+                  <div class="ds-form__control">
+                    <span class="ds-select-wrap" style="max-width:320px">
+                      <select class="ds-select" id="cfgTz">
+                        <option>Asia/Shanghai (UTC+8)</option><option>UTC</option><option>America/Los_Angeles (UTC-8)</option>
+                      </select>
+                      <span class="ds-select__icon"><span data-ico="chevronDown" data-size="16"></span></span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgHist">历史记录最大长度</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgHist" type="number" value="50" />
+                    </span>
+                    <span class="ds-form__help">保留在上下文中的历史消息条数</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgDays">历史记录保留天数</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgDays" type="number" value="30" />
+                    </span>
+                    <span class="ds-form__help">超过天数后不再载入历史</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== Loop 设置 ========== -->
+          <section data-tab-panel="cfgTab" data-tab-name="loop" hidden>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="refresh" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">智能体 Loop 设置</div>
+                  <div class="cfg-group__desc">控制循环的迭代上限与重复行为保护</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swRepeat">重复行为保护</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swRepeat" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启 · 检测到连续重复动作时自动中断</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgLoopIter">最大迭代次数</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgLoopIter" type="number" value="30" />
+                    </span>
+                    <span class="ds-form__unit">次</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgLoopDur">最大循环时长</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgLoopDur" type="number" value="600" />
+                    </span>
+                    <span class="ds-form__help">单位：秒</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swRubric">定性完成度检查</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swRubric" /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">未开启 · 使用 rubric 判定任务是否真的完成</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swTitle">自动生成会话标题</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swTitle" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgRatio">上下文压缩阈值比例</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input is-warning" style="max-width:180px">
+                      <input id="cfgRatio" type="number" value="0.85" />
+                    </span>
+                    <span class="ds-form__unit">0 – 1</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgTrigTok">压缩触发阈值</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgTrigTok" type="number" value="98304" />
+                    </span>
+                    <span class="ds-form__unit">tokens</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== LLM 自动重试 ========== -->
+          <section data-tab-panel="cfgTab" data-tab-name="retry" hidden>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="refresh" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">LLM 自动重试</div>
+                  <div class="cfg-group__desc">请求失败时按指数退避策略自动重试</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="swRetry">启用自动重试</label>
+                  <div class="ds-form__control">
+                    <span class="switch-line">
+                      <label class="ds-switch"><input type="checkbox" id="swRetry" checked /><span class="ds-switch__thumb"></span></label>
+                      <span class="ds-switch-row__state">已开启 · 请求失败时自动重试</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgMaxRetry">最大重试次数</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgMaxRetry" type="number" value="3" />
+                    </span>
+                    <span class="ds-form__unit">次</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgBaseDelay">退避基础延迟</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgBaseDelay" type="number" value="1.5" step="0.1" />
+                    </span>
+                    <span class="ds-form__help">单位：秒</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgMaxDelay">退避最大延迟</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgMaxDelay" type="number" value="30" />
+                    </span>
+                    <span class="ds-form__help">单位：秒</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== LLM 并发限流 ========== -->
+          <section data-tab-panel="cfgTab" data-tab-name="limit" hidden>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="sliders" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">LLM 并发限流</div>
+                  <div class="cfg-group__desc">控制同时发起的模型请求数量与速率</div>
+                </div>
+              </div>
+              <div class="ds-form cfg-group__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgConc">最大并发请求数</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgConc" type="number" value="8" />
+                    </span>
+                    <span class="ds-form__unit">个</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgQpm">每分钟最大请求数</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgQpm" type="number" value="600" />
+                    </span>
+                    <span class="ds-form__unit">QPM</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgPause">限流暂停时长</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgPause" type="number" value="5" />
+                    </span>
+                    <span class="ds-form__help">单位：秒</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgJitter">抖动范围</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgJitter" type="number" value="1.0" step="0.1" />
+                    </span>
+                    <span class="ds-form__help">单位：秒，用于打散并发请求</span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cfgSlot">槽位获取超时</label>
+                  <div class="ds-form__control ds-form__control--stack">
+                    <span class="ds-input" style="max-width:180px">
+                      <input id="cfgSlot" type="number" value="60" />
+                    </span>
+                    <span class="ds-form__help">单位：秒，超时后放弃本次请求</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== 工具执行级别 ========== -->
+          <section data-tab-panel="cfgTab" data-tab-name="tool" hidden>
+            <div class="ds-card cfg-group">
+              <div class="cfg-group__head">
+                <div class="cfg-group__icon"><span data-ico="shield" data-size="16"></span></div>
+                <div>
+                  <div class="cfg-group__title">工具执行级别</div>
+                  <div class="cfg-group__desc">决定工具调用前是否需要人工审批</div>
+                </div>
+              </div>
+              <!-- 3 个互斥且需并列比较 → 用 radio，不用 select -->
+              <div class="radio-list" role="radiogroup" aria-label="工具执行级别">
+                <label class="radio-item" data-tool-lv>
+                  <span class="ds-radio"><input type="radio" name="toolv" /><span class="ds-radio__dot"></span></span>
+                  <span class="ri-text">
+                    <span class="ri-label">全部自动执行</span>
+                    <span class="ri-desc">工具调用无需审批，效率最高</span>
+                  </span>
+                </label>
+                <label class="radio-item is-on" data-tool-lv>
+                  <span class="ds-radio"><input type="radio" name="toolv" checked /><span class="ds-radio__dot"></span></span>
+                  <span class="ri-text">
+                    <span class="ri-label">高危操作需审批</span>
+                    <span class="ri-desc">推荐 · 写文件 / 执行命令前询问</span>
+                  </span>
+                </label>
+                <label class="radio-item" data-tool-lv>
+                  <span class="ds-radio"><input type="radio" name="toolv" /><span class="ds-radio__dot"></span></span>
+                  <span class="ri-text">
+                    <span class="ri-label">每次调用都询问</span>
+                    <span class="ri-desc">最安全，但会频繁打断</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          </div><!-- /.page-inner -->
+        </div><!-- /.page-scroll -->
+
+        <!-- 底部固定操作栏 -->
+        <div class="page-foot">
+          <div class="page-foot__inner">
+            <span class="page-foot__hint">修改后需保存才会生效</span>
+            <button class="ds-btn ds-btn--ghost" id="cfgReset">
+              <span data-ico="refresh" data-size="16"></span>
+              重置
+            </button>
+            <button class="ds-btn ds-btn--primary" id="cfgSave">保存</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  initShell(null, { view: 'settings', settingsSel: 'agent-config', windowTitle: '运行配置' });
+
+  document.querySelectorAll('#cfgTab .ds-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#cfgTab .ds-tab').forEach(t => {
+        const on = t === tab;
+        t.classList.toggle('is-active', on);
+        t.setAttribute('aria-selected', String(on));
+      });
+      document.querySelectorAll('[data-tab-panel="cfgTab"]').forEach(p => {
+        p.hidden = p.dataset.tabName !== tab.dataset.tabName;
+      });
+    });
+  });
+
+  /* 工具执行级别：选中态中性叠加 */
+  document.querySelectorAll('[data-tool-lv]').forEach(item => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('[data-tool-lv]').forEach(o => o.classList.remove('is-on'));
+      item.classList.add('is-on');
+    });
+  });
+
+  /* 开关拨动即生效，状态文字随checked 更新 */
+  document.querySelectorAll('.ds-switch input').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const state = cb.closest('.switch-line').querySelector('.ds-switch-row__state');
+      const base = state.dataset.base || (state.dataset.base = state.textContent.trim());
+      state.textContent = base.replace(/^(已开启|未开启)/, cb.checked ? '已开启' : '未开启');
+    });
+  });
+
+  ['#cfgSave', '#cfgReset'].forEach(sel => {
+    document.querySelector(sel).addEventListener('click', () => toast('原型占位交互'));
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,412 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 聊天页样式
+   --------------------------------------------------------------------------
+   内容基线来自 refactor-page/pages/chat.html（需求核心点）：
+     顶部标题栏（会话标题 + 模型选择器）+ 消息流（用户气泡 / AI 回答 + Thinking 折叠
+      + 工具卡 + 任务状态 + 审批卡 + 引用）+ 底部输入框（附件 chip / 上下文占用条）
+   规范落地：
+     颜色 → QwenPaw Design System.pdf
+     其余 → TraeWork（圆角三级 / 1px 描边 / 无投影 / 中性叠加 / 每屏单一品牌 CTA）
+   ========================================================================== */
+
+/* ---------- 标题栏：会话标题（左）+ 模型选择（右） ---------- */
+.chat-head {
+  flex: none;
+  display: flex; align-items: center; gap: var(--spacer-12);
+  padding: var(--spacer-12) var(--spacer-32);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+}
+.chat-head__title {
+  flex: 1; min-width: 0;
+  font-size: var(--body-base-strong-font-size);
+  line-height: var(--body-base-strong-line-height);
+  font-weight: var(--body-base-strong-font-weight);
+  color: var(--text-default);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-head__actions { flex: none; display: flex; align-items: center; gap: var(--spacer-8); }
+
+/* ---------- 聊天布局 ---------- */
+.chat-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.chat-stream {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--spacer-32);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-24);
+}
+
+/* ---------- 用户消息 ---------- */
+.msg-user { display: flex; justify-content: flex-end; }
+.msg-user-bubble {
+  max-width: 76%;
+  padding: var(--spacer-12) var(--spacer-16);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-default);
+  white-space: pre-wrap;
+}
+
+/* ---------- AI 回答 ---------- */
+.msg-ai { display: flex; gap: var(--spacer-12); align-items: flex-start; }
+.msg-ai-avatar {
+  width: 28px; height: 28px; flex: none;
+  border-radius: var(--radius-8);
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+  display: flex; align-items: center; justify-content: center;
+}
+.msg-ai-body {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+  gap: var(--spacer-12);
+}
+.msg-ai-name {
+  display: flex; align-items: baseline; gap: var(--spacer-8);
+  font-size: var(--body-sm-strong-font-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-default);
+}
+.msg-ai-name .mn-time {
+  font-size: var(--body-xs-font-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 正文 ---------- */
+.msg-text {
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-default);
+}
+.msg-text p + p { margin-top: var(--spacer-8); }
+.msg-text strong { font-weight: var(--font-weight-strong); }
+.msg-text .ds-code { margin: 0 2px; }
+
+/* ---------- 1. 思维链 Thinking（PDF 06） ----------
+   4 类变体：进行中 / 过去式 / 默认折叠 / 展开并显示 Steps 追踪 */
+.thinking {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+.thinking-head {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--spacer-12);
+  color: var(--text-secondary);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.thinking-head:hover { background: var(--bg-overlay-l1); color: var(--text-default); }
+.th-spark { color: var(--text-brand); display: flex; }
+.th-title { font-size: var(--body-base-font-size); font-weight: var(--font-weight-medium); }
+.th-chev {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  display: flex;
+  transition: transform var(--dur-normal) var(--ease-out);
+}
+.thinking.is-open .th-chev { transform: rotate(180deg); }
+
+.thinking-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-normal) var(--ease-out);
+}
+.thinking.is-open .thinking-body { grid-template-rows: 1fr; }
+.thinking-body > div {
+  overflow: hidden;
+  min-height: 0;
+  padding: 0 var(--spacer-12);
+}
+.thinking.is-open .thinking-body > div {
+  padding-bottom: var(--spacer-8);
+}
+.think-step {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  min-height: 26px;
+  font-size: var(--body-sm-font-size);
+  color: var(--text-secondary);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.think-step:first-child { box-shadow: none; }
+.ts-dot {
+  width: 6px; height: 6px; flex: none;
+  border-radius: var(--radius-full);
+  background: var(--status-success-default);
+}
+.think-step.is-running .ts-dot { background: var(--cpd-run); animation: ds-pulse 1.6s var(--ease-out) infinite; }
+.th-text { flex: 1; min-width: 0; }
+.ts-time {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-xs-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* ---------- 2. 工具卡 Tool Chip（PDF 06） ---------- */
+.tool-chip {
+  display: inline-flex; align-items: center; gap: var(--spacer-8);
+  height: var(--control-h);
+  padding: 0 var(--spacer-12);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-8);
+  align-self: flex-start;
+  font-size: var(--body-sm-font-size);
+  color: var(--text-secondary);
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.tool-chip:hover { background: var(--bg-overlay-l1); border-color: var(--border-neutral-l3); }
+.tc-ico { color: var(--text-secondary); display: flex; }
+.tc-meta { color: var(--text-tertiary); }
+.tc-file {
+  font-family: var(--code-editor-font-family);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-default);
+  display: inline-flex; align-items: center; gap: var(--spacer-4);
+}
+.tc-add { color: var(--status-success-default); }
+.tc-del { color: var(--status-error-default); }
+
+/* ---------- 3. 任务状态行 Task States（PDF 06：5+1 态） ---------- */
+.task-rows {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+.task-row {
+  display: flex; align-items: center; gap: var(--spacer-12);
+  min-height: 40px;
+  padding: var(--spacer-8) var(--spacer-16);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.task-row:last-child { box-shadow: none; }
+.tr-name {
+  flex: 1; min-width: 0;
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tr-dur {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-sm-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  flex: none;
+}
+
+/* ---------- 4. 审批卡 Approval（PDF 06：不可逆操作显式 approve/reject） ---------- */
+.approval {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-12);
+}
+.approval-head { display: flex; align-items: center; justify-content: space-between; }
+.ap-title { font-size: var(--body-base-strong-font-size); font-weight: var(--font-weight-strong); color: var(--text-default); }
+.ap-step {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.approval-q {
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-default);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-6);
+}
+.approval-opts { display: flex; flex-direction: column; gap: var(--spacer-4); }
+/* 选中态：中性叠加（非品牌填充） */
+.approval-opt {
+  display: flex; align-items: center; gap: var(--spacer-8);
+  min-height: 36px;
+  padding: 0 var(--spacer-12);
+  border-radius: var(--radius-8);
+  font-size: var(--body-base-font-size);
+  color: var(--text-default);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+.approval-opt:hover { background: var(--bg-overlay-l1); }
+.approval-opt.is-selected { background: var(--bg-overlay-l2); }
+.approval-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--spacer-8);
+  padding-top: var(--spacer-4);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.ap-skip {
+  margin-right: auto;
+  font-size: var(--body-base-font-size);
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: var(--spacer-4) var(--spacer-8);
+  border-radius: var(--radius-8);
+}
+.ap-skip:hover { background: var(--bg-overlay-l1); color: var(--text-default); }
+
+/* ---------- 5. 引用 Sources ---------- */
+.citations { display: flex; align-items: center; gap: var(--spacer-8); flex-wrap: wrap; }
+.citation-pill {
+  display: inline-flex; align-items: center;
+  height: 22px; padding: 0 var(--spacer-8);
+  background: var(--bg-overlay-l2);
+  border-radius: var(--radius-4);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-secondary);
+}
+.citation-src {
+  display: inline-flex; align-items: center; gap: var(--spacer-6);
+  height: 22px; padding: 0 var(--spacer-8);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-4);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-secondary);
+}
+.citation-src:hover { background: var(--bg-overlay-l1); }
+
+/* ==========================================================================
+   输入框
+   ========================================================================== */
+.chat-composer {
+  flex: none;
+  padding: var(--spacer-12) var(--spacer-32) var(--spacer-16);
+  background: var(--surface-page);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.composer {
+  max-width: 880px;
+  margin: 0 auto;
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  padding: var(--spacer-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-8);
+  transition: border-color var(--dur-fast) ease;
+}
+.composer:focus-within { border-color: var(--border-brand); }
+.composer-attach { display: flex; gap: var(--spacer-8); flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: var(--spacer-6);
+  height: 24px; padding: 0 var(--spacer-8);
+  background: var(--surface-field);
+  border-radius: var(--radius-4);
+  font-family: var(--code-editor-font-family);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-secondary);
+}
+.chip .x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px;
+  border-radius: var(--radius-2);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.chip .x:hover { background: var(--bg-overlay-l3); color: var(--text-default); }
+
+.composer textarea {
+  width: 100%;
+  min-height: 56px;
+  max-height: 200px;
+  padding: 0;
+  font-family: var(--body-base-font-family);
+  font-size: var(--body-base-font-size);
+  line-height: var(--body-base-line-height);
+  color: var(--text-default);
+  resize: none;
+}
+.composer textarea::placeholder { color: var(--text-tertiary); }
+
+.composer-bar {
+  display: flex; align-items: center; gap: var(--spacer-2);
+}
+.bar-sep { width: 1px; height: 16px; background: var(--border-neutral-l2); margin: 0 var(--spacer-4); flex: none; }
+.cbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--spacer-8); }
+
+/* 模型选择器 pill */
+.chat-model-pill {
+  display: inline-flex; align-items: center; gap: var(--spacer-6);
+  height: var(--control-h-sm);
+  padding: 0 var(--spacer-10);
+  background: var(--surface-field);
+  border-radius: var(--radius-8);
+  font-size: var(--body-sm-font-size);
+  color: var(--text-default);
+  transition: background var(--dur-fast) ease;
+}
+.chat-model-pill:hover { background: var(--bg-overlay-l2); }
+.mp-dot {
+  width: 6px; height: 6px; flex: none;
+  border-radius: var(--radius-full);
+  background: var(--cpd-run);
+}
+.mp-sub { color: var(--text-tertiary); }
+
+/* 上下文占用条 */
+.ctx-usage {
+  display: inline-flex; align-items: center; gap: var(--spacer-6);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.ctx-usage .bar {
+  width: 48px; height: 4px;
+  background: var(--bg-overlay-l2);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  display: inline-block;
+}
+.ctx-usage .bar i {
+  display: block; height: 100%; width: 34%;
+  background: var(--bg-brand);
+  border-radius: var(--radius-full);
+}
+
+/* 发送按钮 —— 本屏主操作（TraeWork Design2：primary 即品牌紫主按钮）。
+   上一轮曾把它降级为中性以满足「每屏最多一个品牌 CTA」，
+   新版规约将 primary 重定义为品牌色主操作，且明确
+   「主操作按钮是页面上唯一常规使用品牌紫的元素」——
+   侧栏「新建对话」在 chat 页属于跨页面常驻入口，
+   发送按钮才是本页唯一主操作，故恢复品牌紫。 */
+.send-btn {
+  width: var(--control-h); height: var(--control-h);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-brand);
+  color: var(--text-onbrand);
+  border-radius: var(--radius-8);
+  transition: background var(--dur-fast) ease;
+}
+.send-btn:hover { background: var(--bg-brand-hover); }
+.send-btn:active { background: var(--bg-brand-active); }
+.send-btn[disabled] {
+  background: var(--bg-brand-disabled);
+  color: var(--text-onbrand);
+  cursor: not-allowed;
+}

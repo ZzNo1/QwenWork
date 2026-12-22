@@ -1,0 +1,185 @@
+/* ==========================================================================
+   QwenPaw Console — refactor2 定时任务页样式
+   --------------------------------------------------------------------------
+   内容基线来自 refactor-page/pages/cron-jobs.html：
+     筛选工具条 + 列表/日历双视图 + 表格 + 执行记录弹窗 + 分页
+   TraeWork 纪律落地：
+     · 筛选栏 = ds-filterbar（紧凑单行、行内 label+control、操作右对齐）
+     · 表格 = 吸顶表头 + 行分隔线 + 行内状态标签 + 无斑马纹 + 不整行染色
+     · 分页 = 表格下方单处，行数并入分页区
+     · 表单标签行内左置（弹窗内表单同此，不混用上方堆叠）
+   ========================================================================== */
+
+/* ==========================================================================
+   指标卡
+   --------------------------------------------------------------------------
+   迭代过程：
+     v1  4 张独立大 KPI 卡 → 数据量小、内部留白大、视觉权重过高
+     v2  单张概览卡 + 细线分隔 → 高度降到 73px，但 4 个指标被 1px 线切开，
+         视觉上「割裂」，且指标之间没有呼吸空间
+     v3（本版）4 张独立卡片 + --spacer-16 间隔
+         · TraeWork Stat 复合模式本来就是「一张卡 = 一个指标」，v2 违背了该语义
+         · 容器间距 ≥ --spacer-16（规范要求），项间留白由描边与间距共同表达
+         · 卡片高度收到 68px 左右：内容用紧凑堆叠（label/value/delta），
+           靠收紧内边距而非压缩字号来降高度，指标仍不抢表格注意力
+   ========================================================================== */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--spacer-16);          /* TraeWork：容器间间距 ≥ 16 */
+  margin-bottom: var(--spacer-24);
+}
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacer-10);
+  min-width: 0;
+  padding: var(--spacer-12) var(--spacer-16);
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  transition: border-color var(--dur-fast) ease;
+}
+.stat-item:hover { border-color: var(--border-neutral-l3); }
+
+.stat-item__ico {
+  width: 28px; height: 28px; flex: none;
+  border-radius: var(--radius-8);          /* 锐 tile（8）· 软 card（12） */
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-brand-soft);
+  color: var(--text-brand);
+}
+.stat-item__ico--success { background: var(--status-success-surface-l1); color: var(--status-success-default); }
+.stat-item__ico--info    { background: var(--status-primary-surface-l1); color: var(--status-primary-default); }
+.stat-item__ico--warning { background: var(--status-warning-surface-l1); color: var(--status-warning-default); }
+
+/* 文字块：label / value / delta 右对齐堆叠，并整体推到指标项右缘。
+   TraeWork stat 的横向构成 =「左图标 tile + 右文字块」由 space-between 分离；
+   若让文字块紧跟图标（即去掉 margin-left:auto），指标项右侧会留下一条明显空带 ——
+   正是规范明确要避免的「文字贴图标左锚」写法。 */
+.stat-item__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  text-align: right;
+  min-width: 0;
+  /* 不使用 margin-left:auto —— 那会把文字块推到最右，与图标之间留出大片空档，
+     在4 卡布局下每张卡内部都会出现一道无意义的空白带。
+     改为紧跟图标排布，卡内留白由 padding 均匀控制。 */
+}
+.stat-item__label {
+  font-size: var(--body-xs-font-size);
+  line-height: 14px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.stat-item__value {
+  font-family: var(--font-family-metric);
+  font-size: var(--heading-md-font-size);   /* 20px，比旧大卡的 24px 收敛一档 */
+  line-height: 22px;
+  font-weight: var(--heading-md-font-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-default);
+}
+.stat-item__delta {
+  display: inline-flex; align-items: center; gap: var(--spacer-4);
+  padding: 0 var(--spacer-6);
+  border-radius: var(--radius-full);
+  background: var(--surface-field);
+  color: var(--text-tertiary);
+  font-size: var(--body-xs-font-size);
+  line-height: 15px;
+  white-space: nowrap;
+}
+.stat-item__delta--up   { background: var(--status-success-surface-l1); color: var(--status-success-default); }
+.stat-item__delta--down { background: var(--status-error-surface-l1); color: var(--status-error-default); }
+
+/* ---------- 日历视图 ---------- */
+.calendar {
+  background: var(--bg-base-default);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--radius-12);
+  overflow: hidden;
+}
+.cal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--spacer-12) var(--spacer-16);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l2);
+}
+.cal-month {
+  font-family: var(--heading-xs-font-family);
+  font-size: var(--heading-xs-font-size);
+  font-weight: var(--heading-xs-font-weight);
+  color: var(--text-default);
+}
+.cal-nav { display: flex; align-items: center; gap: var(--spacer-4); }
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.cal-cell-head {
+  height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: var(--body-xs-font-size);
+  color: var(--text-tertiary);
+  box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1);
+}
+.cal-cell {
+  min-height: 96px;
+  padding: var(--spacer-6);
+  display: flex; flex-direction: column; gap: var(--spacer-4);
+  box-shadow: inset -1px -1px 0 0 var(--border-neutral-l1);
+}
+.cal-cell:nth-child(7n) { box-shadow: inset 0 -1px 0 0 var(--border-neutral-l1); }
+.cal-cell.is-out .cal-day { color: var(--text-disabled); }
+.cal-day {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-sm-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.cal-cell.is-today .cal-day {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--bg-brand);
+  color: var(--text-onbrand);
+  font-weight: var(--font-weight-medium);
+}
+.cal-event {
+  display: flex; align-items: center;
+  height: 20px; padding: 0 var(--spacer-6);
+  background: var(--bg-brand-soft);
+  border-radius: var(--radius-4);
+  font-size: var(--body-xs-font-size);
+  color: var(--text-brand);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cal-event.ev-warn { background: var(--status-warning-surface-l1); color: var(--status-warning-default); }
+.cal-more { font-size: var(--body-xs-font-size); color: var(--text-tertiary); padding-left: var(--spacer-6); }
+
+/* ---------- 执行记录：弹窗内行列表（用分隔线，非嵌套卡片） ---------- */
+.exec-list { display: flex; flex-direction: column; }
+.exec-row {
+  display: flex; align-items: center; gap: var(--spacer-16);
+  min-height: var(--row-table);
+  box-shadow: inset 0 1px 0 0 var(--border-neutral-l1);
+}
+.exec-row:first-child { box-shadow: none; }
+.exec-row:last-child { box-shadow: none; }
+.er-time {
+  flex: 1; min-width: 0;
+  font-family: var(--font-family-metric);
+  font-size: var(--body-sm-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-default);
+}
+.er-trigger { font-size: var(--body-sm-font-size); color: var(--text-secondary); min-width: 72px; }
+.er-dur {
+  font-family: var(--font-family-metric);
+  font-size: var(--body-sm-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  min-width: 56px; text-align: right;
+}

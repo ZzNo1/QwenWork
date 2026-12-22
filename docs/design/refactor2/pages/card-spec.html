@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QwenPaw Console — 卡片规范（CARD-SPEC）</title>
+<link rel="stylesheet" href="../assets/tw-tokens.css?v=20261019b" />
+<link rel="stylesheet" href="../assets/shell.css?v=20261019b" />
+<link rel="stylesheet" href="../assets/settings.css?v=20261019b" />
+<link rel="stylesheet" href="../assets/cards.css?v=20261019b" />
+<script src="../assets/icons.js?v=20261019b" defer></script>
+<script src="../assets/shell.js?v=20261019b" defer></script>
+</head>
+<body>
+<div class="app">
+  <div id="winbarMount"></div>
+  <div class="app-body">
+    <div id="sidebarMount"></div>
+
+    <main class="main">
+      <div class="page">
+        <div class="page-head page-head--inset">
+          <div class="page-head__text">
+            <h1 class="page-title">卡片规范</h1>
+            <p class="page-desc">A / B / C 三档卡片的真实实现与状态矩阵。所有数值与 CARD-SPEC.md 一一对应，可直接量测核对。</p>
+          </div>
+        </div>
+
+        <div class="page-scroll">
+          <div class="page-inner page-inner--narrow">
+
+            <!-- ============ A 档 ============ -->
+            <div class="sec-head">
+              <span class="sec-head__title">A 档 · 大卡片（聚合卡）</span>
+              <span class="sec-head__count">3 张</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">min 360px 列宽</span>
+              </div>
+            </div>
+            <div class="card-a-grid" style="margin-bottom:var(--spacer-32)">
+              <div class="card-a" role="button" tabindex="0">
+                <div class="card-a__head">
+                  <div class="card-a__tile"><span data-ico="tool" data-size="20"></span></div>
+                  <div class="card-a__meta">
+                    <div class="card-a__title">研发工具集</div>
+                    <div class="card-a__sub">代码检索、补丁生成与回归验证</div>
+                  </div>
+                  <div class="card-a__tags"><span class="ds-tag ds-tag--success">已启用</span></div>
+                </div>
+                <div class="card-a__list">
+                  <div class="card-a__item"><span class="ico ico-16" data-ico="code"></span><span class="card-a__item-name">代码片段检索</span><span class="card-a__item-note">12 次</span></div>
+                  <div class="card-a__item"><span class="ico ico-16" data-ico="terminal"></span><span class="card-a__item-name">终端命令执行</span><span class="card-a__item-note">8 次</span></div>
+                  <div class="card-a__item"><span class="ico ico-16" data-ico="document"></span><span class="card-a__item-name">变更单生成</span><span class="card-a__item-note">5 次</span></div>
+                </div>
+                <div class="card-a__figure"><span class="ico ico-24" data-ico="brain"></span></div>
+                <div class="card-a__foot">
+                  <span class="card-a__count">3 个工具</span>
+                  <button class="ds-btn ds-btn--ghost ds-btn--sm card-a__enter">管理</button>
+                </div>
+              </div>
+
+              <div class="card-a" role="button" tabindex="0">
+                <div class="card-a__head">
+                  <div class="card-a__tile"><span data-ico="document" data-size="20"></span></div>
+                  <div class="card-a__meta">
+                    <div class="card-a__title">内容创作</div>
+                    <div class="card-a__sub">写作、改写与素材整理</div>
+                  </div>
+                  <div class="card-a__tags"><span class="ds-tag ds-tag--neutral">2 个技能</span></div>
+                </div>
+                <div class="card-a__list">
+                  <div class="card-a__item"><span class="ico ico-16" data-ico="edit"></span><span class="card-a__item-name">周报模板写作</span></div>
+                  <div class="card-a__item"><span class="ico ico-16" data-ico="copy"></span><span class="card-a__item-name">要点提炼与改写</span></div>
+                </div>
+                <div class="card-a__figure"><span class="ico ico-24" data-ico="listFilter"></span></div>
+                <div class="card-a__foot">
+                  <span class="card-a__count">2 个技能</span>
+                  <button class="ds-btn ds-btn--ghost ds-btn--sm card-a__enter">管理</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ B 档 ============ -->
+            <div class="sec-head">
+              <span class="sec-head__title">B 档 · 中卡片（实体卡）</span>
+              <span class="sec-head__count">5 张（含 3 态）</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">min 280px 列宽</span>
+              </div>
+            </div>
+            <div class="card-b-grid" style="margin-bottom:var(--spacer-32)">
+              <div class="card-b" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="ai" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">DashScope</div>
+                    <div class="card-b__sub">dashscope.aliyuncs.com</div>
+                  </div>
+                  <div class="card-b__tags"><span class="ds-tag ds-tag--success">Live</span></div>
+                </div>
+                <div class="card-b__desc">阿里云百炼平台，默认承载 qwen 系列模型</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">12 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--ghost ds-btn--sm">模型</button>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-b is-selected" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="link" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">OpenRouter（选中态）</div>
+                    <div class="card-b__sub">openrouter.ai</div>
+                  </div>
+                  <div class="card-b__tags"><span class="ds-tag ds-tag--success">Live</span></div>
+                </div>
+                <div class="card-b__desc">聚合多家上游模型，含若干免费额度</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">38 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--ghost ds-btn--sm">模型</button>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-b is-disabled" role="button" tabindex="0" aria-disabled="true">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="ban" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">已停用提供商</div>
+                    <div class="card-b__sub">api.example.com</div>
+                  </div>
+                  <div class="card-b__tags"><span class="ds-tag ds-tag--neutral">停用</span></div>
+                </div>
+                <div class="card-b__desc">配额已耗尽，暂停调用</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">0 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">恢复</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ B+ 档变体 ============ -->
+            <div class="sec-head">
+              <span class="sec-head__title">B+ 档 · 实体卡变体（描述下多一行次要说明）</span>
+              <span class="sec-head__count">2 张</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">同网格不与 B 档混排</span>
+              </div>
+            </div>
+            <div class="card-b-grid" style="margin-bottom:var(--spacer-32)">
+              <div class="card-b card-b--plus" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="ai" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">DashScope</div>
+                    <div class="card-b__sub">dashscope.aliyuncs.com</div>
+                  </div>
+                  <div class="card-b__tags"><span class="ds-tag ds-tag--success">Live</span></div>
+                </div>
+                <div class="card-b__desc">阿里云百炼平台，默认承载 qwen 系列模型</div>
+                <div class="card-b__desc-sub">鉴权方式：API Key · 区域 cn-beijing</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">12 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--ghost ds-btn--sm">模型</button>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-b card-b--plus" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="terminal" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">Ollama（本地）</div>
+                    <div class="card-b__sub">127.0.0.1:11434</div>
+                  </div>
+                  <div class="card-b__tags"><span class="ds-tag ds-tag--neutral">本地</span></div>
+                </div>
+                <div class="card-b__desc">本机推理，无需鉴权即可调用</div>
+                <div class="card-b__desc-sub">已拉取 4 个模型 · 占用 11.2 GB</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">4 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--ghost ds-btn--sm">模型</button>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ B 档二级层：详情面板 ============ -->
+            <div class="card-detail" style="margin-bottom:var(--spacer-32)">
+              <div class="card-detail__head">
+                <div class="card-b__tile"><span data-ico="settings" data-size="16"></span></div>
+                <div>
+                  <div class="card-detail__title">提供商设置 · B 档二级层</div>
+                  <div class="card-detail__sub">凭据不进卡面，统一在此配置</div>
+                </div>
+                <button class="ds-btn ds-btn--icon ds-btn--sm card-detail__close" aria-label="关闭详情" title="关闭">
+                  <span data-ico="close" data-size="16"></span>
+                </button>
+              </div>
+              <div class="ds-form card-detail__body">
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cdEndpoint">Endpoint</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="flex:1;min-width:0"><input id="cdEndpoint" type="text" value="https://dashscope.aliyuncs.com/compatible-mode/v1" /></span>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cdKey">API Key</label>
+                  <div class="ds-form__control">
+                    <span class="ds-input" style="flex:1;min-width:0"><input id="cdKey" type="text" value="sk-••••••••••••4f2a" /></span>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">修改</button>
+                  </div>
+                </div>
+                <div class="ds-form__row">
+                  <label class="ds-form__label" for="cdModels">可用模型</label>
+                  <div class="ds-form__control"><span class="ds-form__unit" id="cdModels">12 个</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ C 档 ============ -->
+            <div class="sec-head">
+              <span class="sec-head__title">C 档 · 小卡片（紧凑卡）</span>
+              <span class="sec-head__count">4 张 · 含图标 / 图片两种 tile</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">min 320px 列宽 · 一行 2 张</span>
+                <span class="ds-tag ds-tag--neutral">tile 38×38 与文字块等高</span>
+              </div>
+            </div>
+            <div class="card-c-grid">
+              <div class="card-c" role="button" tabindex="0">
+                <div class="card-c__tile"><span data-ico="folder" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">文件</div>
+                  <div class="card-c__desc">浏览工作区文件</div>
+                </div>
+              </div>
+              <div class="card-c is-selected" role="button" tabindex="0">
+                <div class="card-c__tile"><span data-ico="clock" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">定时任务</div>
+                  <div class="card-c__desc">3 个任务待运行</div>
+                </div>
+              </div>
+              <div class="card-c" role="button" tabindex="0">
+                <div class="card-c__tile"><span data-ico="agent" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">智能体</div>
+                  <div class="card-c__desc">2 个已配置</div>
+                </div>
+              </div>
+              <!-- 图片模式 tile：插件市场条目多为真实应用图标，不是线性图标 -->
+              <div class="card-c" role="button" tabindex="0">
+                <div class="card-c__tile card-c__tile--image">
+                  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' rx='8' fill='%231F2124'/%3E%3Cpath d='M19 8a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8Z' fill='%234C8DFF'/%3E%3C/svg%3E" />
+                </div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">插件市场（图片 tile）</div>
+                  <div class="card-c__desc">tile 内为 38×38 图片，object-fit: cover</div>
+                </div>
+              </div>
+              <div class="card-c is-disabled" role="button" tabindex="0" aria-disabled="true">
+                <div class="card-c__tile"><span data-ico="plugin" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">插件市场</div>
+                  <div class="card-c__desc">即将上线</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ C+ 档：带尾区的条目卡 ============ -->
+            <div class="sec-head" style="margin-top:var(--spacer-32)">
+              <span class="sec-head__title">C+ 档 · 条目卡变体（右侧带状态 / 操作尾区）</span>
+              <span class="sec-head__count">5 张 · 覆盖尾区三型</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">卡高仍 72px</span>
+                <span class="ds-tag ds-tag--neutral">可与 C 档同网格混排</span>
+              </div>
+            </div>
+            <div class="card-c-grid">
+              <div class="card-c" role="button" tabindex="0">
+                <div class="card-c__tile"><span data-ico="code" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">架构可视化</div>
+                  <div class="card-c__desc">用于理解、建模、评审与演进软件架构</div>
+                </div>
+                <div class="card-cp__tail card-cp__tail--ok" aria-label="已安装">
+                  <span data-ico="check" data-size="16"></span>
+                </div>
+              </div>
+
+              <div class="card-c" role="button" tabindex="0">
+                <div class="card-c__tile card-c__tile--image">
+                  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' rx='8' fill='%23E3493F'/%3E%3Ctext x='19' y='26' font-size='17' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E" />
+                </div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">PPT 生成</div>
+                  <div class="card-c__desc">创建与编辑演示文稿，支持内容组织</div>
+                </div>
+                <div class="card-cp__tail card-cp__tail--tag">
+                  <span class="ds-tag ds-tag--neutral">更新</span>
+                </div>
+              </div>
+
+              <div class="card-c is-selected" role="button" tabindex="0">
+                <div class="card-c__tile card-c__tile--image">
+                  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' rx='8' fill='%23E8890C'/%3E%3Ccircle cx='19' cy='19' r='9' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E" />
+                </div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">Postman</div>
+                  <div class="card-c__desc">完整的 API 生命周期管理与同步</div>
+                </div>
+                <div class="card-cp__tail card-cp__tail--act">
+                  <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="添加 Postman" title="添加">
+                    <span data-ico="plus" data-size="16"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="card-c" role="button" tabindex="0">
+                <div class="card-c__tile"><span data-ico="terminal" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">全栈开发专家</div>
+                  <div class="card-c__desc">Java Spring Boot + Vue 3 全栈开发</div>
+                </div>
+                <div class="card-cp__tail card-cp__tail--act">
+                  <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="添加全栈开发专家" title="添加">
+                    <span data-ico="plus" data-size="16"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="card-c is-disabled" role="button" tabindex="0" aria-disabled="true">
+                <div class="card-c__tile card-c__tile--image">
+                  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' rx='8' fill='%23D8DADD'/%3E%3Ctext x='19' y='25' font-size='13' font-family='sans-serif' fill='%23626568' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E" />
+                </div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">Context7</div>
+                  <div class="card-c__desc">为任意库检索最新文档与代码示例</div>
+                </div>
+                <div class="card-cp__tail card-cp__tail--tag">
+                  <span class="ds-tag ds-tag--neutral">离线</span>
+                </div>
+              </div>
+            </div>
+            <p class="note" style="margin-top:var(--spacer-12);font-size:var(--body-sm-font-size);color:var(--text-tertiary)">
+              尾区三型：<strong style="color:var(--text-secondary)">--ok</strong> 绿色对勾（纯状态，不可点）·
+              <strong style="color:var(--text-secondary)">--tag</strong> 文字角标（版本 / 状态提示）·
+              <strong style="color:var(--text-secondary)">--act</strong> 28px 描边图标按钮（唯一可点的行内操作，须 stopPropagation）。
+              槽位恒为 38×38，切换尾区类型不改变卡高，故 C 与 C+ 可同网格混排。
+            </p>
+
+            <!-- ============ C+ hover-reveal 变体 ============ -->
+            <div class="sec-head" style="margin-top:var(--spacer-32)">
+              <span class="sec-head__title">C+ 档 · hover-reveal 变体（静态显状态，悬浮显操作）</span>
+              <span class="sec-head__count">4 张</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">状态 / 操作共享同一槽位</span>
+                <span class="ds-tag ds-tag--neutral">focus-within 兜底键盘可达</span>
+              </div>
+            </div>
+            <div class="card-c-grid">
+              <div class="card-c card-cp--reveal" role="button" tabindex="0">
+                <div class="card-c__tile"><span data-ico="code" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">架构可视化</div>
+                  <div class="card-c__desc">悬浮或聚焦本卡 → 显形「配置」按钮</div>
+                </div>
+                <div class="card-cp__tail">
+                  <span class="card-cp__tail-state card-cp__tail--ok" aria-hidden="true">
+                    <span data-ico="check" data-size="16"></span>
+                  </span>
+                  <span class="card-cp__tail-action">
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="配置架构可视化" title="配置">
+                      <span data-ico="settings" data-size="16"></span>
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="card-c card-cp--reveal" role="button" tabindex="0">
+                <div class="card-c__tile card-c__tile--image">
+                  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' rx='8' fill='%23E3493F'/%3E%3Ctext x='19' y='26' font-size='17' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E" />
+                </div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">PPT 生成</div>
+                  <div class="card-c__desc">静态显「更新」角标，悬浮换成「安装」按钮</div>
+                </div>
+                <div class="card-cp__tail">
+                  <span class="card-cp__tail-state">
+                    <span class="ds-tag ds-tag--neutral">更新</span>
+                  </span>
+                  <span class="card-cp__tail-action">
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="安装 PPT 生成" title="安装">
+                      <span data-ico="plus" data-size="16"></span>
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="card-c card-cp--reveal is-selected" role="button" tabindex="0">
+                <div class="card-c__tile card-c__tile--image">
+                  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' rx='8' fill='%23E8890C'/%3E%3Ccircle cx='19' cy='19' r='9' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E" />
+                </div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">Postman（选中态）</div>
+                  <div class="card-c__desc">选中态下 hover 同样显形，两态可叠加</div>
+                </div>
+                <div class="card-cp__tail">
+                  <span class="card-cp__tail-state" aria-hidden="true">
+                    <span data-ico="check" data-size="16"></span>
+                  </span>
+                  <span class="card-cp__tail-action">
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="配置 Postman" title="配置">
+                      <span data-ico="settings" data-size="16"></span>
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="card-c card-cp--reveal is-disabled" role="button" tabindex="0" aria-disabled="true">
+                <div class="card-c__tile"><span data-ico="terminal" data-size="18"></span></div>
+                <div class="card-c__meta">
+                  <div class="card-c__name">已停用技能</div>
+                  <div class="card-c__desc">禁用态不响应显形，状态层常显</div>
+                </div>
+                <div class="card-cp__tail">
+                  <span class="card-cp__tail-state">
+                    <span class="ds-tag ds-tag--neutral">停用</span>
+                  </span>
+                  <span class="card-cp__tail-action">
+                    <button class="ds-btn ds-btn--icon ds-btn--sm" aria-label="恢复技能" title="恢复" disabled>
+                      <span data-ico="refresh" data-size="16"></span>
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <p class="note" style="margin-top:var(--spacer-12);font-size:var(--body-sm-font-size);color:var(--text-tertiary)">
+              <strong style="color:var(--text-secondary)">hover-reveal 三条硬约束</strong>：
+              ① 状态层与操作层<strong style="color:var(--text-secondary)">共享同一个 38×38 槽位</strong>（绝对定位叠放，不用 display 切换——
+              display 切换会重排，导致描述宽度跳变一截）；
+              ② 静态态操作层<strong style="color:var(--text-secondary)"> opacity:0 且 pointer-events:none</strong>，
+              杜绝「看不见但能点到」的幽灵热区；
+              ③ 显形条件必须同时挂 <code>:focus-within</code> —— 键盘用户没有 hover，
+              只挂 :hover 等于把操作入口对键盘用户彻底隐藏。
+              触控设备（<code>@media (hover:none)</code>）直接常显，因为无 hover 可依赖。
+            </p>
+
+            <!-- ============ 状态标签规范 ============ -->
+            <div class="sec-head" style="margin-top:var(--spacer-32)">
+              <span class="sec-head__title">状态标签 · A/B 档卡头角标（.card-a__tags / .card-b__tags）</span>
+              <span class="sec-head__count">六类语义 × 四种用法</span>
+              <div class="sec-head__actions">
+                <span class="ds-tag ds-tag--neutral">高 20 · r4 · 11px/500</span>
+                <span class="ds-tag ds-tag--neutral">每卡 ≤2 个</span>
+              </div>
+            </div>
+
+            <div class="group" style="margin-bottom:var(--spacer-8)">六类语义色 · 底为12% tint，字为对应 default</div>
+            <div style="display:flex;flex-wrap:wrap;gap:var(--spacer-8);margin-bottom:var(--spacer-24)">
+              <span class="ds-tag ds-tag--success">已连接 Live</span>
+              <span class="ds-tag ds-tag--warning">待授权</span>
+              <span class="ds-tag ds-tag--error">配额耗尽</span>
+              <span class="ds-tag ds-tag--info">公测中</span>
+              <span class="ds-tag ds-tag--run">运行中</span>
+              <span class="ds-tag ds-tag--neutral">未启用</span>
+              <span class="ds-tag ds-tag--brand">当前使用</span>
+            </div>
+
+            <div class="group" style="margin-bottom:var(--spacer-8)">内容长度 · 文字随语义伸缩，禁止拉固定宽</div>
+            <div style="display:flex;flex-wrap:wrap;gap:var(--spacer-8);align-items:center;margin-bottom:var(--spacer-24)">
+              <span class="ds-tag ds-tag--success">Live</span>
+              <span class="ds-tag ds-tag--warning">待授权</span>
+              <span class="ds-tag ds-tag--neutral">离线</span>
+              <span class="ds-tag ds-tag--neutral">v1.4.2 · 需升级</span>
+              <span class="ds-tag ds-tag--neutral num">12</span>
+            </div>
+
+            <div class="group" style="margin-bottom:var(--spacer-8)">卡头内排布 · 数量上限 2 个，第3 个合并</div>
+            <div class="card-b-grid" style="margin-bottom:var(--spacer-24)">
+              <div class="card-b" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="link" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">OpenRouter</div>
+                    <div class="card-b__sub">openrouter.ai</div>
+                  </div>
+                  <div class="card-b__tags">
+                    <span class="ds-tag ds-tag--success">Live</span>
+                    <span class="ds-tag ds-tag--neutral">FREE</span>
+                  </div>
+                </div>
+                <div class="card-b__desc">聚合多家上游模型，含若干免费额度</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">38 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--ghost ds-btn--sm">模型</button>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-b" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="ai" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">DashScope（超限合并）</div>
+                    <div class="card-b__sub">dashscope.aliyuncs.com</div>
+                  </div>
+                  <div class="card-b__tags">
+                    <span class="ds-tag ds-tag--success">Live · FREE</span>
+                  </div>
+                </div>
+                <div class="card-b__desc">原3 个角标（Live / FREE / v1.4）合并为一个，不得挤成三枚</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">12 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--ghost ds-btn--sm">模型</button>
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-b" role="button" tabindex="0">
+                <div class="card-b__head">
+                  <div class="card-b__tile"><span data-ico="terminal" data-size="18"></span></div>
+                  <div class="card-b__meta">
+                    <div class="card-b__name">本地模型（仅计数胶囊）</div>
+                    <div class="card-b__sub">127.0.0.1:11434</div>
+                  </div>
+                  <div class="card-b__tags"><span class="ds-tag num">4</span></div>
+                </div>
+                <div class="card-b__desc">无状态语义时只放计数胶囊，不硬凑一个标签</div>
+                <div class="card-b__foot">
+                  <span class="card-b__count">4 个模型</span>
+                  <div class="card-b__actions">
+                    <button class="ds-btn ds-btn--secondary ds-btn--sm">设置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="note" style="margin-top:var(--spacer-12);font-size:var(--body-sm-font-size);color:var(--text-tertiary)">
+              <strong style="color:var(--text-secondary)">标签四条硬约束</strong>：
+              ① <strong style="color:var(--text-secondary)">只表状态，不表操作</strong>——
+              可点击的筛选标签不套用本规范（那是 tab / chip 组件的职责）；
+              ② <strong style="color:var(--text-secondary)">每卡 ≤2 枚</strong>，超限时把同语义合并成一个
+              （如<code>Live · FREE</code>），而不是排第三枚或压缩前两枚；
+              ③ <strong style="color:var(--text-secondary)">禁止品牌紫表选中</strong>——
+              <code>--brand</code> 仅用于「当前正在使用的实体」这类唯一性标识，
+              且同一列表内至多出现一次（与 SIDEBAR-SPEC §4.2 的中性叠加纪律同源）；
+              ④ <strong style="color:var(--text-secondary)">不得省掉语义前缀</strong>——
+              纯图标（无文字）的状态一律加 <code>aria-label</code>，
+              纯色圆点（.dot）不得单独承担状态表达，必须与文字标签同现。
+            </p>
+
+          </div><!-- /.page-inner -->
+        </div><!-- /.page-scroll -->
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  /* 规范示例页：无设置侧栏归属，仅渲染窗口栏 + 空侧栏骨架 */
+  initShell(null, { view: 'app' });
+
+  document.querySelectorAll('.card-a[role="button"], .card-b[role="button"], .card-c[role="button"]').forEach(card => {
+    card.addEventListener('click', e => {
+      if (e.target.closest('button')) return;   /* 卡内按钮不冒泡触发整卡 */
+      card.classList.toggle('is-selected');
+    });
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.classList.toggle('is-selected'); }
+    });
+  });
+  document.querySelector('.card-detail__close').addEventListener('click', () => toast('原型占位交互'));
+  document.querySelectorAll('.card-a__enter, .card-b__actions button, .card-c').forEach(() => {});
+});
+</script>
+</body>
+</html>
