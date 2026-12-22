@@ -4,19 +4,18 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { startupMonitorPlugin } from "./scripts/startup-monitor-plugin";
 
-// Vitest plugin: transforms .css imports inside node_modules to empty stubs.
-// This prevents errors from packages like @agentscope-ai/icons that import CSS.
-// @xyflow/react CSS is excluded so that React Flow's edge/node styling loads
-// correctly — without it, edge SVGs fall back to overflow:hidden (SVG default)
-// and paths are clipped, making connections invisible.
+// Vitest-only plugin: transforms .css imports inside node_modules to empty
+// stubs. This prevents errors from packages like @agentscope-ai/icons that
+// import CSS.
+//
+// It must never run for real builds: stubbing node_modules CSS also strips
+// monaco-editor's stylesheet, which makes the hidden `.monaco-editor
+// .inputarea` textarea render with browser default styles (a big white box
+// over the code) and breaks cursor positioning in Coding Mode (issue #6547).
 const cssStubPlugin: Plugin = {
   name: "css-stub",
   transform(_code: string, id: string) {
-    if (
-      id.includes("node_modules") &&
-      id.endsWith(".css") &&
-      !id.includes("@xyflow/react")
-    ) {
+    if (id.includes("node_modules") && id.endsWith(".css")) {
       return { code: "export default {}" };
     }
   },
@@ -30,11 +29,6 @@ export default defineConfig(({ command, mode }) => {
   // Empty = same-origin; frontend and backend served together, no hardcoded host.
   // Use a dedicated Vite-prefixed key so unrelated shell BASE_URL values don't leak into the build.
   const apiBaseUrl = env.VITE_API_BASE_URL ?? "";
-  // Dev server port and the backend that the /api proxy forwards to. Both are
-  // overridable (VITE_PORT / VITE_PROXY_TARGET) so several local checkouts of
-  // QwenPaw can run side by side without editing this file.
-  const devPort = Number(env.VITE_PORT) || 5888;
-  const proxyTarget = env.VITE_PROXY_TARGET || "http://localhost:8089";
 
   return {
     define: {
@@ -65,13 +59,11 @@ export default defineConfig(({ command, mode }) => {
     },
     server: {
       host: "0.0.0.0",
-      port: devPort,
+      port: 5173,
       proxy: {
         "/api": {
-          target: proxyTarget,
+          target: "http://localhost:8088",
           changeOrigin: false,
-          // Team realtime uses a WebSocket under the same /api prefix.
-          ws: true,
         },
       },
     },

@@ -127,11 +127,10 @@ class VoiceChannel(BaseChannel):
         # Start Cloudflare tunnel pointing at the app's serving port
         from qwenpaw.tunnel import CloudflareTunnelDriver
         from qwenpaw.config.utils import read_last_api
-        from qwenpaw.constant import DEFAULT_API_PORT
 
         self.tunnel_mgr = CloudflareTunnelDriver()
         api_info = read_last_api()
-        local_port = api_info[1] if api_info else DEFAULT_API_PORT
+        local_port = api_info[1] if api_info else 8088
 
         try:
             tunnel_info = await self.tunnel_mgr.start(local_port)

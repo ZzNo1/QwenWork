@@ -9,7 +9,6 @@ import subprocess
 import sys
 from typing import Optional
 
-from ..constant import DEFAULT_API_PORT
 
 _PORT_ARG_PATTERN = re.compile(r"(?:^|\s)--port(?:=|\s+)(\d+)(?=\s|$)")
 
@@ -196,10 +195,7 @@ def _is_qwenpaw_wrapper_process(name: str, command: str) -> bool:
     )
 
 
-def _extract_port_from_command(
-    command: str,
-    default: int = DEFAULT_API_PORT,
-) -> int:
+def _extract_port_from_command(command: str, default: int = 8088) -> int:
     """Extract `--port` from a command line when present."""
     match = _PORT_ARG_PATTERN.search(command)
     return int(match.group(1)) if match else default

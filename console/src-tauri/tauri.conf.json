@@ -4,7 +4,7 @@
   "identifier": "io.agentscope.qwenpaw.desktop",
   "build": {
     "frontendDist": "../dist-tauri",
-    "devUrl": "http://localhost:5888/tauri.html",
+    "devUrl": "http://localhost:5173/tauri.html",
     "beforeDevCommand": "vite --mode tauri",
     "beforeBuildCommand": "npm run build:tauri-bootstrap"
   },

@@ -82,5 +82,5 @@ export function getApiPort(): number {
   if (window.location.port) {
     return parseInt(window.location.port, 10);
   }
-  return 8089;
+  return 8088;
 }

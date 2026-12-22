@@ -10,7 +10,7 @@ import uvicorn
 from ..app.auth import is_auth_enabled
 from ..browser.control_link.chrome.protocol import NM_MAX_INBOUND_BYTES
 from ..config.utils import write_last_api
-from ..constant import DEFAULT_API_PORT, LOG_LEVEL_ENV
+from ..constant import LOG_LEVEL_ENV
 from ..utils.http import is_loopback_host, probe_host_for_bind_host
 from ..utils.logging import SuppressPathAccessLogFilter, setup_logger
 from ..utils.platform import warn_unelevated_sandbox
@@ -88,7 +88,7 @@ def configure_server_process(
 )
 @click.option(
     "--port",
-    default=DEFAULT_API_PORT,
+    default=8088,
     type=int,
     show_default=True,
     help="Bind port",

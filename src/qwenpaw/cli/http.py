@@ -7,11 +7,10 @@ from typing import Any, Optional
 import click
 import httpx
 
-from ..constant import DEFAULT_API_PORT
 from ..utils.runtime_api import api_client
 
 
-DEFAULT_BASE_URL = f"http://127.0.0.1:{DEFAULT_API_PORT}"
+DEFAULT_BASE_URL = "http://127.0.0.1:8088"
 
 
 def client(base_url: str) -> httpx.Client:
@@ -42,5 +41,5 @@ def resolve_base_url(ctx: click.Context, base_url: Optional[str]) -> str:
     if base_url:
         return base_url.rstrip("/")
     host = (ctx.obj or {}).get("host", "127.0.0.1")
-    port = (ctx.obj or {}).get("port", DEFAULT_API_PORT)
+    port = (ctx.obj or {}).get("port", 8088)
     return f"http://{host}:{port}"

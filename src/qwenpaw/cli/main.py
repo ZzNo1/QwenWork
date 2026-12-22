@@ -38,7 +38,6 @@ def _record(label: str, elapsed: float) -> None:
 # Timed imports below: order and placement are intentional (E402/C0413).
 _t = time.perf_counter()
 from ..config.utils import read_last_api  # noqa: E402
-from ..constant import DEFAULT_API_PORT  # noqa: E402
 
 _record("..config.utils", time.perf_counter() - _t)
 
@@ -206,7 +205,7 @@ def cli(ctx: click.Context, host: str | None, port: int | None) -> None:
 
     # final fallback
     host = host or "127.0.0.1"
-    port = port or DEFAULT_API_PORT
+    port = port or 8088
 
     ctx.ensure_object(dict)
     ctx.obj["host"] = host

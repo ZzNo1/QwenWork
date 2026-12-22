@@ -8,7 +8,6 @@ from pathlib import Path
 import click
 from click.core import ParameterSource
 
-from ..constant import DEFAULT_API_PORT
 from ..utils.http import is_loopback_host
 from .app_cmd import configure_server_process
 
@@ -22,7 +21,7 @@ from .app_cmd import configure_server_process
 )
 @click.option(
     "--port",
-    default=DEFAULT_API_PORT,
+    default=8088,
     type=int,
     show_default=True,
     help="Bind port",

@@ -8,7 +8,6 @@ from typing import Any, Dict, Optional
 
 import click
 
-from ..constant import DEFAULT_API_PORT
 from .http import client, print_json
 from ..app.channels.schema import DEFAULT_CHANNEL
 
@@ -22,7 +21,7 @@ def _base_url(ctx: click.Context, base_url: Optional[str]) -> str:
     if base_url:
         return base_url.rstrip("/")
     host = (ctx.obj or {}).get("host", "127.0.0.1")
-    port = (ctx.obj or {}).get("port", DEFAULT_API_PORT)
+    port = (ctx.obj or {}).get("port", 8088)
     return f"http://{host}:{port}"
 
 
