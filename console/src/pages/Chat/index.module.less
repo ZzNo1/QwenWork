@@ -122,6 +122,42 @@
         height: var(--app-icon-sm);
       }
     }
+
+    // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能自开发分支移植 概述：新增 sender 根元素 overflow 放开、输入框 4 行上限与手动拖拽高度（CSS 变量）规则
+    /* 用精确类名 token 只命中 sender 根元素：SDK 根节点 class 含
+       qwenpaw-sender，而 *="sender" 会同时命中 -wrapper / -content /
+       -input 等子元素，把 overflow 覆盖扩散到整个输入框内部。 */
+    [class~="qwenpaw-sender"] {
+      overflow: visible !important;
+    }
+
+    /* 输入框内容自适应最多 4 行（覆盖 SDK autoSize 硬编码的 maxRows:5）。
+       sender-input 行高固定 22px，4 行 = 88px。
+       transition 让还原/发送时有平滑过渡（拖拽中由 qwenpaw-dragging 禁用）。
+       限定 data-sender-input 主输入框，避免影响 sender 内其它 textarea。 */
+    [class~="qwenpaw-sender"] textarea[data-sender-input="true"] {
+      max-height: 88px !important;
+      overflow-y: auto !important;
+      transition:
+        min-height 0.2s cubic-bezier(0.22, 0.78, 0.24, 1),
+        max-height 0.2s cubic-bezier(0.22, 0.78, 0.24, 1);
+    }
+
+    /* 手动拖拽模式（挤压）：仅通过 CSS 变量撑高 textarea，
+       保持 sender 原有位置 / 圆角 / 阴影不变，挤压上方会话内容。
+       qwenpaw-manual-height 由 ChatInputResizeHandle / index.tsx useEffect
+       直接添加到 sender 根元素上。 */
+    [class~="qwenpaw-sender"].qwenpaw-manual-height
+      textarea[data-sender-input="true"] {
+      min-height: var(--qwenpaw-input-h, 56px) !important;
+      max-height: var(--qwenpaw-max-h, 420px) !important;
+    }
+
+    /* 拖拽中：禁用过渡，保证跟手不卡顿 */
+    [class~="qwenpaw-sender"].qwenpaw-dragging
+      textarea[data-sender-input="true"] {
+      transition: none !important;
+    }
   }
 }
 

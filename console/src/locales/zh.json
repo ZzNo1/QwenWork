@@ -5756,6 +5756,9 @@
     }
   },
   "cpd": {
+    "chat": {
+      "inputPlaceholderMaxHeight": "已达最大高度 · \"/\" 快捷指令 · \"Shift + Enter\" 消息换行"
+    },
     "placeholder": {
       "description": "功能建设中，敬请期待",
       "pluginHint": "该页面后续将以插件形式接入"

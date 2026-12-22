@@ -93,6 +93,8 @@ import {
 } from "@/utils/chatLayoutPreference";
 import { toChatThemeHex } from "@/utils/chatThemeColor";
 import ChatActionGroup from "./components/ChatActionGroup";
+// [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能自开发分支移植 概述：手柄组件 import 指向 cpd 隔离区（接线点，逻辑零改动）
+import { ChatInputResizeHandle } from "@/cpd/pages/Chat/ChatInputResizeHandle";
 import ContextUsageIndicator from "./components/ContextUsageIndicator";
 import { wrapChatResponseUsageStream } from "./turnUsage";
 import { wrapReplayFastForward } from "./replayFastForward";
@@ -1288,6 +1290,14 @@ const timestampStyle: React.CSSProperties = {
 const isLocalTimestampId = (id: string | null | undefined): boolean =>
   !!id && /^\d+-[a-z0-9]+$/.test(id);
 
+// ── 输入框拖拽高度常量（模块级，避免组件每次渲染重建被 effect deps 触发重跑）──
+// [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：新增高度上下限与还原过渡时长常量
+// 0 = 使用 SDK 默认高度（autoSize 接管）；>0 = 手动固定高度。
+const INPUT_MIN_HEIGHT = 44;
+const INPUT_MAX_HEIGHT = 260;
+// 还原到 autoSize 时，先播放 CSS 过渡动画再移除手动高度 class 的等待时长。
+const HEIGHT_RESTORE_TRANSITION_MS = 220;
+
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -2049,6 +2059,57 @@ export default function ChatPage() {
     () => chatSkills.filter(isSkillAvailableInConsole),
     [chatSkills],
   );
+
+  // ── 输入框拖拽高度 ──────────────────────────────────────────────
+  // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：新增 inputHeight / reachMaxHeight 状态与 CSS 变量应用 effect
+  // 0 = 使用 SDK 默认高度（autoSize 接管）；>0 = 手动固定高度。
+  // 高度上下限与还原过渡时长见模块级 INPUT_MIN_HEIGHT / INPUT_MAX_HEIGHT /
+  // HEIGHT_RESTORE_TRANSITION_MS。
+  const [inputHeight, setInputHeight] = useState<number>(0);
+  // 拖拽过程中实时是否到达最大高度（控制 placeholder 与手柄高亮，边界变化才更新）
+  const [reachMaxHeight, setReachMaxHeight] = useState<boolean>(false);
+
+  // 将手动高度通过 CSS 变量应用到 sender 根元素，不操作 textarea inline style。
+  // 挤压模式：仅控制 textarea 高度，不改变 sender 位置/圆角/阴影。
+  // 还原时（inputHeight → 0）：先设回小高度让过渡动画播放，延迟移除 class。
+  useEffect(() => {
+    const sender = document.querySelector<HTMLElement>(
+      '[class*="sender"][class*="qwenpaw"]',
+    );
+    if (inputHeight <= 0) {
+      // 先设回小高度 + 4 行 max，让 CSS 过渡动画播放
+      if (sender) {
+        sender.style.setProperty("--qwenpaw-input-h", "44px");
+        sender.style.setProperty("--qwenpaw-max-h", "88px");
+      }
+      // 过渡动画结束后移除 class，回归 SDK autoSize
+      const timer = window.setTimeout(() => {
+        const el = document.querySelector<HTMLElement>(
+          '[class*="sender"][class*="qwenpaw"]',
+        );
+        if (el) {
+          el.style.removeProperty("--qwenpaw-input-h");
+          el.style.removeProperty("--qwenpaw-max-h");
+          el.classList.remove("qwenpaw-manual-height");
+        }
+      }, HEIGHT_RESTORE_TRANSITION_MS);
+      return () => window.clearTimeout(timer);
+    }
+    const apply = () => {
+      const el = document.querySelector<HTMLElement>(
+        '[class*="sender"][class*="qwenpaw"]',
+      );
+      if (el) {
+        el.style.setProperty("--qwenpaw-input-h", `${inputHeight}px`);
+        el.style.setProperty("--qwenpaw-max-h", `${INPUT_MAX_HEIGHT}px`);
+        el.classList.add("qwenpaw-manual-height");
+      }
+    };
+    apply();
+    // SDK 重渲染可能延迟，next tick 再应用一次
+    const timer = window.setTimeout(apply, 0);
+    return () => window.clearTimeout(timer);
+  }, [inputHeight]);
 
   useEffect(() => {
     if (!usesQwenPawBackend) {
@@ -3702,6 +3763,9 @@ export default function ChatPage() {
         if (sameVisit) {
           pendingFileListRef.current = [];
           localStorage.removeItem(getDraftStorageKey(selectedAgent));
+          // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：入队后回落输入框高度，与直接发送保持一致
+          setInputHeight(0);
+          setReachMaxHeight(false);
         } else if (
           enqueueIdentity.sessionId &&
           backendChatId &&
@@ -3719,6 +3783,9 @@ export default function ChatPage() {
         return { proceed: false, clear: sameVisit };
       }
 
+      // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：直接发送前回落输入框高度，回归 SDK 默认高度
+      setInputHeight(0);
+      setReachMaxHeight(false);
       const prepared = usesQwenPawBackend
         ? beginLoopModeSubmission(data.query)
         : data.query;
@@ -4055,30 +4122,46 @@ export default function ChatPage() {
         components: { input: LongTextPasteInput },
         beforeSubmit: handleBeforeSubmit,
         allowSpeech: whisperChecked && !whisperEnabled,
-        beforeUI: showSenderBeforeUI ? (
+        // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植（原实现误并入队列面板条件导致普通会话下拖拽失效） 概述：beforeUI 改为无条件渲染；showSenderBeforeUI 收窄为只包住 Alert 与 ChatSenderTabsPanel
+        // 拖拽手柄与队列/后台任务面板无关，必须无条件挂载：它自带 createPortal
+        // 到 sender 根元素，不占 sender 内布局；若并入 showSenderBeforeUI 条件，
+        // 普通聊天（无排队/无后台任务）下整个 beforeUI 为 undefined，手柄永不渲染。
+        beforeUI: (
           <>
-            {isQueueOnlyTab && (
-              <Alert
-                type="info"
-                showIcon
-                banner
-                message={t("chat.queue.otherTabOwner")}
-              />
-            )}
-            <ChatSenderTabsPanel
-              bgSessionId={bgBackendSessionId}
-              queueSessionId={queueKey}
-              onRemove={handleQueueRemove}
-              onEdit={handleQueueEdit}
-              onReorder={handleQueueReorder}
-              onInterruptAndSend={handleQueueInterruptAndSend}
-              onClear={handleQueueClear}
-              onPauseResume={handleQueuePauseResume}
-              onRetry={handleQueueRetry}
-              onSkip={handleQueueSkip}
+            <ChatInputResizeHandle
+              height={inputHeight}
+              minHeight={INPUT_MIN_HEIGHT}
+              maxHeight={INPUT_MAX_HEIGHT}
+              atMaxHeight={reachMaxHeight}
+              onReachMaxChange={setReachMaxHeight}
+              onHeightChange={setInputHeight}
             />
+            {showSenderBeforeUI && (
+              <>
+                {isQueueOnlyTab && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    banner
+                    message={t("chat.queue.otherTabOwner")}
+                  />
+                )}
+                <ChatSenderTabsPanel
+                  bgSessionId={bgBackendSessionId}
+                  queueSessionId={queueKey}
+                  onRemove={handleQueueRemove}
+                  onEdit={handleQueueEdit}
+                  onReorder={handleQueueReorder}
+                  onInterruptAndSend={handleQueueInterruptAndSend}
+                  onClear={handleQueueClear}
+                  onPauseResume={handleQueuePauseResume}
+                  onRetry={handleQueueRetry}
+                  onSkip={handleQueueSkip}
+                />
+              </>
+            )}
           </>
-        ) : undefined,
+        ),
         // [ZzNo1|2026-11-06] 原因：模型选择器移到输入框下方 概述：QwenPaw 后端的 SessionThinking 从 prefix 移出，Harness 选择器保持原位
         prefix: (
           <>
@@ -4202,7 +4285,12 @@ export default function ChatPage() {
             }
           : {}),
         // [ZzNo1|2026-11-06] 原因：标语配置已下线 概述：不再向 sender 传 disclaimer
-        placeholder: extPlaceholder ?? t("chat.inputPlaceholder"),
+        // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：拖到上限时切换 placeholder 提示文案
+        placeholder:
+          extPlaceholder ??
+          (reachMaxHeight
+            ? t("cpd.chat.inputPlaceholderMaxHeight")
+            : t("chat.inputPlaceholder")),
         suggestions: [...baseSuggestions, ...activePluginSuggestions],
       },
       session: {
@@ -4560,6 +4648,9 @@ export default function ChatPage() {
     sdkSessionAdapter,
     isAgentTransition,
     queueKey,
+    // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：高度/到达上限变化时刷新 placeholder
+    inputHeight,
+    reachMaxHeight,
   ]);
 
   const filesDrawerClass =

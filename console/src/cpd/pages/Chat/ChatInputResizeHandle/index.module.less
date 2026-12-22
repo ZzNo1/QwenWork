@@ -1,0 +1,77 @@
+/* 拖拽手柄：默认隐藏，悬浮 sender 时通过 data-hovering 显示。
+   通过 createPortal 注入 sender DOM 内部，绝对定位于顶部（sender 本身 relative）。
+   视觉：中间表面色块握把。颜色全部委托全局 tokens.css 的 --app-* 令牌，
+   暗色随 html.dark-mode 自动切换，模块内不写主题分支（tokens.css 头部规约）。 */
+.resizeHandle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  cursor: ns-resize;
+  z-index: 20;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+
+  /* 块握把：与 sender 上边框重叠。
+     底色必须与 sender 底色不同（sender 底色是 --app-surface-raised），
+     故用 sunken；边框用 strong，保证亮/暗两种主题下都能看清轮廓。 */
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 56px;
+    height: 8px;
+    border-radius: var(--radius-4, 4px);
+    background: var(--app-surface-sunken);
+    border: 1px solid var(--app-border-strong);
+    box-shadow: var(--app-shadow-sm);
+    transition:
+      box-shadow 0.15s ease,
+      border-color 0.15s ease,
+      background 0.15s ease;
+  }
+
+  /* 悬浮 sender 时显示 */
+  &[data-hovering="true"] {
+    opacity: 1;
+  }
+
+  /* 悬浮手柄本身时加深阴影 + 主题色描边与淡底（--app-accent* 派生自
+     用户主题色，且暗色有独立取值，换肤/换主题色自动跟随）。
+     底色必须不透明：握把骑在 sender 上边框上，用 --app-accent-soft 这类
+     半透明色会让 sender 的边框线从方块中间透出来；这里直接把 accent
+     混进 sunken 基色，既跟随主题色又完全遮挡底下的边框。 */
+  &:hover::after {
+    box-shadow: var(--app-shadow-md);
+    border-color: var(--app-accent);
+    background: color-mix(
+      in srgb,
+      var(--app-accent) 16%,
+      var(--app-surface-sunken)
+    );
+  }
+
+  /* 拖拽中始终显示 + 主题色描边与辉光（不整体变主色） */
+  &:active {
+    opacity: 1 !important;
+
+    &::after {
+      border-color: var(--app-accent);
+      background: color-mix(
+        in srgb,
+        var(--app-accent) 16%,
+        var(--app-surface-sunken)
+      );
+      box-shadow: 0 2px 8px var(--app-accent-ring);
+    }
+  }
+
+  /* 到达最大高度时握把高亮 */
+  &[data-at-max="true"]::after {
+    border-color: var(--app-accent);
+  }
+}
