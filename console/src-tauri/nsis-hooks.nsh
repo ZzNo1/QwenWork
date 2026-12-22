@@ -3,15 +3,25 @@
 
 Var QwenPawCliPathCheckbox
 Var QwenPawCliPathState
+Var QwenPawCliPreparedDir
 
 Page custom QWENPAW_CLI_PATH_PAGE QWENPAW_CLI_PATH_PAGE_LEAVE
+
+!macro QWENPAW_EXEC_POWERSHELL ARGS
+  nsExec::ExecToStack `powershell.exe -NoProfile -ExecutionPolicy Bypass ${ARGS}`
+  Pop $0
+  Pop $1
+  ${If} $0 == "error"
+    nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass ${ARGS}`
+    Pop $0
+    Pop $1
+  ${EndIf}
+!macroend
 
 !macro QWENPAW_UPDATE_CLI_PATH ACTION
   InitPluginsDir
   File /oname=$PLUGINSDIR\qwenpaw-update-path.ps1 "..\..\..\..\nsis\update-qwenpaw-path.ps1"
-  nsExec::ExecToStack `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\qwenpaw-update-path.ps1" -Action "${ACTION}" -Path "$INSTDIR\binaries\qwenpaw-backend"`
-  Pop $0
-  Pop $1
+  !insertmacro QWENPAW_EXEC_POWERSHELL `-File "$PLUGINSDIR\qwenpaw-update-path.ps1" -Action "${ACTION}" -Path "$INSTDIR\binaries\qwenpaw-backend"`
 !macroend
 
 !macro QWENPAW_ADD_CLI_PATH_IF_SELECTED
@@ -97,47 +107,131 @@ Function QWENPAW_CLI_PATH_PAGE_LEAVE
   ${NSD_GetState} $QwenPawCliPathCheckbox $QwenPawCliPathState
 FunctionEnd
 
-!macro QWENPAW_STOP_BACKEND_SIDECAR
-  ; The Python backend is a Tauri sidecar, not a user-facing window. A leftover
-  ; (possibly orphaned, see #5550) backend keeps its PyInstaller ``.pyd`` modules
-  ; memory-mapped, which locks them on Windows. The installer then fails to
-  ; overwrite those files and shows the cryptic native "can't write file"
-  ; abort/retry/ignore dialog.
-  ;
-  ; The helper stops only backend processes whose executable lives under
-  ; $INSTDIR, so a coexisting QwenPaw install is left untouched. It is
-  ; ConstrainedLanguage-safe (WDAC/AppLocker): no ``[System.*]`` static calls,
-  ; which throw in that mode and made the previous helper give up silently. It
-  ; exits non-zero while a scoped backend is still running; if that persists we
-  ; surface a friendly retry prompt rather than the raw OS dialog.
-  Push $0
-  InitPluginsDir
-  File /oname=$PLUGINSDIR\qwenpaw-stop-backend-sidecar.ps1 "..\..\..\..\nsis\stop-backend-sidecar.ps1"
-  ${Do}
-    nsExec::Exec `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\qwenpaw-stop-backend-sidecar.ps1" -InstallDir "$INSTDIR"`
-    Pop $0
-    ${If} $0 == 0
-      ${ExitDo}
-    ${EndIf}
-    ; Still running (or could not be stopped). Ask the user; default to Cancel
-    ; for silent installs.
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(qwenpawStopBackendPrompt)" /SD IDCANCEL IDRETRY +2
+Function .onInstFailed
+  Call QWENPAW_ABORT_INSTALL
+FunctionEnd
+
+Function .onGUIEnd
+  Call QWENPAW_ABORT_INSTALL
+FunctionEnd
+
+Function un.onUninstFailed
+  Call un.QWENPAW_ABORT_INSTALL
+FunctionEnd
+
+Function un.onGUIEnd
+  Call un.QWENPAW_ABORT_INSTALL
+FunctionEnd
+
+!macro QWENPAW_INSTALL_ACTION ACTION PREFIX
+  qwenpaw_${ACTION}_retry:
+  !insertmacro QWENPAW_EXEC_POWERSHELL `-File "$PLUGINSDIR\qwenpaw-manage-install-processes.ps1" -InstallDir "$INSTDIR" -Action ${ACTION}`
+  ${If} $0 != 0
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(qwenpawPrepareInstallFailed)$\n$\n$1" /SD IDCANCEL IDRETRY qwenpaw_${ACTION}_retry
+    Call ${PREFIX}QWENPAW_ABORT_INSTALL
+    SetErrorLevel 1
     Quit
-  ${Loop}
-  Pop $0
+  ${EndIf}
 !macroend
 
+!macro QWENPAW_DEFINE_INSTALL_FUNCTIONS PREFIX
+Function ${PREFIX}QWENPAW_ABORT_INSTALL
+  ${If} $QwenPawCliPreparedDir == ""
+    Return
+  ${EndIf}
+  !insertmacro QWENPAW_EXEC_POWERSHELL `-File "$PLUGINSDIR\qwenpaw-manage-install-processes.ps1" -InstallDir "$QwenPawCliPreparedDir" -Action AbortInstall`
+  StrCpy $QwenPawCliPreparedDir ""
+  ${If} $0 != 0
+    DetailPrint "$(qwenpawInstallIncomplete)"
+    DetailPrint "$1"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(qwenpawInstallIncomplete)$\n$\n$1" /SD IDOK
+  ${EndIf}
+FunctionEnd
+
+Function ${PREFIX}QWENPAW_PREPARE_INSTALL
+  Push $0
+  Push $1
+  Push $2
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\qwenpaw-manage-install-processes.ps1 "..\..\..\..\nsis\manage-install-processes.ps1"
+  System::Call 'kernel32::GetCurrentProcessId() i .r2'
+
+  qwenpaw_prepare_retry:
+  !insertmacro QWENPAW_EXEC_POWERSHELL `-File "$PLUGINSDIR\qwenpaw-manage-install-processes.ps1" -InstallDir "$INSTDIR" -NsisProcessId $2 -GateCli`
+  ${If} $0 == 0
+    Goto qwenpaw_prepare_done
+  ${Else}
+    ${If} $0 == "error"
+      StrCpy $1 "$(qwenpawPowerShellStartFailed)$\n$\n$1"
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(qwenpawPrepareInstallFailed)$\n$\n$1" /SD IDCANCEL IDRETRY qwenpaw_prepare_retry IDCANCEL qwenpaw_prepare_cancel
+  ${EndIf}
+
+  qwenpaw_prepare_cancel:
+  Call ${PREFIX}QWENPAW_ABORT_INSTALL
+  SetErrorLevel 1
+  Quit
+
+  qwenpaw_prepare_done:
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+!macroend
+
+!insertmacro QWENPAW_DEFINE_INSTALL_FUNCTIONS ""
+!insertmacro QWENPAW_DEFINE_INSTALL_FUNCTIONS "un."
+
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro QWENPAW_STOP_BACKEND_SIDECAR
+  ${If} $QwenPawCliPreparedDir != ""
+  ${AndIf} $QwenPawCliPreparedDir != $INSTDIR
+    Call QWENPAW_ABORT_INSTALL
+  ${EndIf}
+  StrCpy $QwenPawCliPreparedDir $INSTDIR
+  Call QWENPAW_PREPARE_INSTALL
+!macroend
+
+; The maintenance page runs the installed (possibly older) uninstaller
+; before Section Install. Gate its CLI with the new installer helper first.
+; $4 is the registered old directory; $R1 is the old uninstall command.
+!macro QWENPAW_UNINSTALL_PREVIOUS
+  Push $INSTDIR
+  StrCpy $INSTDIR $4
+  !insertmacro NSIS_HOOK_PREINSTALL
+  ; Once the old uninstaller starts, it may already have removed resources.
+  !insertmacro QWENPAW_INSTALL_ACTION BeginInstall ""
+  ClearErrors
+  ExecWait '$R1' $0
+  ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|}
+  ${If} $0 == 0
+  ${AndIfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro QWENPAW_INSTALL_ACTION CompleteUninstall ""
+    StrCpy $QwenPawCliPreparedDir ""
+    RMDir "$INSTDIR\binaries\qwenpaw-backend"
+    RMDir "$INSTDIR\binaries"
+    RMDir "$INSTDIR"
+  ${ElseIf} $0 == 0
+    StrCpy $0 2
+  ${EndIf}
+  ; Report ExecWait's result, not errors from removing nonempty directories.
+  ClearErrors
+  Pop $INSTDIR
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro QWENPAW_INSTALL_ACTION CompleteInstall ""
+  StrCpy $QwenPawCliPreparedDir ""
   !insertmacro QWENPAW_ADD_CLI_PATH_IF_SELECTED
   !insertmacro QWENPAW_INSTALL_DEBUG_LAUNCHER
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  !insertmacro QWENPAW_STOP_BACKEND_SIDECAR
-  !insertmacro QWENPAW_REMOVE_DEBUG_LAUNCHER
-  !insertmacro QWENPAW_REMOVE_CLI_PATH
+  StrCpy $QwenPawCliPreparedDir $INSTDIR
+  Call un.QWENPAW_PREPARE_INSTALL
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  !insertmacro QWENPAW_INSTALL_ACTION CompleteUninstall "un."
+  StrCpy $QwenPawCliPreparedDir ""
+  RMDir "$INSTDIR"
 !macroend

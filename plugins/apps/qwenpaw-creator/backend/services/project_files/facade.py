@@ -4,13 +4,19 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 import logging
+import os
 from pathlib import Path
+import shutil
 import threading
-from typing import Any, Mapping
+import time
+from typing import Any, Iterator, Mapping
 
+from services.runtime_files.atomic_store import atomic_replace_path
 from services.runtime_files.field_blocks import FieldBlockStore
 from services.runtime_files import (
     MessageChannel,
@@ -42,10 +48,178 @@ from .store import ProjectSnapshot, ProjectStore
 
 logger = logging.getLogger(__name__)
 
+# Export zips are per-request scratch; anything this old is an orphan from a
+# crashed download.
+_EXPORT_GC_AGE_SECONDS = 24 * 3600.0
+
 
 def _log_safe(value: object) -> str:
     """Neutralise CR/LF so user-provided values cannot forge log lines."""
     return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
+
+def _remove_tree(entry: Path) -> bool:
+    """Delete one directory tree, reporting whether it actually went away."""
+
+    failures: list[BaseException] = []
+
+    def _record(_func, _path, exc_info) -> None:
+        failures.append(exc_info[1])
+
+    # onexc requires 3.12+; runtime still supports 3.11.
+    # pylint: disable-next=deprecated-argument
+    shutil.rmtree(entry, onerror=_record)
+    if failures:
+        logger.warning(
+            "startup GC could not fully remove %s: %s",
+            entry,
+            failures[-1],
+        )
+        return False
+    return True
+
+
+def _remove_file(entry: Path) -> bool:
+    try:
+        entry.unlink(missing_ok=True)
+        return True
+    except OSError as error:
+        logger.warning("startup GC could not remove %s: %s", entry, error)
+        return False
+
+
+def _startup_disk_gc(root: Path) -> None:
+    """Remove crash leftovers that no runtime path ever cleans up.
+
+    Deletion tombstones (``.deleted-*``) and orphaned staging trees
+    (``.staging/*``) can hold gigabytes after a kill -9; export zips are
+    per-request scratch.  Single-process deployment means nothing can be
+    using them at startup.
+    """
+
+    for entry in list(root.glob(".deleted-*")):
+        if _remove_tree(entry):
+            logger.info("startup GC removed deletion tombstone: %s", entry)
+    staging_root = root / ".staging"
+    if staging_root.is_dir():
+        for entry in list(staging_root.iterdir()):
+            removed = (
+                _remove_tree(entry) if entry.is_dir() else _remove_file(entry)
+            )
+            if removed:
+                logger.info("startup GC removed staging orphan: %s", entry)
+    exports_root = root / "exports"
+    if exports_root.is_dir():
+        cutoff = time.time() - _EXPORT_GC_AGE_SECONDS
+        for entry in list(exports_root.glob("*.zip")):
+            try:
+                stale = entry.stat().st_mtime < cutoff
+            except OSError:
+                continue
+            if stale and _remove_file(entry):
+                logger.info("startup GC removed stale export: %s", entry)
+    _sweep_legacy_lock_artifacts(root)
+
+
+def _legacy_lock_scopes(root: Path) -> list[tuple[Path, bool]]:
+    """Directories the flock implementation used, as ``(path, recursive)``.
+
+    Project asset trees are deliberately excluded: a user may legitimately
+    upload files named ``poetry.lock`` or ``Cargo.lock`` as Project assets,
+    and a startup sweep must never delete them.
+    """
+
+    scopes: list[tuple[Path, bool]] = [
+        (root, False),
+        (root / "config", False),
+        (root / ".locks", True),
+    ]
+    try:
+        children = list(root.iterdir())
+    except OSError:
+        children = []
+    for child in children:
+        if child.is_dir() and not child.name.startswith("."):
+            scopes.append((child / "runtime", True))
+    return scopes
+
+
+def _sweep_legacy_lock_artifacts(root: Path) -> None:
+    """Delete flock-era coordination files.
+
+    The in-process lock implementation never reads or writes lock files, so
+    every leftover under the old lock directories is dead weight.
+    """
+
+    removed = 0
+    for scope, recursive in _legacy_lock_scopes(root):
+        if not scope.is_dir():
+            continue
+        walk = scope.rglob if recursive else scope.glob
+        for pattern in ("*.lock", "*.lock.gate"):
+            for entry in list(walk(pattern)):
+                if (entry.is_file() or entry.is_symlink()) and _remove_file(
+                    entry,
+                ):
+                    removed += 1
+        for entry in list(walk("*.lock.readers")):
+            if entry.is_dir() and _remove_tree(entry):
+                removed += 1
+    for locks_dir in (root / ".locks", *root.glob("*/runtime/locks")):
+        try:
+            if locks_dir.is_dir() and not any(locks_dir.iterdir()):
+                locks_dir.rmdir()
+        except OSError:
+            pass
+    if removed:
+        logger.info(
+            "startup GC removed %d legacy lock artifact(s)",
+            removed,
+        )
+
+
+def _warn_on_second_backend(root: Path) -> bool:
+    """Advisory (zero-lock) detection of a second backend on this data root.
+
+    Two processes running Agents against one data root is unsupported: it
+    double-spends reviews and renders.  A pid marker is only a hint — stale
+    after a crash if the pid was reused — so this warns loudly instead of
+    blocking.  Returns whether a live peer was observed, which the caller
+    uses to hold back destructive startup cleanup.
+    """
+
+    marker = root / "runtime-owner.json"
+    try:
+        previous = json.loads(marker.read_text(encoding="utf-8"))
+        pid = int(previous.get("pid") or 0)
+    except (OSError, ValueError, TypeError):
+        pid = 0
+    peer_alive = False
+    if pid and pid != os.getpid():
+        try:
+            os.kill(pid, 0)
+        except (OSError, SystemError):
+            pass
+        else:
+            peer_alive = True
+            logger.error(
+                "another QwenPaw Creator backend (pid=%d) appears to be "
+                "using data root %s; running two backends against one data "
+                "root is unsupported and can double-spend generation and "
+                "review calls",
+                pid,
+                root,
+            )
+    try:
+        payload = json.dumps(
+            {"pid": os.getpid(), "startedAtEpoch": time.time()},
+        )
+        temporary = marker.with_name(f".{marker.name}.{os.getpid()}.tmp")
+        temporary.write_text(payload, encoding="utf-8")
+        atomic_replace_path(temporary, marker)
+    except OSError:
+        logger.warning("failed to write runtime owner marker", exc_info=True)
+    return peer_alive
 
 
 @dataclass(slots=True)
@@ -64,6 +238,17 @@ class CreatorFileServices:
     @classmethod
     def create(cls, root: Path) -> CreatorFileServices:
         projects = ProjectStore(root)
+        if _warn_on_second_backend(projects.root):
+            # A live peer may own the very artifacts this sweep deletes: an
+            # in-flight staging tree, a streaming export, or (for an older
+            # build) lock files it is still using.  Leave the data root alone
+            # and let the warning drive the fix.
+            logger.warning(
+                "skipping startup disk cleanup while another backend "
+                "appears to share this data root",
+            )
+        else:
+            _startup_disk_gc(projects.root)
         recovery = ProjectCommitRecoveryCoordinator(projects)
         startup_recovery = recovery.recover_all()
         reviews = ProjectReviewService(projects)
@@ -82,7 +267,7 @@ class CreatorFileServices:
             startup_recovery=startup_recovery,
             startup_review_recovery=startup_review_recovery,
         )
-        services.recover_review_rejection_feedback_messages()
+        services.recover_review_followup_messages()
         return services
 
     def recover_project(
@@ -163,8 +348,17 @@ class CreatorFileServices:
     async def active_review(self, project_id: str):
         return await asyncio.to_thread(self.reviews.active, project_id)
 
-    async def active_reviews(self, project_id: str) -> list:
-        return await asyncio.to_thread(self.reviews.all_pending, project_id)
+    async def active_reviews(
+        self,
+        project_id: str,
+        *,
+        _lifecycle_lock_held: bool = False,
+    ) -> list:
+        return await asyncio.to_thread(
+            self.reviews.all_pending,
+            project_id,
+            _lifecycle_lock_held=_lifecycle_lock_held,
+        )
 
     async def decide_review(
         self,
@@ -263,6 +457,13 @@ class CreatorFileServices:
         snapshot = await asyncio.to_thread(self.projects.read, project_id)
         project = snapshot.project
         continued: list[str] = []
+        from services.media_files.r2v_execution import (
+            execute_file_r2v_command,
+        )
+        from services.file_agent_runtime import (
+            manual_regeneration_hold as hold,
+        )
+
         for item in targets:
             target_ref = str(item.get("target_ref") or "")
             version_id = str(item.get("artifact_version_id") or "")
@@ -284,17 +485,25 @@ class CreatorFileServices:
                 f"{target_ref}".encode("utf-8"),
             ).hexdigest()
             try:
-                from services.media_files.r2v_execution import (
-                    execute_file_r2v_command,
-                )
-
-                await execute_file_r2v_command(
-                    self,
-                    project_id=project_id,
-                    target_ref=target_ref,
-                    arguments={},
-                    idempotency_key=f"review-auto-continue-{digest}",
-                )
+                with hold.automatic_node(
+                    self.root,
+                    project_id,
+                    f"video:{element_id}",
+                ):
+                    await asyncio.to_thread(
+                        hold.check_automatic,
+                        self.root,
+                        project_id,
+                    )
+                    await execute_file_r2v_command(
+                        self,
+                        project_id=project_id,
+                        target_ref=target_ref,
+                        arguments={},
+                        idempotency_key=f"review-auto-continue-{digest}",
+                    )
+            except hold.ManualHoldConflict:
+                continue
             except Exception:
                 logger.exception(
                     "auto-continue video failed for %s in Project %s",
@@ -320,39 +529,67 @@ class CreatorFileServices:
             decision_id=decision_id,
         )
 
-    def recover_review_rejection_feedback_messages(self) -> None:
-        """Replay the rejection-feedback outbox after a process crash.
+    def recover_review_followup_messages(
+        self,
+        project_id: str | None = None,
+    ) -> None:
+        """Replay the review follow-up outbox after a failure or crash.
 
-        A crash can happen after the Review journal is finalized but before
-        its Session message is appended. The deterministic client message ID
-        makes replay safe even when the first append actually succeeded.
+        A failure can happen after the Review journal is finalized but
+        before its Session message is appended (crash, or a follow-up
+        publication error that the decision route degrades to a deferred
+        follow-up). Every FINALIZED journal that was expected to publish a
+        follow-up is replayable, not just rejection feedback: the
+        deterministic client message ID makes replay safe even when the
+        first append actually succeeded.
+
+        A journal finalized while another Review was still pending carries
+        ``followup_expected=False``: that decision deliberately published no
+        ACCEPT resume, and replaying it after the last pending Review clears
+        would queue a second, non-idempotent resume for the same round. The
+        publication entry applies that recorded decision, so replay never
+        has to re-derive it from the live pending set.
         """
 
-        for project_id in self.projects.discover_project_ids():
+        project_ids = (
+            [project_id]
+            if project_id is not None
+            else self.projects.discover_project_ids()
+        )
+        for scoped_project_id in project_ids:
             try:
-                journals = self.reviews.finalized_rejection_feedback_journals(
-                    project_id,
+                journals = self.reviews.finalized_followup_journals(
+                    scoped_project_id,
                 )
             except Exception:
                 logger.exception(
-                    "failed to discover rejection feedback for Project %s",
-                    project_id,
+                    "failed to discover review followups for Project %s",
+                    scoped_project_id,
                 )
                 continue
             for journal in journals:
                 try:
                     self._publish_review_followup(
-                        project_id=project_id,
+                        project_id=scoped_project_id,
                         review_id=journal.review_id,
                         decision_id=journal.decision_id,
+                        # Reuse the outbox already read for this pass so a
+                        # project with many legacy journals does not re-scan
+                        # every journal once per replayed decision.
+                        journals=journals,
                     )
                 except Exception:
                     logger.exception(
-                        "failed to recover rejection feedback %s "
+                        "failed to recover review followup %s "
                         "for Project %s",
                         journal.decision_id,
-                        project_id,
+                        scoped_project_id,
                     )
+
+    def recover_review_rejection_feedback_messages(self) -> None:
+        """Backward-compatible alias for follow-up outbox replay."""
+
+        self.recover_review_followup_messages()
 
     def _followup_conversation_id(
         self,
@@ -402,12 +639,14 @@ class CreatorFileServices:
         )
         return default.conversation_id if default is not None else None
 
+    # pylint: disable-next=too-many-return-statements
     def _followup_message_text(
         self,
         project_id: str,
         journal: Any,
         *,
         auto_continued: list[str] | None = None,
+        journals: list[Any] | None = None,
     ) -> str | None:
         """Render the follow-up text, or ``None`` when none is warranted."""
 
@@ -416,19 +655,109 @@ class CreatorFileServices:
         if journal.rejection_feedback is not None:
             return render_rejection_feedback_message(journal)
         accepted_targets = self._accepted_artifact_targets(journal)
-        if not accepted_targets or not all(
+        if not all(
             item.decision == "ACCEPT" for item in journal.decisions
+        ) or (
+            not accepted_targets
+            and journal.review_before.interrupted_run_id is not None
         ):
+            # Interrupted text changes already have a mainline-resume
+            # message queued behind the review; do not duplicate it.
+            return None
+        # Only the decision recorded as owning the round's follow-up may
+        # publish. Re-deriving this from the live pending set would make a
+        # retried or replayed earlier decision eligible again once the
+        # round cleared, queueing a duplicate resume under a distinct
+        # decision id.
+        if not self._followup_expected(project_id, journal, journals=journals):
             return None
         # A batch can expose several media Reviews at once. Queue exactly
         # one continuation, after the last pending Review resolves, so a
         # multi-image approval does not fan out into duplicate Agent runs.
         if self.reviews.active(project_id) is not None:
             return None
+        if not accepted_targets:
+            return (
+                "【系统自动消息 · 审阅已通过】\n"
+                "用户已保留本轮创作修改。请回顾原始请求和最近的反馈，"
+                "从因审阅而暂停的下一步继续，不要重复改写已保留内容。"
+                "如果原始请求已经完成，请简短确认；如果还需要生成媒体，"
+                "请继续提交生成请求并遵守现有的生成授权与产物审阅要求，"
+                "不要把保留创作修改当作付费生成的授权。"
+            )
         return self._render_review_approval_message(
             accepted_targets,
             auto_continued=auto_continued or [],
         )
+
+    def _followup_expected(
+        self,
+        project_id: str,
+        journal: Any,
+        *,
+        journals: list[Any] | None = None,
+    ) -> bool:
+        """Whether this finalized decision owns the round's follow-up.
+
+        The pending-Review gate that governs an ACCEPT resume is only
+        knowable at finalize time, so it is persisted on the journal.
+        Normal publication, idempotent retries and crash recovery all run
+        through this check instead of re-reading the live pending set.
+        """
+
+        if journal.rejection_feedback is not None:
+            return True
+        if journal.followup_expected is not None:
+            return bool(journal.followup_expected)
+        return self._legacy_followup_expected(
+            project_id,
+            journal,
+            journals=journals,
+        )
+
+    def _legacy_followup_expected(
+        self,
+        project_id: str,
+        journal: Any,
+        *,
+        journals: list[Any] | None = None,
+    ) -> bool:
+        """Infer the recorded gate for a journal written before the field.
+
+        Such a journal carries no decision of its own, so read the durable
+        outbox: the resume belongs to the decision finalized last in the
+        same Review round, and every earlier ACCEPT journal there
+        deliberately published none.
+        """
+
+        try:
+            if journals is None:
+                journals = self.reviews.finalized_followup_journals(
+                    project_id,
+                )
+        except Exception:
+            logger.exception(
+                "failed to read review followup journals for Project %s",
+                _log_safe(project_id),
+            )
+            return False
+        round_id = journal.review_before.round_id
+        same_round = [
+            item
+            for item in journals
+            if item.review_before.round_id == round_id
+        ]
+        if not same_round:
+            return False
+        owner = max(
+            same_round,
+            key=lambda item: (
+                item.updated_at,
+                item.review_id,
+                item.decision_id,
+            ),
+        )
+        return owner.decision_id == journal.decision_id
 
     def _publish_review_followup(
         self,
@@ -437,6 +766,7 @@ class CreatorFileServices:
         review_id: str,
         decision_id: str,
         auto_continued: list[str] | None = None,
+        journals: list[Any] | None = None,
     ) -> ReviewRejectionAction | None:
         """Synchronous implementation shared by HTTP and startup recovery."""
 
@@ -450,6 +780,7 @@ class CreatorFileServices:
             project_id,
             journal,
             auto_continued=auto_continued,
+            journals=journals,
         )
         if text is None:
             return None
@@ -593,10 +924,11 @@ class CreatorFileServices:
                 "不要重新生成已通过产物，也不要要求用户输入 continue。"
             ),
             (
-                "若通过的产物是某 R2V Element 的分镜图，其视频不会自动开始："
-                "请立即对该 Element 重新委派 R2V 生成 Director 以继续生成视频；"
-                "这不算重新生成已通过产物。其他被暂停的 Specialist 同理，"
-                "需重新委派同一目标才会继续后续步骤。"
+                "若通过的是分镜图，核对该 Element 的视频制作状态："
+                "要求执行授权且视频尚未开始时，用 request_workgraph_execution "
+                "请求该 Element 的 video 阶段；允许自动执行时由调度器继续。"
+                "此前已返回阻塞的请求不会自行恢复，需要在条件满足后重新请求。"
+                "不要用重新委派 Director 代替媒体调度，已在运行的任务不重复请求。"
             ),
             "已通过产物：",
         ]
@@ -608,7 +940,7 @@ class CreatorFileServices:
         if auto_continued:
             lines.append(
                 "以下 Element 的视频已由 Runtime 自动开始生成，"
-                "请勿重新委派这些 Element，继续其他未完成步骤即可：",
+                "请勿重复请求这些 Element，继续其他未完成步骤即可：",
             )
             lines.extend(f"- {target}" for target in auto_continued)
         return "\n".join(lines)
@@ -626,6 +958,36 @@ def creator_file_services(root: Path) -> CreatorFileServices:
             services = CreatorFileServices.create(resolved)
             _registry[resolved] = services
         return services
+
+
+@contextmanager
+def preparing_file_services(root: Path) -> Iterator[None]:
+    """Discard this root's registration if startup recovery is interrupted."""
+    try:
+        yield
+    except BaseException:
+        with _registry_lock:
+            services = _registry.pop(root.expanduser().resolve(), None)
+            if services is not None:
+                services.poller.stop()
+        raise
+
+
+# The first create() runs startup recovery, which scans every Project and holds
+# the registry lock for minutes on a large tree.  Requests that arrive in that
+# window must be told to retry instead of queueing behind the same lock.
+_runtime_preparing = False
+
+
+def mark_runtime_preparing(preparing: bool) -> None:
+    """Publish whether the boot-time recovery is still running."""
+
+    global _runtime_preparing
+    _runtime_preparing = preparing
+
+
+def runtime_is_preparing() -> bool:
+    return _runtime_preparing
 
 
 def clear_creator_file_service_registry() -> None:

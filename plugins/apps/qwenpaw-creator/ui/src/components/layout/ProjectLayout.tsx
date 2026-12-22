@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { useParams, usePathname } from "@/routing/navigation";
@@ -13,14 +13,19 @@ import {
   useCreatorInteractionStore,
 } from "@/store/creatorInteractionStore";
 import { useAgentDockUiStore } from "@/store/agentDockUiStore";
-import { useNavigationStore } from "@/store/navigationStore";
+import {
+  useNavigationStore,
+  type ReviewFocusRequest,
+} from "@/store/navigationStore";
 import { useProjectSnapshotStore } from "@/store/projectSnapshotStore";
 import { useFileProjectReviewStore } from "@/store/fileProjectReviewStore";
 import { useWorkGraphStore } from "@/store/workGraphStore";
 import { useExecutionAuthorizationStore } from "@/store/executionAuthorizationStore";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 import TopNav from "./TopNav";
+import WorkspaceSidebar from "./WorkspaceSidebar";
 import ReturnBanner from "@/components/creator/ReturnBanner";
-import { AgentDock, SelectionToolbar } from "@/components/agent";
+import { SelectionToolbar } from "@/components/agent";
 import { ProjectTour, AssetsTour } from "@/components/onboarding";
 import PageSkeleton from "@/components/PageSkeleton";
 
@@ -141,13 +146,21 @@ export default function ProjectLayout() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
   const pathname = usePathname();
+  const location = useLocation();
   const bootstrap = useCreatorSessionStore((state) => state.bootstrap);
   const refreshSession = useCreatorSessionStore(
     (state) => state.refreshSession,
   );
   const disconnect = useCreatorSessionStore((state) => state.disconnect);
-  const sessionStatus = useCreatorSessionStore(
-    (state) => state.session?.status ?? null,
+  const sessionActive = useCreatorSessionStore(
+    (state) =>
+      state.projectId === id &&
+      [
+        "RUNNING",
+        "WAITING_RUNTIME",
+        "INTERRUPT_REQUESTED",
+        "RESUMING",
+      ].includes(state.session?.status ?? ""),
   );
   const events = useCreatorSessionStore(
     useShallow((state) =>
@@ -155,14 +168,27 @@ export default function ProjectLayout() {
     ),
   );
   const refreshTasks = useCreatorTaskViewStore((state) => state.refresh);
-  // Scheduler-owned production keeps mutating tasks and the work graph
-  // after the agent run ends, so "session is idle" must not mean "stop
-  // watching": running nodes are in flight and ready nodes may be
-  // admitted on the next tick.
+  const tasksActive = useCreatorTaskViewStore(
+    (state) =>
+      state.projectId === id &&
+      (state.tasks.some(
+        (task) =>
+          task.projectId === id && ["QUEUED", "RUNNING"].includes(task.status),
+      ) ||
+        state.runs.some((run) =>
+          [
+            "QUEUED",
+            "QUEUED_CAPACITY",
+            "RUNNING_MODEL",
+            "WAITING_RUNTIME",
+          ].includes(run.status),
+        )),
+  );
   const workGraphActive = useWorkGraphStore((state) => {
+    if (state.projectId !== id || state.graph?.projectId !== id) return false;
     const counts = state.graph?.counts;
     if (!counts) return false;
-    return (counts.running ?? 0) > 0 || (counts.ready ?? 0) > 0;
+    return (counts.running ?? 0) > 0;
   });
   const startProjectSnapshotPolling = useProjectSnapshotStore(
     (state) => state.startPolling,
@@ -185,8 +211,26 @@ export default function ProjectLayout() {
   const [pendingReviewNavigation, setPendingReviewNavigation] = useState<{
     reviewId: string;
     ready: boolean;
+    locationKey: string;
+    focus: ReviewFocusRequest | null;
   } | null>(null);
+  const reviewCompletion = useRef<symbol | null>(null);
   const lastConsumedEvent = useRef(0);
+  const currentProjectId = useRef(id);
+  currentProjectId.current = id;
+  const refreshProduction = useCallback((): Promise<void> => {
+    if (!id || currentProjectId.current !== id) return Promise.resolve();
+    const tasks = useCreatorTaskViewStore.getState();
+    const graph = useWorkGraphStore.getState();
+    // Each collection can finish independently. A slow read must only block
+    // the next poll of that same collection.
+    const requests: Promise<void>[] = [];
+    if (tasks.projectId !== id || !tasks.loading)
+      requests.push(refreshTasks(id));
+    if (graph.projectId !== id || !graph.loading)
+      requests.push(graph.refresh(id));
+    return Promise.allSettled(requests).then(() => undefined);
+  }, [id, refreshTasks]);
 
   useEffect(() => {
     setPendingReviewNavigation(null);
@@ -202,6 +246,7 @@ export default function ProjectLayout() {
     if (!id) return;
     const stop = startFileReviewPolling(id);
     return () => {
+      reviewCompletion.current = null;
       stop();
       const reviewStore = useFileProjectReviewStore.getState();
       if (reviewStore.projectId === id) reviewStore.reset();
@@ -219,9 +264,11 @@ export default function ProjectLayout() {
         .catch(() => undefined);
     };
     poll();
-    const timer = window.setInterval(poll, 1_000);
+    // Every poll holds the shared project lock; slower, visibility-aware
+    // ticks keep the reader stream from starving project writers.
+    const stop = startVisiblePolling(poll, 2_000);
     return () => {
-      window.clearInterval(timer);
+      stop();
       const current = useExecutionAuthorizationStore.getState();
       if (current.projectId === id) current.reset();
     };
@@ -242,46 +289,26 @@ export default function ProjectLayout() {
     }
     void Promise.all([
       bootstrap(id),
-      refreshTasks(id),
       // Load the graph eagerly: the DAG panel only renders once nodes
       // exist, and its own mount-refresh cannot break that chicken-and-egg
       // after a page reload on a scheduler-driven project.
-      useWorkGraphStore.getState().refresh(id),
+      refreshProduction(),
     ]).catch(() => undefined);
     return () => disconnect();
-  }, [bootstrap, disconnect, id, refreshTasks]);
+  }, [bootstrap, disconnect, id, refreshProduction]);
 
   useEffect(() => {
-    if (
-      !id ||
-      !sessionStatus ||
-      sessionStatus === "IDLE" ||
-      sessionStatus === "CANCELLED"
-    )
-      return;
-    // Runtime Tasks are file-native and no longer emit the legacy bridge's
-    // in-process progress callbacks to the browser.  Poll their durable heads
-    // so AgentDock and Timeline surfaces expose QUEUED /
-    // RUNNING progress while the blocking command request is still active.
-    const timer = window.setInterval(() => {
-      void refreshTasks(id).catch(() => undefined);
-    }, 750);
-    return () => window.clearInterval(timer);
-  }, [id, refreshTasks, sessionStatus]);
-
-  useEffect(() => {
-    if (!id || !workGraphActive) return;
-    // Scheduler-driven production runs with no live agent session and no
-    // SSE stream: without this poll the dock and timeline freeze on the
-    // last mid-flight snapshot (perpetual "waiting for result" rows and
-    // generating stripes on finished elements). Polling stops by itself
-    // once every node is terminal.
-    const timer = window.setInterval(() => {
-      void refreshTasks(id).catch(() => undefined);
-      void useWorkGraphStore.getState().refresh(id);
-    }, 2_000);
-    return () => window.clearInterval(timer);
-  }, [id, refreshTasks, workGraphActive]);
+    if (!id) return;
+    // Manual generation and another tab can create Tasks without an active
+    // agent or a Project publication. Keep an idle discovery poll; once real
+    // activity appears, the same loop tracks it at the faster cadence.
+    return startVisiblePolling(
+      () => {
+        void refreshProduction();
+      },
+      sessionActive || tasksActive || workGraphActive ? 3_000 : 10_000,
+    );
+  }, [id, refreshProduction, sessionActive, tasksActive, workGraphActive]);
 
   useEffect(() => {
     let panel: CreatorPanel = "other";
@@ -292,33 +319,46 @@ export default function ProjectLayout() {
 
   useEffect(() => {
     const pendingEvents = events.filter(
-      (event) => event.seq > lastConsumedEvent.current,
+      (event) =>
+        event.projectId === id && event.seq > lastConsumedEvent.current,
     );
     if (!pendingEvents.length) return;
     lastConsumedEvent.current = pendingEvents.at(-1)!.seq;
     pendingEvents.forEach((event) =>
       useCreatorTaskViewStore.getState().consumeEvent(event),
     );
+    // A replay tail can share a batch with the first live completion. Only the
+    // latter should move the user to a pending review.
+    const replayBoundary = useCreatorSessionStore.getState().replayUntilSeq;
     const completedReviewIds = pendingEvents
-      .filter((event) => event.type === "agent.run.completed")
+      .filter(
+        (event) =>
+          event.type === "agent.run.completed" && event.seq > replayBoundary,
+      )
       .flatMap((event) => reviewIdsFromEvent(event.data));
     const completedReviewId = completedReviewIds.at(-1);
     if (completedReviewId) {
-      setPendingReviewNavigation({ reviewId: completedReviewId, ready: false });
-      const reviewStore = useFileProjectReviewStore.getState();
-      void reviewStore
-        .pollOnce(id)
-        // If this call joined a request that began before run completion, the
-        // second poll is guaranteed to observe the completed Review boundary.
-        .then(() => useFileProjectReviewStore.getState().pollOnce(id))
-        .then(() =>
-          setPendingReviewNavigation((current) =>
-            current?.reviewId === completedReviewId
-              ? { ...current, ready: true }
-              : current,
-          ),
-        )
-        .catch(() => undefined);
+      setPendingReviewNavigation({
+        reviewId: completedReviewId,
+        ready: false,
+        locationKey: location.key,
+        focus: useNavigationStore.getState().reviewFocus,
+      });
+      const request = Symbol();
+      reviewCompletion.current = request;
+      void (async () => {
+        const reviews = useFileProjectReviewStore.getState();
+        await reviews.pollOnce(id);
+        if (reviewCompletion.current !== request) return;
+        // The first poll may have joined a request started before completion.
+        await reviews.pollOnce(id);
+        if (reviewCompletion.current !== request) return;
+        setPendingReviewNavigation((current) =>
+          current?.reviewId === completedReviewId
+            ? { ...current, ready: true }
+            : current,
+        );
+      })().catch(() => undefined);
     }
     if (
       pendingEvents.some(
@@ -328,9 +368,8 @@ export default function ProjectLayout() {
           isSubagentLifecycleEvent(event.type),
       )
     ) {
-      void refreshTasks(id);
       // Task/subagent lifecycle changes move work-graph node states too.
-      void useWorkGraphStore.getState().refresh(id);
+      void refreshProduction();
     }
     if (
       pendingEvents.some(
@@ -348,11 +387,21 @@ export default function ProjectLayout() {
     // useFileProjectReviewStore.  Runtime events can refresh Session/Task
     // projections, but must never be interpreted as legacy Transaction IDs or
     // trigger requests to the removed Transaction/Review API.
-  }, [events, id, refreshSession, refreshTasks]);
+  }, [events, id, location.key, refreshSession, refreshProduction]);
 
   useEffect(() => {
     if (!pendingReviewNavigation?.ready || fileReviewSyncStatus !== "healthy")
       return;
+    const focus = useNavigationStore.getState().reviewFocus;
+    // Completion waits for Review polling. A user's navigation during that
+    // wait owns the screen, including a same-page click on another field.
+    if (
+      location.key !== pendingReviewNavigation.locationKey ||
+      focus !== pendingReviewNavigation.focus
+    ) {
+      setPendingReviewNavigation(null);
+      return;
+    }
     // Batched specialist work leaves several PENDING Reviews at once, so
     // the freshly completed one is not necessarily the head of the list —
     // requiring reviews[0] to match swallowed the popup whenever older
@@ -363,6 +412,25 @@ export default function ProjectLayout() {
     );
     if (!targetReview) return;
     setPendingReviewNavigation(null);
+    // Media and whole-entity views may not have a field pointer. The route
+    // also preserves the user's choice after closing the return banner.
+    if (
+      new URLSearchParams(location.search).get("reviewId") ===
+      targetReview.review_id
+    )
+      return;
+    // The user can also open a streamed change just before the completion
+    // event arrives. Keep that choice instead of jumping to the first item.
+    if (
+      focus?.query.review === "1" &&
+      focus.query.field &&
+      targetReview.operations.some(
+        (operation) =>
+          operation.json_pointer === focus.query.field ||
+          operation.ui_locator?.field === focus.query.field,
+      )
+    )
+      return;
     const locator = primaryReviewLocator(targetReview.operations);
     if (!locator) return;
     if (locator.elementId) {
@@ -375,7 +443,14 @@ export default function ProjectLayout() {
       field: locator.field ?? undefined,
       description: t("lib.reviewOrViewChanges"),
     });
-  }, [fileReviews, fileReviewSyncStatus, id, pendingReviewNavigation]);
+  }, [
+    fileReviews,
+    fileReviewSyncStatus,
+    id,
+    location.key,
+    location.search,
+    pendingReviewNavigation,
+  ]);
 
   // A background Header revalidation must not unmount the active route.  The
   // initial skeleton is only needed before the first authoritative Header is
@@ -394,6 +469,9 @@ export default function ProjectLayout() {
     >
       <TopNav />
       <div className="flex min-h-0 overflow-hidden">
+        {/* Left workspace sidebar: 创作助手 / 剧集列表 tabs over the AgentDock
+            (design 83:13383); the composer stays pinned at its bottom. */}
+        <WorkspaceSidebar />
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <ReturnBanner />
           <main
@@ -404,21 +482,6 @@ export default function ProjectLayout() {
             <Outlet />
             <LaunchUploadProgressCard />
           </main>
-        </div>
-        {/* Right rail: the dock keeps the top; on narrow workspaces the pages
-            portal their detail panel into the slot below, so dock and detail
-            split the rail vertically instead of fighting for width. */}
-        <div className="flex min-h-0 shrink-0 flex-col">
-          <div className="flex min-h-0 flex-1">
-            <AgentDock sidebar />
-          </div>
-          {/* No left border here: the workspace background flows into the
-              rail so the detail card reads as part of the workspace, while a
-              strong top rule cleanly ends the dock above it. */}
-          <div
-            data-detail-rail
-            className="hidden min-h-0 shrink-0 basis-1/2 flex-col overflow-hidden border-t-2 border-[var(--color-border-strong)] bg-[var(--color-bg-layout)] [&:not(:empty)]:flex"
-          />
         </div>
       </div>
       <SelectionToolbar />

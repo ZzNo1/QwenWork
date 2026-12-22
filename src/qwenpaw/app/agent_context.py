@@ -10,11 +10,13 @@ from pathlib import Path
 from typing import Iterator
 from typing import Optional, TYPE_CHECKING
 from fastapi import Request
-from .multi_agent_manager import MultiAgentManager
+from .multi_agent_manager import AgentRestoringError, MultiAgentManager
 from ..config.utils import load_config
+from ..utils.io_utils import run_sync_io
 
 if TYPE_CHECKING:
     from .workspace import Workspace
+    from ..services.project_directory import ResolvedProjectDirs
 
 # Context variable to store current agent ID across async calls
 _current_agent_id: ContextVar[Optional[str]] = ContextVar(
@@ -46,6 +48,14 @@ _current_channel: ContextVar[Optional[str]] = ContextVar(
 
 _current_approval_route: ContextVar[Optional[dict]] = ContextVar(
     "current_approval_route",
+    default=None,
+)
+
+# Background task id owning the current turn. Tools use it as
+# ``parent_task_id`` when they submit nested tasks, so lineage is derived
+# from the running process instead of trusting the model.
+_current_task_id: ContextVar[Optional[str]] = ContextVar(
+    "current_task_id",
     default=None,
 )
 
@@ -86,15 +96,12 @@ async def get_agent_for_request(
         target_agent_id = request.headers.get("X-Agent-Id")
 
     # Load config once for fallback and validation
-    config = None
+    config = await run_sync_io(load_config)
     if not target_agent_id:
         # Fallback to active agent from config
-        config = load_config()
         target_agent_id = config.agents.active_agent or "default"
 
     # Check if agent exists and is enabled
-    if config is None:
-        config = load_config()
     if target_agent_id not in config.agents.profiles:
         raise HTTPException(
             status_code=404,
@@ -130,6 +137,11 @@ async def get_agent_for_request(
             status_code=404,
             detail=str(e),
         ) from e
+    except AgentRestoringError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"{e}",
+        ) from e
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -143,18 +155,21 @@ def get_agent_project_dir(workspace: "Workspace") -> Path:
     The Coding tools switch does not participate in directory resolution.
     """
     from ..config.config import load_agent_config
-    from ..services.project_directory import resolve_effective_project_dir
+    from ..services.project_directory import (
+        agent_project_dirs_from_config,
+        resolve_effective_project_dirs,
+    )
 
     try:
         config = load_agent_config(workspace.agent_id)
-        project_dir = config.project_dir
+        project_dirs = agent_project_dirs_from_config(config)
     except Exception:
-        project_dir = None
+        project_dirs = []
 
-    return resolve_effective_project_dir(
+    return resolve_effective_project_dirs(
         workspace.workspace_dir,
-        agent_project_dir=project_dir,
-    )[0]
+        agent_project_dirs=project_dirs,
+    ).primary_path
 
 
 async def get_project_dir_for_request(
@@ -164,11 +179,12 @@ async def get_project_dir_for_request(
     """Resolve the effective project directory for a Files API request."""
     from ..config.config import load_agent_config
     from ..services.project_directory import (
-        resolve_effective_project_dir,
-        session_project_dir,
+        agent_project_dirs_from_config,
+        resolve_effective_project_dirs,
+        session_project_dirs_raw_from_meta,
     )
 
-    session_override = None
+    chat_meta = None
     pending_override = None
     chat_id = request.headers.get("X-Chat-Id")
     if chat_id:
@@ -177,27 +193,107 @@ async def get_project_dir_for_request(
             from fastapi import HTTPException
 
             raise HTTPException(status_code=404, detail="Chat not found")
-        session_override = session_project_dir(chat.meta)
+        chat_meta = chat.meta
     else:
         pending_override = request.headers.get("X-Session-Project-Dir")
 
     def _resolve() -> Path:
         try:
             config = load_agent_config(workspace.agent_id)
-            agent_project_dir = config.project_dir
+            agent_project_dirs = agent_project_dirs_from_config(config)
         except Exception:
-            agent_project_dir = None
-        resolved_override = session_override
+            agent_project_dirs = []
+        # Reading the override normalizes (and therefore resolve()-s)
+        # every stored path, so it belongs in here with the rest of the
+        # filesystem work rather than on the event loop.
+        resolved_session = session_project_dirs_raw_from_meta(chat_meta)
         if not chat_id and pending_override:
             pending_path = Path(pending_override).expanduser().resolve()
             if not pending_path.is_dir():
                 raise NotADirectoryError(str(pending_path))
-            resolved_override = str(pending_path)
-        return resolve_effective_project_dir(
+            resolved_session = [{"path": str(pending_path), "label": None}]
+        # The plural resolver, then the primary: this used to normalize the
+        # list once to pull out the primary and once more inside the
+        # resolver. Handing the stored value straight over resolves each
+        # directory once, and keeps this answer identical to
+        # ``get_project_dirs_for_request``'s.
+        return resolve_effective_project_dirs(
             workspace.workspace_dir,
-            agent_project_dir=agent_project_dir,
-            session_override=resolved_override,
-        )[0]
+            agent_project_dirs=agent_project_dirs,
+            session_project_dirs=resolved_session,
+        ).primary_path
+
+    try:
+        return await asyncio.to_thread(_resolve)
+    except NotADirectoryError as exc:
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=400,
+            detail=f"Project directory is unavailable: {exc}",
+        ) from exc
+
+
+async def get_project_dirs_for_request(
+    request: Request,
+    workspace: "Workspace",
+) -> "ResolvedProjectDirs":
+    """Resolve the effective project-directory LIST for a Files API request.
+
+    Plural counterpart of :func:`get_project_dir_for_request`. The Files API
+    needs the whole bound list, not just the primary, to decide whether a
+    requested root is one the user actually bound — that check is what keeps
+    an arbitrary ``root=project:<path>`` from reading outside the grant.
+
+    The singular function is deliberately left as-is: ``routers/git`` resolves
+    a single working directory from it and must keep seeing the primary.
+
+    A chat that has not been sent yet has nothing persisted to read, and its
+    pending selection travels as the single ``X-Session-Project-Dir`` primary,
+    so only that one directory is bound until the first message lands.
+    """
+    from ..config.config import load_agent_config
+    from ..services.project_directory import (
+        agent_project_dirs_from_config,
+        resolve_effective_project_dirs,
+        session_project_dirs_raw_from_meta,
+    )
+
+    chat_meta = None
+    pending_override = None
+    chat_id = request.headers.get("X-Chat-Id")
+    if chat_id:
+        chat = await workspace.chat_manager.get_chat(chat_id)
+        if chat is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404, detail="Chat not found")
+        chat_meta = chat.meta
+    else:
+        pending_override = request.headers.get("X-Session-Project-Dir")
+
+    def _resolve() -> "ResolvedProjectDirs":
+        try:
+            config = load_agent_config(workspace.agent_id)
+            agent_project_dirs = agent_project_dirs_from_config(config)
+        except Exception:
+            agent_project_dirs = []
+        # Read inside the thread: the metadata reader resolve()-s every
+        # stored path, which is exactly the blocking work this to_thread
+        # exists to contain.
+        resolved_session = session_project_dirs_raw_from_meta(chat_meta)
+        if not chat_id and pending_override:
+            # Client-supplied, so it is checked here — same contract as the
+            # singular resolver, which 400s rather than silently substituting.
+            pending_path = Path(pending_override).expanduser().resolve()
+            if not pending_path.is_dir():
+                raise NotADirectoryError(str(pending_path))
+            resolved_session = [{"path": str(pending_path), "label": None}]
+        return resolve_effective_project_dirs(
+            workspace.workspace_dir,
+            agent_project_dirs=agent_project_dirs,
+            session_project_dirs=resolved_session,
+        )
 
     try:
         return await asyncio.to_thread(_resolve)
@@ -242,6 +338,11 @@ def get_current_agent_id() -> str:
     if agent_id:
         return agent_id
     return get_active_agent_id()
+
+
+def peek_current_agent_id() -> str:
+    """ContextVar only; empty when unset. No config fallback."""
+    return _current_agent_id.get() or ""
 
 
 def set_current_session_id(session_id: str) -> None:
@@ -308,3 +409,13 @@ def set_current_approval_route(route: Optional[dict]) -> None:
 def get_current_approval_route() -> Optional[dict]:
     """Return routing metadata used only for spawned-child approvals."""
     return _current_approval_route.get()
+
+
+def set_current_task_id(task_id: Optional[str]) -> None:
+    """Set the background task id that owns the current turn."""
+    _current_task_id.set(task_id or None)
+
+
+def get_current_task_id() -> Optional[str]:
+    """Return the background task id owning the current turn, if any."""
+    return _current_task_id.get()

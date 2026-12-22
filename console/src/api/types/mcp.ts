@@ -3,6 +3,7 @@
  */
 
 export interface MCPClientOAuthStatus {
+  can_revoke?: boolean;
   /** Whether a valid access token is present */
   authorized: boolean;
   /** Unix timestamp when the access token expires (0 = unknown) */
@@ -43,6 +44,12 @@ export interface MCPClientInfo {
   env: Record<string, string>;
   /** Working directory for stdio command */
   cwd: string;
+  /**
+   * HTTP MCP connect/write/pool timeout in seconds.
+   * Also raises the SSE/HTTP read budget to at least this value.
+   * null keeps the client default (30s / 300s); HTTP/SSE only.
+   */
+  http_timeout: number | null;
   /** Tool whitelist (null means all tools enabled) */
   tools: string[] | null;
   /** OAuth status (null if OAuth not configured) */
@@ -75,6 +82,7 @@ export interface MCPOAuthStatusResponse {
   authorized: boolean;
   expires_at: number;
   scope: string;
+  attempt_status?: "pending" | "succeeded" | "failed" | "expired";
 }
 
 export interface MCPClientCreateRequest {
@@ -102,6 +110,12 @@ export interface MCPClientCreateRequest {
     env?: Record<string, string>;
     /** Working directory for stdio command */
     cwd?: string;
+    /**
+     * HTTP MCP connect/write/pool timeout in seconds.
+     * Also raises the SSE/HTTP read budget to at least this value.
+     * Omit for the client default (30s / 300s); HTTP/SSE only.
+     */
+    http_timeout?: number;
   };
 }
 
@@ -199,4 +213,10 @@ export interface MCPClientUpdateRequest {
   env?: Record<string, string>;
   /** Working directory for stdio command */
   cwd?: string;
+  /**
+   * HTTP MCP connect/write/pool timeout in seconds.
+   * Also raises the SSE/HTTP read budget to at least this value.
+   * Omit to leave unchanged; HTTP/SSE only.
+   */
+  http_timeout?: number;
 }

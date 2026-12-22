@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Regression tests for background console task completion."""
+
 # pylint: disable=protected-access,unused-argument
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ from qwenpaw.agents.fork_project import (
     register_fork,
 )
 from qwenpaw.app.routers import console
+from qwenpaw.app.task_tracker import TaskTracker
+from qwenpaw.app import task_runtime, task_store
 
 
 @dataclass(frozen=True)
@@ -86,12 +89,18 @@ def _install_hook(fork: _Fork, tmp_path: Path, body: str) -> None:
 
 
 class _ChatManager:
+    async def can_start_run(self, chat_id: str) -> bool:
+        return True
+
     async def get_or_create_chat(
         self,
         *args: Any,
         **kwargs: Any,
     ) -> SimpleNamespace:
         return SimpleNamespace(id="test-chat", meta={})
+
+    async def mark_chat_finished(self, chat_id: str, finish_time: Any) -> None:
+        """Match the production completion callback used by TaskTracker."""
 
 
 class _ConsoleChannel:
@@ -121,13 +130,19 @@ class _Workspace:
         self.workspace_dir = workspace_dir
         self.chat_manager = _ChatManager()
         self.channel_manager = _ChannelManager()
+        self.task_tracker = TaskTracker()
 
 
 @pytest.fixture(autouse=True)
-def _clear_background_tasks():
-    console._bg_tasks.clear()
+def _isolated_task_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(
+        task_store,
+        "_TASKS_PATH",
+        tmp_path / "background_tasks.json",
+    )
+    task_runtime.clear()
     yield
-    console._bg_tasks.clear()
+    task_runtime.clear()
 
 
 async def _submit_forked_task(
@@ -170,7 +185,7 @@ async def _submit_forked_task(
 
     submitted = await console.post_console_chat_task(payload, None)
     task_id = submitted["task_id"]
-    background_task = console._bg_tasks[task_id].asyncio_task
+    background_task = task_runtime.get(task_id).asyncio_task
     assert background_task is not None
     return task_id, background_task
 
@@ -316,6 +331,7 @@ async def test_forked_task_timeout_during_finalization_stays_failed(
         timed_out = await _wait_for_task_to_finish(task_id)
         error = (timed_out.get("result") or {}).get("error") or {}
         assert timed_out["status"] == "finished"
+        assert timed_out["state"] == task_store.STATE_TIMED_OUT
         assert timed_out["result"]["status"] == "failed"
         assert error.get("code") == "timeout"
 
@@ -325,6 +341,7 @@ async def test_forked_task_timeout_during_finalization_stays_failed(
         after_release = await console.get_console_chat_task(task_id)
         after_error = (after_release.get("result") or {}).get("error") or {}
         assert after_release["status"] == "finished"
+        assert after_release["state"] == task_store.STATE_TIMED_OUT
         assert after_release["result"]["status"] == "failed"
         assert after_error.get("code") == "timeout"
     finally:
@@ -365,6 +382,7 @@ async def test_timeout_then_detached_finalize_exception_marks_registry_failed(
         timed_out = await _wait_for_task_to_finish(task_id)
         error = (timed_out.get("result") or {}).get("error") or {}
         assert timed_out["status"] == "finished"
+        assert timed_out["state"] == task_store.STATE_TIMED_OUT
         assert timed_out["result"]["status"] == "failed"
         assert error.get("code") == "timeout"
         mid = json.loads(
@@ -381,6 +399,7 @@ async def test_timeout_then_detached_finalize_exception_marks_registry_failed(
         after = await console.get_console_chat_task(task_id)
         after_error = (after.get("result") or {}).get("error") or {}
         assert after["status"] == "finished"
+        assert after["state"] == task_store.STATE_TIMED_OUT
         assert after["result"]["status"] == "failed"
         assert after_error.get("code") == "timeout"
         assert after_reg["forks"][fork.branch]["status"] == "failed"

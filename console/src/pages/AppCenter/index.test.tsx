@@ -1,3 +1,6 @@
+vi.mock("../../plugins/pawapp-sdk/browserSession", () => ({
+  prepareBrowserSession: vi.fn().mockResolvedValue(null),
+}));
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Modal } from "antd";
@@ -13,8 +16,11 @@ const hoisted = vi.hoisted(() => ({
   fetchMarketPlugins: vi.fn(),
   installPlugin: vi.fn(),
   loadPawApp: vi.fn(),
+  reloadPawApp: vi.fn(),
   routeSnapshot: vi.fn(),
   removePluginAppState: vi.fn(),
+  publishPost: vi.fn(),
+  openExternal: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -43,12 +49,40 @@ vi.mock("@/api/modules/pawapp", () => ({
   },
 }));
 
+vi.mock("@/api/modules/community", () => ({
+  communityConnectionApi: {
+    status: () =>
+      Promise.resolve({
+        status: "connected",
+        account: { id: "test-user", display_name: "Tester" },
+      }),
+  },
+}));
+
+vi.mock("@/api/request", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/request")>();
+  return {
+    ...actual,
+    request: (path: string, options?: Parameters<typeof actual.request>[1]) =>
+      path === "/community/posts"
+        ? hoisted.publishPost(path, options)
+        : actual.request(path, options),
+  };
+});
+
+vi.mock("@/utils/openExternalLink", () => ({
+  isDesktopTauriRuntime: () => true,
+  openExternalLink: hoisted.openExternal,
+}));
+
 vi.mock("@/plugins/registry/hooks", () => ({
   useRoutes: () => hoisted.routeSnapshot(),
 }));
 
 vi.mock("@/plugins/usePluginLoader", () => ({
+  checkPawAppFrontend: vi.fn().mockResolvedValue(undefined),
   loadPawApp: hoisted.loadPawApp,
+  reloadPawApp: hoisted.reloadPawApp,
 }));
 
 vi.mock("@/os/osCleanup", () => ({
@@ -97,7 +131,7 @@ function makeApp(id: string, overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeMarketApp(id: string) {
+function makeMarketApp(id: string, overrides: Record<string, unknown> = {}) {
   return {
     id,
     display_name: id,
@@ -110,6 +144,7 @@ function makeMarketApp(id: string) {
     details_url: null,
     locales: { en: { description: id, category: "app" } },
     is_featured: false,
+    ...overrides,
   };
 }
 
@@ -130,10 +165,14 @@ describe("AppCenterPage", () => {
     hoisted.fetchMarketPlugins.mockReset();
     hoisted.installPlugin.mockReset();
     hoisted.loadPawApp.mockReset();
+    hoisted.reloadPawApp.mockReset();
     hoisted.routeSnapshot.mockReset();
     hoisted.removePluginAppState.mockReset();
+    hoisted.publishPost.mockReset();
+    hoisted.openExternal.mockReset();
     hoisted.routeSnapshot.mockReturnValue([]);
     hoisted.loadPawApp.mockResolvedValue(undefined);
+    hoisted.reloadPawApp.mockResolvedValue(undefined);
     hoisted.listApps.mockResolvedValue({
       apps: [makeApp("alpha-app"), makeApp("beta-app", { category: "games" })],
       total: 2,
@@ -153,6 +192,60 @@ describe("AppCenterPage", () => {
       screen.queryByLabelText("appCenter.searchMarket"),
     ).not.toBeInTheDocument();
     expect(hoisted.fetchMarketPlugins).not.toHaveBeenCalled();
+  });
+
+  it("preserves installed app provenance from the API through the local post composer", async () => {
+    const origin = {
+      provider: "agentscope-platform",
+      resource_id: "@zhijianma/agent-kanban",
+      resource_type: "app",
+      installed_version: "0.1.1",
+      source_url:
+        "https://platform.agentscope.io/plugins/@zhijianma/agent-kanban",
+    };
+    hoisted.listApps.mockResolvedValue({
+      apps: [
+        makeApp("agent-kanban", { installation_origin: origin }),
+        makeApp("local-app", { installation_origin: null }),
+      ],
+      total: 2,
+    });
+    hoisted.publishPost.mockResolvedValue({ id: "test-post" });
+    renderPage();
+
+    const feedback = await screen.findByRole("button", {
+      name: "communityFeedback.forResource",
+    });
+    expect(screen.getAllByText("communityFeedback.reportIssue")).toHaveLength(
+      1,
+    );
+    expect(screen.getByText("local-app")).toBeInTheDocument();
+    fireEvent.click(feedback);
+
+    fireEvent.change(
+      await screen.findByLabelText("communityCompose.postTitle"),
+      {
+        target: { value: "Kanban suggestion" },
+      },
+    );
+    fireEvent.change(screen.getByLabelText("communityCompose.body"), {
+      target: { value: "Add a board filter" },
+    });
+    expect(hoisted.publishPost).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "communityCompose.publish" }),
+    );
+    await waitFor(() => expect(hoisted.publishPost).toHaveBeenCalledTimes(1));
+    const [path, options] = hoisted.publishPost.mock.calls[0];
+    expect(path).toBe("/community/posts");
+    expect(JSON.parse(options.body)).toMatchObject({
+      origins: [origin],
+      account_id: "test-user",
+    });
+    expect(hoisted.openExternal).not.toHaveBeenCalled();
+    expect(hoisted.loadPawApp).not.toHaveBeenCalled();
+    expect(screen.getByTestId("location")).toHaveTextContent("/market");
   });
 
   it("shows the official view when visiting it directly", async () => {
@@ -205,6 +298,21 @@ describe("AppCenterPage", () => {
     );
   });
 
+  it("marks an installed app as installed in the market", async () => {
+    hoisted.fetchMarketPlugins.mockResolvedValue({
+      plugins: [makeMarketApp("alpha-app")],
+      total: 1,
+    });
+    renderPage(["/market?view=market"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "appCenter.installedStatus",
+      }),
+    ).toBeDisabled();
+    expect(screen.queryByText("appCenter.install")).not.toBeInTheDocument();
+  });
+
   it("loads a newly installed market app without reloading", async () => {
     hoisted.fetchMarketPlugins.mockResolvedValue({
       plugins: [makeMarketApp("new-app")],
@@ -223,9 +331,26 @@ describe("AppCenterPage", () => {
     );
   });
 
-  it("does not load an old bundle when updating an installed market app", async () => {
+  it("does not reinstall an installed market app at the same version", async () => {
     hoisted.fetchMarketPlugins.mockResolvedValue({
       plugins: [makeMarketApp("alpha-app")],
+      total: 1,
+    });
+    renderPage(["/market?view=market"]);
+    await waitFor(() => expect(hoisted.listApps).toHaveBeenCalledTimes(1));
+
+    const installedButton = await screen.findByRole("button", {
+      name: "appCenter.installedStatus",
+    });
+    expect(installedButton).toBeDisabled();
+    fireEvent.click(installedButton);
+    expect(hoisted.installPlugin).not.toHaveBeenCalled();
+    expect(hoisted.loadPawApp).not.toHaveBeenCalled();
+  });
+
+  it("offers an update for an installed market app with a newer version", async () => {
+    hoisted.fetchMarketPlugins.mockResolvedValue({
+      plugins: [makeMarketApp("alpha-app", { version: "2.0.0" })],
       total: 1,
     });
     hoisted.installPlugin.mockResolvedValue({
@@ -235,10 +360,16 @@ describe("AppCenterPage", () => {
     renderPage(["/market?view=market"]);
     await waitFor(() => expect(hoisted.listApps).toHaveBeenCalledTimes(1));
 
-    fireEvent.click(await screen.findByText("appCenter.install"));
-
+    const updateButton = await screen.findByRole("button", {
+      name: "appCenter.update",
+    });
+    expect(updateButton).toBeEnabled();
+    fireEvent.click(updateButton);
     await waitFor(() => expect(hoisted.installPlugin).toHaveBeenCalledTimes(1));
-    expect(hoisted.loadPawApp).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(hoisted.reloadPawApp).toHaveBeenCalledWith("alpha-app"),
+    );
+    expect(hoisted.listApps).toHaveBeenCalledTimes(2);
   });
 
   it("returns to installed apps and preserves unrelated query params", async () => {
@@ -385,7 +516,10 @@ describe("AppCenterPage", () => {
     await screen.findByText("alpha-app");
 
     fireEvent.click(
-      screen.getByRole("button", { name: /appCenter.uninstall/ }),
+      screen.getByRole("button", { name: "appCenter.moreActions" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /appCenter.uninstall/ }),
     );
 
     await waitFor(() =>

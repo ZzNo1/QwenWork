@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 # pylint: disable=too-many-branches,too-many-statements
-import asyncio
 import json
 import os
 import sys
@@ -16,6 +15,7 @@ from pathlib import Path
 import click
 import httpx
 
+from ..utils.io_utils import run_sync_io
 from ..__version__ import __version__
 from ..app.auth import has_registered_users, is_auth_enabled
 from ..config import load_config
@@ -23,11 +23,12 @@ from ..config.utils import strict_validate_config_file
 from ..constant import PROJECT_NAME, WORKING_DIR
 from ..providers.provider import Provider
 from ..providers.provider_manager import ProviderManager
+from ..plugins.doctor import DoctorResult
 from ..utils.console_static import (
     CONSOLE_STATIC_ENV,
     resolve_console_static_dir,
 )
-from ..utils.http import trust_env_for_url
+from ..utils.runtime_api import api_client
 from ..utils.system_info import summarize_python_environment
 from .doctor_checks import (
     active_llm_local_failure_hint,
@@ -51,13 +52,13 @@ from .doctor_checks import (
     scan_unknown_config_keys,
     security_baseline_notes,
     skill_layout_notes,
-    qwenpaw_local_llm_deep_notes,
     startup_extra_volume_disk_notes,
     workspace_hygiene_notes,
     windows_environment_lines,
 )
 from .doctor_connectivity import collect_deep_channel_connectivity_notes
 from .doctor_registry import DoctorRunContext, run_extension_contributions
+from .plugin_session import session_for
 from .http import resolve_base_url
 
 
@@ -86,8 +87,8 @@ def _same_python_executable(a: str, b: str) -> bool:
 
 
 def _http_get(url: str, **kwargs) -> httpx.Response:
-    kwargs.setdefault("trust_env", trust_env_for_url(url))
-    return httpx.get(url, **kwargs)
+    with api_client(url) as client:
+        return client.get(url, **kwargs)
 
 
 def _check_api_health(
@@ -277,7 +278,7 @@ def _check_web_auth(base: str) -> tuple[bool, str]:
             "        2) Complete registration (single user) on the login "
             "page.\n"
             "        For automation, set QWENPAW_AUTH_USERNAME and "
-            "QWENPAW_AUTH_PASSWORD (legacy COPAW_* names still work) — the "
+            "QWENPAW_AUTH_PASSWORD — the "
             "server creates the user on startup.",
         )
     return (
@@ -320,9 +321,10 @@ def _classify_console_root_response(resp: httpx.Response) -> tuple[bool, str]:
 async def _check_active_llm(
     timeout: float,
     deep: bool,
-) -> tuple[bool, str, list[str]]:
+) -> tuple[bool | None, str, list[str]]:
+    del deep
     manager = ProviderManager.get_instance()
-    slot = manager.get_active_model()
+    slot = await run_sync_io(manager.get_active_model)
     if (
         slot is None
         or not (slot.provider_id or "").strip()
@@ -334,7 +336,7 @@ async def _check_active_llm(
             "an active model",
             [],
         )
-    provider = manager.get_provider(slot.provider_id)
+    provider = await run_sync_io(manager.get_provider, slot.provider_id)
     if provider is None:
         return False, f"provider not found: {slot.provider_id!r}", []
     ok, reason = _provider_is_configured(provider)
@@ -342,13 +344,17 @@ async def _check_active_llm(
         return False, f"{slot.provider_id}: {reason}", []
 
     deep_notes: list[str] = []
-    pid = (slot.provider_id or "").strip()
-    if deep and pid in ("qwenpaw-local", "copaw-local"):
-        deep_notes = qwenpaw_local_llm_deep_notes()
+    if getattr(provider, "connection_check_requires_activation", False):
+        return (
+            None,
+            f"{slot.provider_id} / {slot.model}: live check requires plugin "
+            "activation; see the provider's Doctor checks",
+            deep_notes,
+        )
 
     if not getattr(provider, "support_connection_check", True):
         return (
-            True,
+            None,
             f"{slot.provider_id} / {slot.model} (live check skipped for "
             f"this provider)",
             deep_notes,
@@ -363,8 +369,6 @@ async def _check_active_llm(
         if getattr(provider, "is_local", False) or slot.provider_id in (
             "ollama",
             "lmstudio",
-            "qwenpaw-local",
-            "copaw-local",
         ):
             hint = active_llm_local_failure_hint(provider, slot.provider_id)
             if hint:
@@ -439,6 +443,7 @@ def run_doctor_checks(
     deep: bool,
 ) -> None:
     """Run read-only ``qwenpaw doctor`` checks (no disk mutations)."""
+    session = session_for(ctx, include_channel_descriptors=deep)
     base = resolve_base_url(ctx, None).rstrip("/")
     failed = False
 
@@ -585,16 +590,33 @@ def run_doctor_checks(
                 "copaw.doctor is still loaded)",
             )
         else:
-            for contrib_id, lines in ext_nonempty:
+            for contrib_id, outcomes in ext_nonempty:
                 click.echo(f"  [{contrib_id}]")
-                for line in lines:
-                    click.echo(
-                        click.style("Note:", fg="yellow") + f" {line}",
-                    )
+                for outcome in outcomes:
+                    if isinstance(outcome, DoctorResult):
+                        failed = failed or outcome.status == "FAIL"
+                        color = {
+                            "OK": "green",
+                            "FAIL": "red",
+                            "SKIP": "yellow",
+                        }[outcome.status]
+                        click.echo(
+                            click.style(outcome.status, fg=color)
+                            + f" — {outcome.message}",
+                            err=outcome.status == "FAIL",
+                        )
+                    else:
+                        click.echo(
+                            click.style("Note:", fg="yellow") + f" {outcome}",
+                        )
 
         if deep:
             click.echo("\n=== Channels (connectivity, --deep) ===")
-            conn_notes = collect_deep_channel_connectivity_notes(cfg, timeout)
+            conn_notes = collect_deep_channel_connectivity_notes(
+                cfg,
+                timeout,
+                session,
+            )
             if conn_notes:
                 click.echo(
                     click.style("Note:", fg="yellow")
@@ -712,8 +734,7 @@ def run_doctor_checks(
         failed = True
         click.echo(click.style("FAIL", fg="red") + f" — {detail}", err=True)
         _doctor_fix_hint(
-            "Fix: set `QWENPAW_WORKING_DIR` (or legacy `COPAW_WORKING_DIR`) "
-            "or run `qwenpaw init`. "
+            "Fix: set `QWENPAW_WORKING_DIR` or run `qwenpaw init`. "
             "Preview the plan (no writes): `qwenpaw doctor fix --dry-run "
             "--only ensure-working-dir` if the parent path exists and is "
             "writable. Apply: run the plan `without --dry-run` (add `-y` to "
@@ -813,6 +834,9 @@ def run_doctor_checks(
         click.echo(click.style("FAIL", fg="red") + f"\n{detail}", err=True)
 
     if config_ok:
+        from .plugin_resources import ensure_resources
+
+        ensure_resources("providers")
         click.echo("\n=== Providers (custom) ===")
         try:
             prov_notes = provider_overview_notes()
@@ -829,10 +853,12 @@ def run_doctor_checks(
             )
 
     click.echo("\n=== Active LLM ===")
-    llm_ok, llm_detail, llm_notes = asyncio.run(
+    llm_ok, llm_detail, llm_notes = session.run(
         _check_active_llm(llm_timeout, deep),
     )
-    if llm_ok:
+    if llm_ok is None:
+        click.echo(click.style("SKIP", fg="yellow") + f" — {llm_detail}")
+    elif llm_ok:
         click.echo(click.style("OK", fg="green") + f" — {llm_detail}")
     else:
         failed = True
@@ -849,17 +875,22 @@ def run_doctor_checks(
 
     if config_ok:
         click.echo("\n=== Models (per agent) ===")
-        aok, lines, extra_notes = asyncio.run(
+        aok, lines, extra_notes = session.run(
             check_enabled_agents_model_connections(
                 cfg,
                 timeout=llm_timeout,
                 deep=deep,
             ),
         )
-        if aok:
+        if aok and any(": SKIP" in line for line in lines):
+            click.echo(
+                click.style("SKIP", fg="yellow")
+                + " — some enabled-agent model checks were not performed",
+            )
+        elif aok:
             click.echo(
                 click.style("OK", fg="green")
-                + " — all enabled agents reachable",
+                + " — enabled-agent model checks completed",
             )
         else:
             failed = True
@@ -997,9 +1028,8 @@ def run_doctor_checks(
     "--deep",
     is_flag=True,
     help=(
-        "Run extra checks: enabled-channel reachability (non-fatal notes; "
-        "uses --timeout) and, when the active model is qwenpaw-local, "
-        "llama.cpp install/server status notes."
+        "Run extra checks: enabled-channel reachability "
+        "(non-fatal notes; uses --timeout) and plugin-provided diagnostics."
     ),
 )
 @click.pass_context

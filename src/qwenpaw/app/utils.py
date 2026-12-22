@@ -3,12 +3,15 @@
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
+from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
 
 from ..utils.logging import sanitize_log_value
+from ..utils.io_utils import run_async_to_completion
 
 if TYPE_CHECKING:
     from fastapi import Request
@@ -91,8 +94,15 @@ def safe_project_dest(base: Path, name: str) -> Path:
     return dest
 
 
-def schedule_agent_reload(request: "Request", agent_id: str) -> None:
-    """Schedule an agent reload in background (non-blocking).
+def schedule_agent_reload(
+    request: "Request",
+    agent_id: str,
+    *,
+    on_complete: Callable[[bool], Awaitable[None]] | None = None,
+    target_channels: Collection[str] | None = None,
+    prefer_channel_apply: bool = False,
+) -> bool:
+    """Schedule an agent reload or scoped channel apply in background.
 
     This is a common pattern used across multiple endpoints to reload
     agent configuration after making changes. The reload happens
@@ -105,6 +115,15 @@ def schedule_agent_reload(request: "Request", agent_id: str) -> None:
     Args:
         request: FastAPI request object (must have multi_agent_manager)
         agent_id: Agent ID to reload
+        on_complete: Optional async callback receiving whether reload
+            committed successfully.
+        target_channels: Optional channel keys updated by the caller.
+        prefer_channel_apply: When True and the manager exposes
+            ``apply_agent_config_change``, dispatch through unified diffing
+            so pure channel edits avoid full workspace reloads.
+
+    Returns:
+        ``True`` when the task was scheduled, otherwise ``False``.
 
     Example:
         >>> from qwenpaw.app.utils import schedule_agent_reload
@@ -124,23 +143,71 @@ def schedule_agent_reload(request: "Request", agent_id: str) -> None:
             f"'{sanitize_log_value(agent_id)}': "
             "MultiAgentManager not initialized in app state",
         )
-        return
+        return False
+
+    if prefer_channel_apply and callable(
+        getattr(manager, "apply_agent_config_change", None),
+    ):
+        targets = (
+            tuple(dict.fromkeys(target_channels))
+            if target_channels is not None
+            else None
+        )
+
+        async def apply_in_background() -> None:
+            succeeded = False
+            try:
+                outcome = await manager.apply_agent_config_change(
+                    agent_id,
+                    reason="api",
+                    target_channels=targets,
+                )
+                succeeded = outcome != "failed"
+            except Exception as exc:
+                logger.warning(
+                    "Background config apply failed for agent "
+                    f"'{sanitize_log_value(agent_id)}': {exc}",
+                    exc_info=True,
+                )
+            finally:
+                if on_complete is not None:
+                    try:
+                        await run_async_to_completion(on_complete(succeeded))
+                    except Exception:
+                        logger.exception(
+                            "Agent config apply completion failed for '%s'",
+                            sanitize_log_value(agent_id),
+                        )
+
+        asyncio.create_task(apply_in_background())
+        return True
 
     async def reload_in_background():
+        reloaded = False
         try:
-            await manager.reload_agent(agent_id)
+            reloaded = await manager.reload_agent(agent_id)
         except Exception as e:
             logger.warning(
                 "Background reload failed for agent "
                 f"'{sanitize_log_value(agent_id)}': {e}",
                 exc_info=True,
             )
+        finally:
+            if on_complete is not None:
+                try:
+                    await run_async_to_completion(on_complete(reloaded))
+                except Exception:
+                    logger.exception(
+                        "Agent reload completion failed for '%s'",
+                        sanitize_log_value(agent_id),
+                    )
 
     # The caller just persisted a config change: bump the generation so
     # any reload already mid-build aborts its (now stale) swap and this
     # reload delivers the fresh state.
     manager.note_agent_config_changed(agent_id)
     asyncio.create_task(reload_in_background())
+    return True
 
 
 def check_upload_size(data: bytes) -> None:

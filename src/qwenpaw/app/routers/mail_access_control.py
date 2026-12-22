@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ...utils.io_utils import run_sync_io
 
@@ -24,6 +24,17 @@ router = APIRouter(prefix="/mail-access-control", tags=["mail-access-control"])
 
 
 # ── Store helpers ───────────────────────────────────────────────────────────
+
+
+def _require_mail_mcp(request, *agent_ids: str) -> None:
+    """Check execution admission without loading a workspace or its mailbox."""
+    from ..mcp.feature_gate import is_mcp_ready
+    from ..mcp.plugin_service import unavailable
+
+    state = getattr(getattr(request, "app", None), "state", None)
+    loader = getattr(state, "plugin_loader", None)
+    if any(not is_mcp_ready(loader, agent_id) for agent_id in agent_ids):
+        raise unavailable()
 
 
 def _agent_mail_acl_enabled(agent_id: str) -> bool:
@@ -99,6 +110,45 @@ class MailACLRemarkBody(BaseModel):
     agent_id: str
     address: str
     remark: str
+
+
+class MailProcessingResumeBody(BaseModel):
+    pause_id: str = Field(min_length=1, max_length=128)
+
+
+@router.get("/processing-pauses")
+async def get_processing_pauses(request: Request):
+    """List runtime pauses independently of sender ACL and inbox history."""
+    manager = getattr(request.app.state, "multi_agent_manager", None)
+    result = []
+    if manager is not None:
+        for agent_id in manager.list_loaded_agents():
+            workspace = manager.get_loaded_agent(agent_id)
+            monitor = getattr(workspace, "mail_monitor", None)
+            if monitor is not None:
+                pause = await monitor.get_processing_pause()
+                if pause is not None:
+                    result.append({**pause, "agent_id": agent_id})
+    return result
+
+
+@router.post("/processing/{agent_id}/resume")
+async def resume_processing(
+    agent_id: str,
+    body: MailProcessingResumeBody,
+    request: Request,
+):
+    """Resume only the displayed pause; never lazy-start another workspace."""
+    _require_mail_mcp(request, agent_id)
+    manager = getattr(request.app.state, "multi_agent_manager", None)
+    workspace = manager.get_loaded_agent(agent_id) if manager else None
+    monitor = getattr(workspace, "mail_monitor", None)
+    if monitor is None or not await monitor.resume_processing(body.pause_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Mail processing pause changed or monitor is not running",
+        )
+    return {"status": "ok"}
 
 
 def _group_action_entries(
@@ -289,6 +339,7 @@ async def get_pending_count():
 async def approve_pending(body: MailACLActionBody, request: Request):
     from ..inbox_store import mark_read_by_acl_sender
 
+    _require_mail_mcp(request, *(entry.agent_id for entry in body.entries))
     _require_valid_addresses(body.entries)
     # The store atomically removes the user-visible pending row and moves all
     # of its message UIDs into a separate durable replay outbox.

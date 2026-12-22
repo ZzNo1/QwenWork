@@ -2,6 +2,7 @@
 // Types
 // ---------------------------------------------------------------------------
 import { chatApi } from "../../api/modules/chat";
+import { encodedPreviewPath } from "../../utils/filePreview";
 export type CopyableContent = {
   type?: string;
   text?: string;
@@ -9,17 +10,24 @@ export type CopyableContent = {
 };
 
 export type CopyableMessage = {
+  id?: string;
   role?: string;
+  type?: string;
   content?: string | CopyableContent[];
+  metadata?: Record<string, unknown> | null;
 };
 
 export type CopyableResponse = {
+  id?: string;
+  status?: string;
+  metadata?: Record<string, unknown>;
   output?: CopyableMessage[];
 };
 
 export type RuntimeLoadingBridgeApi = {
   getLoading?: () => boolean | string;
   setLoading?: (loading: boolean | string) => void;
+  setSessionLoading?: (sessionId: string, loading: boolean | string) => void;
 };
 
 // ---------------------------------------------------------------------------
@@ -28,35 +36,54 @@ export type RuntimeLoadingBridgeApi = {
 
 /** Extract copyable text from assistant response. */
 export function extractCopyableText(response: CopyableResponse): string {
-  const collectText = (assistantOnly: boolean) => {
-    const chunks = (response.output || []).flatMap((item: CopyableMessage) => {
-      if (assistantOnly && item.role !== "assistant") return [];
+  const chunks = (response.output || []).flatMap((item: CopyableMessage) => {
+    if (item.role !== "assistant") return [];
 
-      if (typeof item.content === "string") {
-        return [item.content];
+    // Runtime reasoning, tool calls, and tool results also use the assistant
+    // role. Only ordinary assistant messages belong on the clipboard.
+    if (item.type !== "message") return [];
+
+    if (typeof item.content === "string") {
+      return [item.content];
+    }
+
+    if (!Array.isArray(item.content)) {
+      return [];
+    }
+
+    return item.content.flatMap((content: CopyableContent) => {
+      if (content.type === "text" && typeof content.text === "string") {
+        return [content.text];
       }
 
-      if (!Array.isArray(item.content)) {
-        return [];
+      if (content.type === "refusal" && typeof content.refusal === "string") {
+        return [content.refusal];
       }
 
-      return item.content.flatMap((content: CopyableContent) => {
-        if (content.type === "text" && typeof content.text === "string") {
-          return [content.text];
-        }
-
-        if (content.type === "refusal" && typeof content.refusal === "string") {
-          return [content.refusal];
-        }
-
-        return [];
-      });
+      return [];
     });
+  });
 
-    return chunks.filter(Boolean).join("\n\n").trim();
-  };
+  return chunks.filter(Boolean).join("\n\n").trim();
+}
 
-  return collectText(true) || JSON.stringify(response);
+/** Return the durable turn represented by one historical response card. */
+export function extractTranscriptTurnId(
+  response: CopyableResponse,
+): string | undefined {
+  const turnId = response.metadata?.turn_id;
+  if (typeof turnId === "string" && turnId) return turnId;
+  const responsePrefix = "history-response:";
+  if (response.id?.startsWith(responsePrefix)) {
+    return response.id.slice(responsePrefix.length) || undefined;
+  }
+  for (const output of [...(response.output || [])].reverse()) {
+    const position = output.metadata?.qwenpaw_transcript_position;
+    if (!position || typeof position !== "object") continue;
+    const turnId = (position as Record<string, unknown>).turn_id;
+    if (typeof turnId === "string" && turnId) return turnId;
+  }
+  return undefined;
 }
 
 /** Extract plain text from user message content. */
@@ -147,23 +174,11 @@ function decodeUriPathSegments(path: string): string {
 
 /** Convert file URL to stored path for backend: keep full path after `/files/preview/`. */
 export function toStoredName(v: string): string {
-  const marker = "/files/preview/";
-  const idx = v.indexOf(marker);
-  if (idx !== -1) {
-    let rest = v.slice(idx + marker.length);
-    const q = rest.indexOf("?");
-    if (q !== -1) rest = rest.slice(0, q);
-    const h = rest.indexOf("#");
-    if (h !== -1) rest = rest.slice(0, h);
-    if (rest) {
-      const decoded = decodeUriPathSegments(rest);
-      // Windows absolute path: C:\... or C:/...
-      const isWindowsAbsolute = /^[a-zA-Z]:[\\/]/.test(decoded);
-      if (isWindowsAbsolute) return decoded;
-      return decoded.startsWith("/") ? decoded : `/${decoded}`;
-    }
-  }
-  return v;
+  const path = encodedPreviewPath(v);
+  if (!path) return v;
+  const decoded = decodeUriPathSegments(path);
+  if (/^[a-zA-Z]:[\\/]/.test(decoded)) return decoded;
+  return decoded.startsWith("/") ? decoded : `/${decoded}`;
 }
 
 /** Convert content part URLs to stored name format. */
@@ -190,6 +205,49 @@ export function toDisplayUrl(url: string | undefined): string {
   if (url.startsWith("data:")) return url;
   if (url.startsWith("file://")) url = url.replace("file://", "");
   return chatApi.filePreviewUrl(url.startsWith("/") ? url : `/${url}`);
+}
+
+function resolveContentItemUrl(
+  c: Record<string, unknown>,
+): Record<string, unknown> {
+  if (c.type === "image" && c.image_url) {
+    return { ...c, image_url: toDisplayUrl(c.image_url as string) };
+  }
+  if (c.type === "audio" && c.data) {
+    return { ...c, data: toDisplayUrl(c.data as string) };
+  }
+  if (c.type === "video" && c.video_url) {
+    return { ...c, video_url: toDisplayUrl(c.video_url as string) };
+  }
+  if (c.type === "file" && (c.file_url || c.file_id)) {
+    return {
+      ...c,
+      file_url: toDisplayUrl((c.file_url as string) || (c.file_id as string)),
+      file_name: (c.filename as string) || (c.file_name as string) || "file",
+    };
+  }
+  return c;
+}
+
+/** Map backend message content to request card content (text + image + file). */
+export function contentToRequestParts(
+  content: unknown,
+): Array<Record<string, unknown>> {
+  if (typeof content === "string") {
+    return [{ type: "text", text: content, status: "created" }];
+  }
+  if (!Array.isArray(content)) {
+    return [{ type: "text", text: String(content || ""), status: "created" }];
+  }
+  const parts = (content as Array<Record<string, unknown>>)
+    .map(resolveContentItemUrl)
+    .map((c) => ({ ...c, status: "created" }));
+
+  if (parts.length === 0) {
+    return [{ type: "text", text: "", status: "created" }];
+  }
+
+  return parts;
 }
 
 // ---------------------------------------------------------------------------
@@ -256,17 +314,4 @@ export function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
   textarea.selectionStart = textarea.selectionEnd = value.length;
   const event = new Event("input", { bubbles: true });
   textarea.dispatchEvent(event);
-}
-
-/**
- * Clear the submitted sender value without erasing text typed for the next
- * message while the request was being prepared.
- */
-export function clearSubmittedSenderInput(submittedValue: string): boolean {
-  const textarea = getActiveSenderTextarea();
-  if (!textarea || textarea.value !== submittedValue) {
-    return false;
-  }
-  setTextareaValue(textarea, "");
-  return true;
 }

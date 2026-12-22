@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """Console APIs: push messages, chat, and file upload for chat."""
+
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import math
 import re
 import time
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, Optional, Union
 
@@ -21,19 +22,34 @@ from fastapi import (
     UploadFile,
 )
 from pydantic import BaseModel
-from starlette.responses import StreamingResponse
+from starlette.responses import Response, StreamingResponse
 
+from qwenpaw.constant import _normalize_resolved_path
 from qwenpaw.schemas import (
     AgentRequest,
     _coerce_content_item,
 )
+from qwenpaw.tool_calls import CancelReason
 from qwenpaw.utils.timeout import resolve_stream_task_timeout
+from ...providers.thinking import ThinkingPreference
+from ...services.session_thinking import (
+    decision_model_configured,
+    session_model,
+    session_preference,
+    thinking_view,
+)
+from ...config.config import ModelSlotConfig, load_agent_config
+from ...utils.io_utils import run_sync_io
 from ...utils.logging import LOG_FILE_PATH, sanitize_log_value
 from ..agent_context import get_agent_for_request
 from ..approvals.display import approval_display_fields
+from ..chats.models import ChatUpdate
 from ..chats.title_generator import generate_and_update_title
+from ..replay_snapshot import ReplayPrefix
+from ..task_tracker import REPLAY_END_SSE, RunUnavailableError
+from ..notification_store import snapshot as notification_snapshot
 from ..utils import check_upload_size
-
+from .. import task_artifacts, task_runtime, task_store
 
 logger = logging.getLogger(__name__)
 
@@ -43,27 +59,435 @@ router = APIRouter(prefix="/console", tags=["console"])
 # ── Background task store ──
 
 
-@dataclass
-class _BackgroundTask:
-    """In-memory state for a background chat task."""
-
-    status: str = "submitted"
-    started_at: Optional[float] = None
-    finished_at: Optional[float] = None
-    result: Optional[Dict[str, Any]] = None
-    asyncio_task: Optional[asyncio.Task] = None
-
-
-_bg_tasks: Dict[str, _BackgroundTask] = {}
-_bg_lock = asyncio.Lock()
+_MAX_TASK_TITLE_CHARS = 200
+_MAX_CLIENT_REQUEST_ID_CHARS = 200
+_MAX_METADATA_BYTES = 16 * 1024
+_MAX_METADATA_KEYS = 64
+_MAX_METADATA_DEPTH = 3
 
 
 class MarkInboxReadRequest(BaseModel):
     event_ids: list[str] = []
     all: bool = False
+    source_types: list[str] | None = None
+    agent_id: str | None = None
 
 
 MAX_DEBUG_LOG_LINES = 1000
+
+
+def _validate_task_metadata(raw: Any) -> Dict[str, Any]:
+    """Validate task metadata limits before it reaches the store."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="metadata must be a JSON object",
+        )
+    try:
+        encoded = json.dumps(raw, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="metadata must be JSON-serializable",
+        ) from exc
+    if len(encoded) > _MAX_METADATA_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"metadata exceeds {_MAX_METADATA_BYTES} bytes",
+        )
+
+    keys = 0
+
+    def walk(value: Any, depth: int) -> None:
+        nonlocal keys
+        if isinstance(value, dict):
+            if depth > _MAX_METADATA_DEPTH:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "metadata depth exceeds " f"{_MAX_METADATA_DEPTH}"
+                    ),
+                )
+            keys += len(value)
+            if keys > _MAX_METADATA_KEYS:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"metadata exceeds {_MAX_METADATA_KEYS} keys",
+                )
+            for nested in value.values():
+                walk(nested, depth + 1)
+        elif isinstance(value, list):
+            for nested in value:
+                walk(nested, depth)
+
+    walk(raw, 1)
+    return raw
+
+
+def _validate_task_id_field(name: str, raw: Any) -> Optional[str]:
+    """Validate one opaque task identifier supplied by a client."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{name} must be a string",
+        )
+    value = raw.strip()
+    if "\r" in value or "\n" in value:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{name} must not contain newlines",
+        )
+    if len(value) > _MAX_CLIENT_REQUEST_ID_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{name} exceeds {_MAX_CLIENT_REQUEST_ID_CHARS} characters"
+            ),
+        )
+    return value or None
+
+
+def _task_title(name: str) -> str:
+    text = str(name or "").strip()
+    return text[:_MAX_TASK_TITLE_CHARS]
+
+
+async def _resolve_task_lineage(
+    parent_task_id: Optional[str],
+    caller_session_id: str,
+) -> tuple[Optional[str], int]:
+    """Return ``(root_task_id, depth)`` derived from an owned parent."""
+    if not parent_task_id:
+        return None, 0
+    parent = await task_store.get_task(parent_task_id)
+    if parent is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Parent task not found: {parent_task_id}",
+        )
+    if parent.get("caller_session_id") != caller_session_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Parent task belongs to another session",
+        )
+    if parent.get("state") in task_store.TERMINAL_STATES:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Parent task is already {parent.get('state')}: "
+                f"{parent_task_id}"
+            ),
+        )
+    root_task_id = parent.get("root_task_id") or parent_task_id
+    depth = int(parent.get("depth") or 0) + 1
+    return root_task_id, depth
+
+
+async def _finish_background_task(
+    task_id: str,
+    to_state: str,
+    result: Optional[Dict[str, Any]],
+) -> bool:
+    """CAS one task into a terminal state and derive its summary.
+
+    Returns ``True`` only when this call won the compare-and-set. Large
+    results are spilled to an artifact before the record is written, so
+    the JSON store never carries a multi-megabyte payload.
+    """
+    inline_result, artifacts = await task_artifacts.prepare_result(
+        task_id,
+        result,
+    )
+    _, changed = await task_store.transition_task(
+        task_id,
+        to_state=to_state,
+        result=inline_result,
+        artifacts=artifacts,
+        result_summary=task_store.summarize_result(result),
+        error=(result or {}).get("error"),
+    )
+    return changed
+
+
+async def _finalize_background_task(
+    task_id: str,
+    to_state: str,
+    result: Optional[Dict[str, Any]],
+) -> bool:
+    """Write a terminal state, degrading to a minimal record on failure.
+
+    If artifact spilling or the store write raises, the record must still
+    leave ``running``; otherwise it stays stranded until a restart
+    reconciles it. A failed completion degrades to ``failed`` rather than
+    claiming success without its result.
+    """
+    try:
+        return await _finish_background_task(task_id, to_state, result)
+    except Exception as exc:
+        logger.exception(
+            "Failed to persist terminal state for task %s",
+            task_id,
+        )
+        if to_state == task_store.STATE_COMPLETED:
+            fallback_state = task_store.STATE_FAILED
+            fallback_result: Dict[str, Any] = {
+                "status": "failed",
+                "error": {
+                    "message": f"Failed to persist task result: {exc}",
+                },
+            }
+        else:
+            fallback_state = to_state
+            fallback_result = (
+                result
+                if isinstance(result, dict)
+                else {
+                    "status": "failed",
+                    "error": {"message": str(exc)},
+                }
+            )
+        try:
+            _, changed = await task_store.transition_task(
+                task_id,
+                to_state=fallback_state,
+                result=fallback_result,
+                result_summary=task_store.summarize_result(fallback_result),
+                error=fallback_result.get("error"),
+            )
+            return changed
+        except Exception:
+            logger.exception(
+                "Failed to persist fallback terminal state for task %s",
+                task_id,
+            )
+            return False
+
+
+_CANCEL_POLICIES = frozenset({"abandon", "request_cancel", "terminate"})
+_CANCEL_RUNNER_WAIT_SECONDS = 5.0
+
+
+async def _collect_descendant_tasks(
+    task_id: str,
+) -> list[Dict[str, Any]]:
+    """Return every transitive child of ``task_id`` from the store."""
+    descendants: list[Dict[str, Any]] = []
+    frontier = [task_id]
+    while frontier:
+        parent = frontier.pop()
+        cursor: Optional[str] = None
+        while True:
+            page, cursor = await task_store.list_tasks(
+                parent_task_id=parent,
+                limit=task_store.MAX_TASK_PAGE_SIZE,
+                cursor=cursor,
+            )
+            for record in page:
+                descendants.append(record)
+                frontier.append(str(record.get("task_id") or ""))
+            if not cursor:
+                break
+    return [item for item in descendants if item.get("task_id")]
+
+
+async def _stop_coordinated_chat_run(
+    *,
+    coordinator: Any,
+    task_tracker: Any,
+    session_id: Optional[str],
+    agent_id: Optional[str],
+    chat_id: str,
+    cancel_reason: CancelReason,
+) -> tuple[int, bool]:
+    """Cancel foreground tools, then stop the tracked chat producer."""
+    tool_cancelled = 0
+    cancel_session = getattr(
+        coordinator,
+        "cancel_running_for_session",
+        None,
+    )
+    if session_id and agent_id and callable(cancel_session):
+        # Tool calls have their own task owner. Cancel them before cancelling
+        # the producer so subprocess bridges can observe cancel_event and tear
+        # down the process tree deterministically.
+        tool_cancelled = await cancel_session(
+            session_id,
+            agent_id=agent_id,
+            reason=cancel_reason,
+        )
+    run_stopped = await task_tracker.request_stop(
+        chat_id,
+        reason=cancel_reason.value,
+    )
+    return tool_cancelled, run_stopped
+
+
+def _background_task_cancel_reason(
+    running: Optional[task_runtime.RunningTask],
+    *,
+    timed_out: bool,
+) -> CancelReason:
+    if timed_out:
+        return CancelReason.TASK_TIMEOUT
+    if running is not None and running.cancel_reason:
+        return CancelReason(running.cancel_reason)
+    return CancelReason.USER
+
+
+async def _cancel_task_record(
+    task_id: str,
+    *,
+    reason: str,
+    wait: bool,
+    cancel_reason: CancelReason = CancelReason.USER,
+) -> tuple[Optional[Dict[str, Any]], bool]:
+    """Mark one task cancelled, then stop its in-process runner."""
+    result = {"status": "failed", "error": {"message": reason}}
+    record, changed = await task_store.transition_task(
+        task_id,
+        to_state=task_store.STATE_CANCELLED,
+        result=result,
+        result_summary=task_store.summarize_result(result),
+        error=result["error"],
+        cancel_requested_at=time.time(),
+    )
+    if changed:
+        running = task_runtime.get(task_id)
+        atask = running.asyncio_task if running is not None else None
+        if running is not None:
+            running.cancel_reason = cancel_reason.value
+        if atask is not None and not atask.done():
+            atask.cancel(cancel_reason.value)
+            if wait:
+                done, pending = await asyncio.wait(
+                    {atask},
+                    timeout=_CANCEL_RUNNER_WAIT_SECONDS,
+                )
+                for finished in done:
+                    if not finished.cancelled():
+                        finished.exception()
+                if pending:
+                    logger.warning(
+                        "Task %s did not stop within %.1fs after cancel",
+                        task_id,
+                        _CANCEL_RUNNER_WAIT_SECONDS,
+                    )
+    return record, changed
+
+
+async def _cancel_descendant_tasks(
+    task_id: str,
+    *,
+    reason: str,
+    wait: bool,
+    cancel_reason: CancelReason = CancelReason.USER,
+) -> list[Dict[str, Any]]:
+    """Cancel every transitive child and report what actually changed."""
+    cancelled: list[Dict[str, Any]] = []
+    for child in await _collect_descendant_tasks(task_id):
+        child_id = str(child["task_id"])
+        record, changed = await _cancel_task_record(
+            child_id,
+            reason=reason,
+            wait=wait,
+            cancel_reason=cancel_reason,
+        )
+        if changed and record is not None:
+            cancelled.append(record)
+    return cancelled
+
+
+_WAIT_MODES = frozenset({"all", "any"})
+_WAIT_MAX_TASKS = 100
+_WAIT_MAX_SECONDS = 60.0
+_WAIT_POLL_SECONDS = 0.5
+_TASK_EVENT_POLL_SECONDS = 1.0
+_TASK_EVENT_HEARTBEAT_SECONDS = 15.0
+
+
+class WaitTasksRequest(BaseModel):
+    """Body of ``POST /console/chat/tasks/wait``."""
+
+    caller_session_id: str
+    task_ids: list[str]
+    mode: str = "all"
+    timeout: float = 30.0
+
+
+async def _owned_task_records(
+    task_ids: list[str],
+    caller_session_id: str,
+) -> list[Dict[str, Any]]:
+    """Return owned records in request order, or raise 404 / 403."""
+    unique_ids: list[str] = []
+    for task_id in task_ids:
+        if task_id not in unique_ids:
+            unique_ids.append(task_id)
+    records = await task_store.get_tasks(unique_ids)
+    ordered: list[Dict[str, Any]] = []
+    for task_id in unique_ids:
+        record = records.get(task_id)
+        if record is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Task not found: {task_id}",
+            )
+        if record.get("caller_session_id") != caller_session_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Task belongs to another session",
+            )
+        ordered.append(record)
+    return ordered
+
+
+def _tasks_satisfied(
+    records: list[Dict[str, Any]],
+    mode: str,
+) -> bool:
+    """Whether the ``all`` / ``any`` terminal condition already holds."""
+    terminal = [
+        record.get("state") in task_store.TERMINAL_STATES for record in records
+    ]
+    return all(terminal) if mode == "all" else any(terminal)
+
+
+async def _wait_for_tasks(
+    task_ids: list[str],
+    *,
+    caller_session_id: str,
+    mode: str,
+    timeout: float,
+) -> Dict[str, Any]:
+    """Poll owned records until all / any are terminal or timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        records = await _owned_task_records(task_ids, caller_session_id)
+        satisfied = _tasks_satisfied(records, mode)
+        remaining = deadline - time.monotonic()
+        if satisfied or remaining <= 0:
+            return {
+                "mode": mode,
+                "satisfied": satisfied,
+                "timed_out": not satisfied,
+                "tasks": [
+                    task_store.task_view(record, include_status=False)
+                    for record in records
+                ],
+            }
+        await asyncio.sleep(min(_WAIT_POLL_SECONDS, remaining))
+
+
+def _sse_frame(event: str, payload: Dict[str, Any]) -> str:
+    """Render one server-sent event frame."""
+    return (
+        f"event: {event}\n"
+        f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+    )
 
 
 def _resolve_effective_stream_task_timeout(
@@ -97,6 +521,11 @@ def _safe_filename(name: str) -> str:
     return re.sub(r"[^\w.\-]", "_", base)[:200] or "file"
 
 
+def _safe_log_token(value: str) -> str:
+    """Neutralize CR/LF so untrusted IDs cannot forge log lines (CWE-117)."""
+    return value.replace("\r", "\\r").replace("\n", "\\n")
+
+
 def _extract_placeholder_name(content_parts: list) -> tuple[str, str]:
     """Return ``(placeholder_name, first_user_text)`` for a new chat.
 
@@ -123,40 +552,153 @@ def _extract_placeholder_name(content_parts: list) -> tuple[str, str]:
         first_text = ""
     if not first_text:
         return "Media Message", ""
-    return first_text[:10], first_text
+    return first_text, first_text
 
 
-async def _apply_session_project_dir(
+async def _persist_pending_model_settings(workspace, chat, request_context):
+    """Bind first-turn model and reasoning before building the runtime."""
+    pending_model = request_context.pop(f"session_model", None)
+    if pending_model is not None and session_model(chat.meta) is None:
+        try:
+            selected = ModelSlotConfig.model_validate(pending_model)
+        except ValueError as exc:
+            raise HTTPException(422, f"Invalid session model") from exc
+        view = await thinking_view(workspace, model_override=selected)
+        if view[f"model"] is None:
+            raise HTTPException(422, f"Model provider is unavailable")
+        chat = await workspace.chat_manager.set_session_model(
+            chat.id,
+            selected.model_dump(),
+        )
+        if chat is None:
+            raise HTTPException(409, f"Session disappeared before saving")
+
+    pending_thinking = request_context.pop(f"session_thinking", None)
+    if pending_thinking is not None:
+        try:
+            preference = ThinkingPreference.model_validate(pending_thinking)
+        except ValueError as exc:
+            raise HTTPException(422, f"Invalid thinking preference") from exc
+        view = await thinking_view(
+            workspace,
+            preference,
+            session_model(chat.meta),
+        )
+        if preference.level != f"inherit" and view[f"reason"] is not None:
+            raise HTTPException(422, f"Invalid session thinking setting")
+        if session_preference(chat.meta, view[f"model_key"]) is None:
+            updated = await workspace.chat_manager.set_session_thinking(
+                chat.id,
+                preference,
+                view[f"model_key"],
+            )
+            if updated is None:
+                raise HTTPException(409, f"Session disappeared before saving")
+            chat = updated
+
+    return chat
+
+
+async def _persist_pending_project_dirs(
     workspace,
     chat,
     native_payload: dict[str, Any],
 ):
-    """Persist a Session project selection before dispatch."""
+    """Bind pending project dirs sent with a new chat's first message.
+
+    The console can only offer a directory picker *before* a chat
+    exists, so the choice arrives in ``request_context`` as
+    ``session_project_dirs`` (ordered list, primary first; the legacy
+    singular ``session_project_dir`` is still honoured). Entries are
+    validated here rather than trusted: they come from a client, and a
+    bad value would otherwise be written into the chat and silently
+    steer every later turn.
+
+    Never overwrites an existing session override — a chat that already
+    has one is not a new chat, and clobbering it would lose the user's
+    setting.
+
+    The keys are popped once they have been **consumed** — persisted onto
+    the chat, where every later turn reads them from. If persistence does
+    not happen (the chat vanished), they are put back so that
+    ``ContextVarsSetupHook`` can still honour the user's pick for this
+    first turn instead of silently falling back to the agent default.
+    """
     request_context = native_payload["meta"].get("request_context")
     if not isinstance(request_context, dict):
         return chat
-    raw_value = request_context.pop("session_project_dir", None)
-    if not isinstance(raw_value, str) or not raw_value.strip():
+
+    chat = await _persist_pending_model_settings(
+        workspace,
+        chat,
+        request_context,
+    )
+    if str(request_context.get("approval_level", "")).upper() == "JEV":
+        config = await run_sync_io(load_agent_config, workspace.agent_id)
+        configured = await run_sync_io(
+            decision_model_configured,
+            config,
+        )
+        if not configured:
+            # A requested decision review must not become automatic execution
+            # when the model is unavailable.
+            request_context["approval_level"] = "STRICT"
+
+    raw_list = request_context.pop("session_project_dirs", None)
+    raw_single = request_context.pop("session_project_dir", None)
+
+    def _leave_for_hook() -> None:
+        """Restore the unconsumed keys for ContextVarsSetupHook."""
+        if raw_list is not None:
+            request_context["session_project_dirs"] = raw_list
+        if raw_single is not None:
+            request_context["session_project_dir"] = raw_single
+
+    pending: list | None = None
+    if isinstance(raw_list, list) and raw_list:
+        pending = raw_list
+    elif isinstance(raw_single, str) and raw_single.strip():
+        pending = [raw_single]
+    if pending is None:
         return chat
 
-    def _resolve_target() -> Path:
-        target = Path(raw_value).expanduser().resolve()
-        if not target.is_dir():
-            raise NotADirectoryError(str(target))
-        return target
-
-    try:
-        target = await asyncio.to_thread(_resolve_target)
-    except NotADirectoryError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Project directory is unavailable: {exc}",
-        ) from exc
-    updated = await workspace.chat_manager.set_project_dir(
-        chat.id,
-        str(target),
+    from ...services.project_directory import (
+        normalize_project_dir_list,
+        session_project_dirs_raw_from_meta,
     )
-    return updated or chat
+
+    if session_project_dirs_raw_from_meta(getattr(chat, "meta", None)):
+        return chat
+
+    def _validate() -> list[dict]:
+        entries = []
+        for path, label in normalize_project_dir_list(pending):
+            if not path.is_dir():
+                logger.warning(
+                    "Ignoring pending project dir that is not a "
+                    "directory: %s",
+                    path,
+                )
+                continue
+            entries.append({"path": str(path), "label": label})
+        return entries
+
+    entries = await asyncio.to_thread(_validate)
+    if not entries:
+        return chat
+
+    updated = await workspace.chat_manager.set_session_project_dirs(
+        chat.id,
+        entries,
+    )
+    if updated is None:
+        # The chat could not be updated, so nothing persisted the pick.
+        # Hand it to the hook rather than dropping it: this turn would
+        # otherwise run in the agent default while the console shows the
+        # directory the user chose.
+        _leave_for_hook()
+        return chat
+    return updated
 
 
 def _extract_session_and_payload(request_data: Union[AgentRequest, dict]):
@@ -174,10 +716,12 @@ def _extract_session_and_payload(request_data: Union[AgentRequest, dict]):
         message_metadata = (
             request_data.input[0].metadata if request_data.input else None
         )
+        root_session_id = getattr(request_data, "root_session_id", None)
     else:
         channel_id = request_data.get("channel", "console")
         sender_id = request_data.get("user_id", "default")
         session_id = request_data.get("session_id", "default")
+        root_session_id = request_data.get("root_session_id")
         input_data = request_data.get("input", [])
         content_parts = []
         message_metadata = None
@@ -203,6 +747,8 @@ def _extract_session_and_payload(request_data: Union[AgentRequest, dict]):
         "session_id": session_id,
         "user_id": sender_id,
     }
+    if isinstance(root_session_id, str) and root_session_id.strip():
+        meta["root_session_id"] = root_session_id.strip()
 
     # Preserve request_context (e.g. session-level approval_level)
     if isinstance(request_data, AgentRequest):
@@ -244,6 +790,22 @@ def _is_reconnect_request(request_data: Union[AgentRequest, dict]) -> bool:
     return getattr(request_data, "reconnect", None) is True
 
 
+async def _attach_reconnect(
+    tracker: Any,
+    chat_id: str,
+    _materialized: bool,
+) -> tuple[list[str] | ReplayPrefix, asyncio.Queue | None]:
+    """Attach with standard envelope events, including durable replay."""
+    # Both client versions understand response/message envelopes. FIFO
+    # recovery must not depend on the optional materialization flag.
+    attached = await tracker.attach_materialized(chat_id)
+    if attached is None:
+        return [], None
+    replay_prefix, queue = attached
+    replay_prefix.append(REPLAY_END_SSE)
+    return replay_prefix, queue
+
+
 def _chat_registration_fields(native_payload: dict[str, Any]) -> dict:
     """Return first-class subagent fields from an internal request."""
     request_context = native_payload["meta"].get("request_context")
@@ -264,6 +826,13 @@ def _chat_registration_fields(native_payload: dict[str, Any]) -> dict:
     }
 
 
+_SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no",
+}
+
+
 def _empty_sse_response() -> StreamingResponse:
     """An SSE response that terminates immediately."""
 
@@ -274,10 +843,7 @@ def _empty_sse_response() -> StreamingResponse:
     return StreamingResponse(
         _empty(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-        },
+        headers=dict(_SSE_HEADERS),
     )
 
 
@@ -333,6 +899,9 @@ async def post_console_chat(
         native_payload = _extract_session_and_payload(request_data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    is_reconnect = _is_reconnect_request(request_data)
+    if not is_reconnect and not native_payload["content_parts"]:
+        raise HTTPException(status_code=400, detail="Chat input is empty")
     session_id = console_channel.resolve_session_id(
         sender_id=native_payload["sender_id"],
         channel_meta=native_payload["meta"],
@@ -348,10 +917,17 @@ async def post_console_chat(
         **_chat_registration_fields(native_payload),
     )
     tracker = workspace.task_tracker
-    is_reconnect = _is_reconnect_request(request_data)
 
+    replay_prefix: list[str] | ReplayPrefix = []
     if is_reconnect:
-        queue = await tracker.attach(chat.id)
+        materialized_replay = (
+            request.query_params.get("materialized_replay") == "1"
+        )
+        replay_prefix, queue = await _attach_reconnect(
+            tracker,
+            chat.id,
+            materialized_replay,
+        )
         if queue is None:
             # The run finished (or never existed): reply with an
             # immediately-terminated SSE stream so the client's reader
@@ -359,33 +935,53 @@ async def post_console_chat(
             # history. Returning a JSON null here left the chat blank.
             return _empty_sse_response()
     else:
-        chat = await _apply_session_project_dir(
+        # The web UI allocates a Chat UUID before its first message. Give
+        # that explicit placeholder the same first-turn naming behavior as
+        # get_or_create_chat, without overwriting a user's renamed Chat.
+        if (
+            first_text
+            and not chat.last_finished_at
+            and chat.meta.get("console_placeholder_name") == chat.name
+        ):
+            renamed = await workspace.chat_manager.patch_chat_if_name_matches(
+                chat.id,
+                chat.name,
+                ChatUpdate(name=name),
+            )
+            if renamed is not None:
+                chat = renamed
+        chat = await _persist_pending_project_dirs(
             workspace,
             chat,
             native_payload,
         )
-        from ...config.config import load_agent_config
-        from ...services.project_directory import (
-            resolve_effective_project_dir,
-            session_project_dir,
-        )
+        # Project directories are resolved exactly once, inside
+        # ContextVarsSetupHook (from the chat meta persisted above);
+        # the router no longer pre-resolves or injects them.
 
-        agent_config = await asyncio.to_thread(
-            load_agent_config,
-            workspace.agent_id,
-        )
-        project_dir, project_source = await asyncio.to_thread(
-            resolve_effective_project_dir,
-            workspace.workspace_dir,
-            agent_config.project_dir,
-            session_project_dir(chat.meta),
-        )
-        request_context = dict(
-            native_payload["meta"].get("request_context") or {},
-        )
-        request_context["project_dir"] = str(project_dir)
-        request_context["project_dir_source"] = project_source
-        native_payload["meta"]["request_context"] = request_context
+        try:
+            queue, is_new_run = await tracker.attach_or_start(
+                chat.id,
+                native_payload,
+                console_channel.stream_one,
+                owner=workspace,
+                on_finished=workspace.chat_manager.mark_chat_finished,
+                can_start=lambda: workspace.chat_manager.can_start_run(
+                    chat.id,
+                ),
+                preempt_notification=True,
+            )
+        except RunUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not is_new_run:
+            await tracker.detach_subscriber(chat.id, queue)
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A task is already running for this chat. Wait for it "
+                    "to finish or use a different session_id."
+                ),
+            )
 
         # Title generation is only needed when starting a new run.
         if first_text and chat.name == name:
@@ -395,21 +991,31 @@ async def post_console_chat(
                     chat_id=chat.id,
                     user_message=first_text,
                     placeholder_name=name,
+                    request=native_payload,
                 ),
             )
-        queue, _ = await tracker.attach_or_start(
-            chat.id,
-            native_payload,
-            console_channel.stream_one,
-            owner=workspace,
-        )
+
+    relay_run = request.headers.get("X-QwenPaw-Relay-Run")
+    if relay_run:
+        active = await tracker.snapshot_active_tasks()
+        request.app.state.relay_runs.track(relay_run, active.get(chat.id))
 
     async def event_generator() -> AsyncGenerator[str, None]:
         # Hold iterator so finally can aclose(); guarantees stream_from_queue's
         # finally (detach_subscriber) on client abort / generator teardown.
-        stream_it = tracker.stream_from_queue(queue, chat.id)
+        stream_it = tracker.stream_from_queue(
+            queue,
+            chat.id,
+            recover_overflow=True,
+        )
         try:
             try:
+                if hasattr(replay_prefix, "__aiter__"):
+                    async for event_data in replay_prefix:
+                        yield event_data
+                else:
+                    for event_data in replay_prefix:
+                        yield event_data
                 async for event_data in stream_it:
                     yield event_data
             except Exception as e:
@@ -417,6 +1023,8 @@ async def post_console_chat(
                 yield f"data: {json.dumps({'error': str(e)})}\n\n"
         finally:
             await stream_it.aclose()
+            # Prefix reads can fail before stream_it starts its own finally.
+            await tracker.detach_subscriber(chat.id, queue)
 
     return StreamingResponse(
         event_generator(),
@@ -424,6 +1032,7 @@ async def post_console_chat(
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
         },
     )
 
@@ -436,43 +1045,69 @@ async def post_console_chat(
 async def post_console_chat_stop(
     request: Request,
     chat_id: str = Query(..., description="Chat id (ChatSpec.id) to stop"),
+    cancel_reason: CancelReason = Query(default=CancelReason.USER),
+    initiator: str = Query(
+        default="",
+        description=(
+            "Session that initiated the stop (e.g. the caller session of a "
+            "cancelled chat_with_agent). Used for cancel traceability."
+        ),
+    ),
 ) -> dict:
-    """Stop the running chat. Only stops when called."""
+    """Stop the running chat and its foreground tool calls."""
     logger.debug("[STOP API] Received stop request for chat_id=%s", chat_id)
     workspace = await get_agent_for_request(request)
 
-    # Try to stop with the provided chat_id first
-    logger.debug(
-        "[STOP API] Got workspace, calling task_tracker.request_stop...",
-    )
-    stopped = await workspace.task_tracker.request_stop(chat_id)
-
-    # If not found, the chat_id might be a session_id (timestamp)
-    # Try to resolve it to the actual chat UUID
-    if not stopped:
-        logger.debug(
-            "[STOP API] chat_id not found in tracker, trying to resolve "
-            "from session_id...",
-        )
-        chat_manager = workspace.chat_manager
-        if chat_manager:
-            resolved_chat_id = await chat_manager.get_chat_id_by_session(
+    resolved_chat_id = chat_id
+    runtime_session_id: str | None = None
+    chat_manager = workspace.chat_manager
+    if chat_manager:
+        chat = await chat_manager.get_chat(chat_id)
+        if chat is None:
+            candidate = await chat_manager.get_chat_id_by_session(
                 session_id=chat_id,
                 channel="console",
             )
-            if resolved_chat_id:
+            if candidate:
+                resolved_chat_id = candidate
+                chat = await chat_manager.get_chat(candidate)
                 logger.debug(
                     "[STOP API] Resolved session_id=%s to chat_id=%s",
                     chat_id[:12] if len(chat_id) >= 12 else chat_id,
-                    resolved_chat_id,
+                    candidate,
                 )
-                stopped = await workspace.task_tracker.request_stop(
-                    resolved_chat_id,
-                )
+        if chat is not None:
+            runtime_session_id = chat.session_id
 
+    app_services = getattr(request.app.state, "app_services", None)
+    coordinator = getattr(app_services, "tool_coordinator", None)
     logger.debug(
-        "[STOP API] task_tracker.request_stop returned: stopped=%s",
+        "[STOP API] Got workspace, calling coordinated chat stop...",
+    )
+    # Stopping one chat is the ``abandon`` policy: the task running in
+    # this chat is cancelled, while tasks it spawned elsewhere continue.
+    tool_cancelled, run_stopped = await _stop_coordinated_chat_run(
+        coordinator=coordinator,
+        task_tracker=workspace.task_tracker,
+        session_id=runtime_session_id,
+        agent_id=workspace.agent_id,
+        chat_id=resolved_chat_id,
+        cancel_reason=cancel_reason,
+    )
+    stopped = run_stopped or tool_cancelled > 0
+
+    # One INFO audit line so a cancelled session can be traced back to WHO
+    # stopped it and WHY (user stop / upstream timeout cascade / shutdown),
+    # without enabling DEBUG (GH-8252).
+    logger.info(
+        "[STOP API] chat stop: chat_id=%s reason=%s initiator=%s "
+        "stopped=%s run_stopped=%s tools_cancelled=%s",
+        _safe_log_token(resolved_chat_id),
+        cancel_reason.value,
+        _safe_log_token(initiator) or "-",
         stopped,
+        run_stopped,
+        tool_cancelled,
     )
     return {"stopped": stopped}
 
@@ -496,12 +1131,44 @@ async def post_console_upload(
     data = await file.read()
     check_upload_size(data)
     safe_name = _safe_filename(file.filename or "file")
+    if file.content_type in {
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+        "image/tiff",
+    } or Path(
+        safe_name,
+    ).suffix.lower() in {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".bmp",
+        ".tiff",
+    }:
+        from io import BytesIO
+        from PIL import Image
+
+        try:
+            with Image.open(BytesIO(data)) as image:
+                image.verify()
+        except (OSError, SyntaxError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "The image is damaged or unsupported. "
+                    "Please upload it again."
+                ),
+            ) from exc
     stored_name = f"{uuid.uuid4().hex}_{safe_name}"
 
     path = (media_dir / stored_name).resolve()
     path.write_bytes(data)
     return {
-        "url": path,
+        "url": _normalize_resolved_path(path),
         "file_name": safe_name,
         "size": len(data),
     }
@@ -597,7 +1264,11 @@ async def get_push_messages(
         for p in all_pending
     ]
 
-    return {"messages": messages, "pending_approvals": approvals_data}
+    return {
+        f"messages": messages,
+        f"pending_approvals": approvals_data,
+        f"notification_events": notification_snapshot(),
+    }
 
 
 @router.get("/inbox/events")
@@ -609,54 +1280,160 @@ async def get_inbox_events(
     status: str | None = Query(None),
     agent_id: str | None = Query(None),
     unread_only: bool = Query(False),
+    exclude_acl_pending: bool = Query(False),
+    event_id: str | None = Query(None),
 ):
     from ..inbox_store import query_events
+    from .. import community_store
 
     selected_sources = set(source_types or [])
     if source_type:
         selected_sources.add(source_type)
-    events, total, unread_count = await query_events(
-        limit=limit,
-        offset=offset,
+    # The local store caps itself at 5000. Combine both sources before
+    # pagination, so filters/counts also cover community history beyond page 1.
+    events, _, _ = await query_events(
+        limit=5000,
         source_types=selected_sources or None,
         status=status,
         agent_id=agent_id,
-        unread_only=unread_only,
+        event_id=event_id,
     )
-    return {
-        "events": events,
-        "total": total,
+    source_errors = {}
+    community_scope = None
+    community_scope_known = False
+    if not agent_id and (
+        not selected_sources or "community" in selected_sources
+    ):
+        try:
+            (
+                community_events,
+                community_scope,
+            ) = await community_store.inbox_snapshot()
+            if any(
+                not isinstance(event, dict)
+                or not isinstance(event.get("created_at"), (int, float))
+                or not math.isfinite(event["created_at"])
+                for event in community_events
+            ):
+                raise ValueError("Invalid community event history")
+            events.extend(
+                e
+                for e in community_events
+                if (not status or e.get("status") == status)
+                and (not event_id or e.get("id") == event_id)
+            )
+            community_scope_known = True
+        except Exception as exc:
+            # A separate credential/history file must not disable local mail.
+            # Keep the corrupt file intact; never include its content in logs.
+            logger.warning(
+                "Community inbox unavailable (%s)",
+                type(exc).__name__,
+            )
+            source_errors["community"] = "community_history_unavailable"
+    if exclude_acl_pending:
+        events = [
+            e
+            for e in events
+            if not isinstance(e.get("payload"), dict)
+            or e["payload"].get("acl_status") != "pending"
+        ]
+    events.sort(key=lambda e: e.get("created_at", 0), reverse=True)
+    unread_count = sum(not bool(e.get("read")) for e in events)
+    if unread_only:
+        events = [e for e in events if not e.get("read")]
+    result = {
+        "events": events[offset : offset + limit],
+        "total": len(events),
         "unread_count": unread_count,
     }
+    if source_errors:
+        result["source_errors"] = source_errors
+    if community_scope_known:
+        result["community_scope"] = community_scope
+    return result
 
 
 @router.post("/inbox/read")
 async def post_mark_inbox_read(payload: MarkInboxReadRequest):
-    from ..inbox_store import mark_all_read, mark_read
+    from ..inbox_store import mark_all_read, mark_read, query_events
+    from .. import community_store
 
+    sources = set(payload.source_types or [])
+    source_errors = {}
     if payload.all:
-        updated = await mark_all_read()
+        updated = 0
+        if not sources and not payload.agent_id:
+            updated = await mark_all_read()
+        elif sources != {"community"}:
+            events, _, _ = await query_events(
+                limit=5000,
+                source_types=sources or None,
+                agent_id=payload.agent_id,
+                unread_only=True,
+            )
+            updated = await mark_read([e["id"] for e in events])
+        if not payload.agent_id and (not sources or "community" in sources):
+            try:
+                updated += await community_store.mark_read()
+            except Exception as exc:
+                if sources == {"community"}:
+                    raise HTTPException(
+                        503,
+                        "community_history_unavailable",
+                    ) from None
+                logger.warning(
+                    "Community inbox unavailable (%s)",
+                    type(exc).__name__,
+                )
+                source_errors["community"] = "community_history_unavailable"
     else:
-        updated = await mark_read(payload.event_ids)
-    return {"updated": updated}
+        local_ids = [
+            key
+            for key in payload.event_ids
+            if not key.startswith("community:")
+        ]
+        community_ids = [
+            key for key in payload.event_ids if key.startswith("community:")
+        ]
+        updated = await mark_read(local_ids) if local_ids else 0
+        if community_ids:
+            try:
+                updated += await community_store.mark_read(community_ids)
+            except Exception as exc:
+                if not local_ids:
+                    raise HTTPException(
+                        503,
+                        "community_history_unavailable",
+                    ) from None
+                logger.warning(
+                    "Community inbox unavailable (%s)",
+                    type(exc).__name__,
+                )
+                source_errors["community"] = "community_history_unavailable"
+    result = {"updated": updated}
+    if source_errors:
+        result["source_errors"] = source_errors
+    return result
 
 
 @router.delete("/inbox/events/{event_id}")
 async def delete_inbox_event(event_id: str):
     from ..inbox_store import delete_event
     from ..inbox_trace_store import delete_trace
+    from .. import community_store
 
+    if event_id.startswith("community:"):
+        if not await community_store.delete_event(event_id):
+            raise HTTPException(status_code=404, detail="event not found")
+        return {"deleted": True, "trace_deleted": False, "run_id": None}
     deleted, run_id, run_id_still_referenced = await delete_event(event_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="event not found")
     trace_deleted = False
     if run_id and not run_id_still_referenced:
         trace_deleted = await delete_trace(run_id)
-    return {
-        "deleted": True,
-        "trace_deleted": trace_deleted,
-        "run_id": run_id,
-    }
+    return {"deleted": True, "trace_deleted": trace_deleted, "run_id": run_id}
 
 
 @router.get("/inbox/traces/{run_id}")
@@ -765,7 +1542,8 @@ async def _mark_background_fork_failed(
     status_code=200,
     summary="Submit a background chat task",
 )
-async def post_console_chat_task(  # pylint: disable=too-many-statements
+# pylint: disable-next=too-many-statements
+async def post_console_chat_task(
     request_data: dict,
     request: Request,
 ) -> dict:
@@ -801,6 +1579,67 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
         sender_id=native_payload["sender_id"],
         channel_meta=native_payload["meta"],
     )
+    metadata = _validate_task_metadata(request_data.get("metadata"))
+    client_request_id = _validate_task_id_field(
+        "client_request_id",
+        request_data.get("client_request_id"),
+    )
+    parent_task_id = _validate_task_id_field(
+        "parent_task_id",
+        request_data.get("parent_task_id"),
+    )
+    # Ownership defaults to the resolved target session. Internal agent
+    # tools send the session that owns their conversation tree instead,
+    # so nested submissions stay in one caller scope.
+    caller_session_id = (
+        _validate_task_id_field(
+            "caller_session_id",
+            request_data.get("caller_session_id"),
+        )
+        or session_id
+    )
+    caller_agent_id = (
+        _validate_task_id_field(
+            "caller_agent_id",
+            request_data.get("caller_agent_id"),
+        )
+        or workspace.agent_id
+    )
+    # Nested tool submissions carry the caller chat owner's user/channel
+    # from the executing turn in the current workspace; the target
+    # payload's sender can be an agent id or a defaulted value and would
+    # not match the caller's chat.
+    caller_user_id = (
+        _validate_task_id_field(
+            "caller_user_id",
+            request_data.get("caller_user_id"),
+        )
+        or native_payload["sender_id"]
+    )
+    caller_channel = (
+        _validate_task_id_field(
+            "caller_channel",
+            request_data.get("caller_channel"),
+        )
+        or native_payload["channel_id"]
+    )
+    root_task_id, depth = await _resolve_task_lineage(
+        parent_task_id,
+        caller_session_id,
+    )
+
+    if client_request_id:
+        existing = await task_store.find_by_client_request(
+            caller_session_id=caller_session_id,
+            client_request_id=client_request_id,
+        )
+        if existing is not None:
+            return {
+                "task_id": existing["task_id"],
+                "timeout": existing.get("timeout_s") or effective_timeout,
+                "deduplicated": True,
+            }
+
     name, _ = _extract_placeholder_name(native_payload["content_parts"])
     chat = await workspace.chat_manager.get_or_create_chat(
         session_id,
@@ -809,11 +1648,17 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
         name=name,
         **_chat_registration_fields(native_payload),
     )
-    chat = await _apply_session_project_dir(
+    chat = await _persist_pending_project_dirs(
         workspace,
         chat,
         native_payload,
     )
+
+    # Expose the task id to the turn itself: tools called inside it use it
+    # as the parent of any nested background submission.
+    run_context = dict(native_payload["meta"].get("request_context") or {})
+    run_context["_background_task_id"] = task_id
+    native_payload["meta"]["request_context"] = run_context
 
     fork_project_dir = ""
     fork_worktree_branch = ""
@@ -826,48 +1671,124 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
         )
         fork_scope_id = str(rc.get("fork_scope_id") or "")
 
-    from ...config.config import load_agent_config
-    from ...services.project_directory import (
-        resolve_effective_project_dir,
-        session_project_dir,
-    )
+    # Project directories are resolved exactly once, inside
+    # ContextVarsSetupHook (fork override included); the router no
+    # longer pre-resolves or injects them.
 
-    agent_config = await asyncio.to_thread(
-        load_agent_config,
-        workspace.agent_id,
-    )
-    project_dir, project_source = await asyncio.to_thread(
-        resolve_effective_project_dir,
-        workspace.workspace_dir,
-        agent_config.project_dir,
-        session_project_dir(chat.meta),
-        None,
-        None,
-        fork_project_dir or None,
-    )
-    request_context = dict(
-        native_payload["meta"].get("request_context") or {},
-    )
-    request_context["project_dir"] = str(project_dir)
-    request_context["project_dir_source"] = project_source
-    native_payload["meta"]["request_context"] = request_context
-
-    bg = _BackgroundTask(
-        status="running",
-        started_at=time.time(),
-    )
     timed_out = False
+    producer_error: Exception | None = None
+    producer_cancelled = False
+    tracker = workspace.task_tracker
+    app_state = getattr(getattr(request, "app", None), "state", None)
+    app_services = getattr(app_state, "app_services", None)
+    tool_coordinator = getattr(app_services, "tool_coordinator", None)
 
+    async def _tracked_stream(payload: dict) -> AsyncGenerator[str, None]:
+        """Expose the background run to TaskTracker without hiding failures."""
+        nonlocal producer_cancelled, producer_error
+        try:
+            async for sse_line in console_channel.stream_one(payload):
+                yield sse_line
+        except asyncio.CancelledError:
+            producer_cancelled = True
+            raise
+        except Exception as exc:
+            producer_error = exc
+            raise
+
+    try:
+        queue, is_new_run = await tracker.attach_or_start(
+            chat.id,
+            native_payload,
+            _tracked_stream,
+            owner=workspace,
+            on_finished=workspace.chat_manager.mark_chat_finished,
+            can_start=lambda: workspace.chat_manager.can_start_run(
+                chat.id,
+            ),
+            preempt_notification=True,
+        )
+    except RunUnavailableError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not is_new_run:
+        await tracker.detach_subscriber(chat.id, queue)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "A task is already running for this chat. Wait for it to "
+                "finish or use a different session_id."
+            ),
+        )
+
+    try:
+        stored, created = await task_store.create_task(
+            task_store.new_task_record(
+                task_id=task_id,
+                client_request_id=client_request_id,
+                parent_task_id=parent_task_id,
+                root_task_id=root_task_id,
+                depth=depth,
+                caller_session_id=caller_session_id,
+                caller_agent_id=caller_agent_id,
+                caller_user_id=caller_user_id,
+                caller_channel=caller_channel,
+                target_session_id=session_id,
+                target_chat_id=chat.id,
+                target_agent_id=workspace.agent_id,
+                title=_task_title(name),
+                metadata=metadata,
+                timeout_s=effective_timeout,
+            ),
+        )
+    except BaseException:
+        # The run is already attached; without a task record it would be
+        # an untracked orphan, so stop it before surfacing the error.
+        await tracker.detach_subscriber(chat.id, queue)
+        await tracker.request_stop(chat.id)
+        raise
+    if not created:
+        # A concurrent request won the idempotency key after our early
+        # lookup. Stop the run we just attached and return the winner.
+        await tracker.detach_subscriber(chat.id, queue)
+        await tracker.request_stop(chat.id)
+        return {
+            "task_id": stored["task_id"],
+            "timeout": stored.get("timeout_s") or effective_timeout,
+            "deduplicated": True,
+        }
+
+    guard_task: Optional[asyncio.Task] = None
+    running = task_runtime.RunningTask(
+        task_id=task_id,
+        caller_session_id=session_id,
+        target_session_id=session_id,
+        target_chat_id=chat.id,
+        target_agent_id=workspace.agent_id,
+        parent_task_id=parent_task_id,
+    )
+
+    # pylint: disable-next=too-many-branches
     async def _run() -> None:
         last_response: Optional[Dict[str, Any]] = None
         finalize_started = False
         try:
-            async for sse_line in console_channel.stream_one(
-                native_payload,
-            ):
+            async for sse_line in tracker.stream_from_queue(queue, chat.id):
                 parsed = _parse_sse_payload(sse_line)
                 if parsed and parsed.get("type") != "turn_usage":
                     last_response = parsed
+
+            # ``stream_from_queue`` intentionally consumes cancellation so an
+            # aborted SSE client does not leak it.  This background consumer,
+            # however, owns the tracked run and must preserve task
+            # cancellation.
+            current_task = asyncio.current_task()
+            if current_task is not None and current_task.cancelling():
+                raise asyncio.CancelledError
+
+            if producer_cancelled:
+                raise asyncio.CancelledError
+            if producer_error is not None:
+                raise producer_error
 
             # Fork subagents: commit dirty worktree so branch tips are
             # mergeable before exposing a completed task result.
@@ -895,26 +1816,76 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
                     )
                     finalized = False
                 if not finalized:
-                    bg.status = "finished"
-                    bg.finished_at = time.time()
-                    bg.result = {
-                        "status": "failed",
-                        "error": {
-                            "message": "Failed to finalize fork worktree",
+                    await _finalize_background_task(
+                        task_id,
+                        task_store.STATE_FAILED,
+                        {
+                            "status": "failed",
+                            "error": {
+                                "message": "Failed to finalize fork worktree",
+                            },
                         },
-                    }
+                    )
                     return
+
+            # The result is ready; stop the timeout guard so it cannot
+            # cancel the terminal write below.
+            if guard_task is not None and not guard_task.done():
+                guard_task.cancel()
+            if last_response is not None:
+                result = {
+                    "status": "completed",
+                    "session_id": session_id,
+                    **last_response,
+                }
+            else:
+                result = {
+                    "status": "completed",
+                    "session_id": session_id,
+                    "output": [],
+                }
+            await _finalize_background_task(
+                task_id,
+                task_store.STATE_COMPLETED,
+                result,
+            )
         except asyncio.CancelledError:
+            if not producer_cancelled:
+                await _stop_coordinated_chat_run(
+                    coordinator=tool_coordinator,
+                    task_tracker=tracker,
+                    session_id=session_id,
+                    agent_id=workspace.agent_id,
+                    chat_id=chat.id,
+                    cancel_reason=_background_task_cancel_reason(
+                        running,
+                        timed_out=timed_out,
+                    ),
+                )
             cancel_error = _background_task_cancel_error(
                 timed_out=timed_out,
                 timeout_seconds=effective_timeout,
             )
-            bg.status = "finished"
-            bg.finished_at = time.time()
-            bg.result = {
-                "status": "failed",
-                "error": cancel_error,
-            }
+            terminal_state = (
+                task_store.STATE_TIMED_OUT
+                if timed_out
+                else task_store.STATE_CANCELLED
+            )
+            changed = await _finalize_background_task(
+                task_id,
+                terminal_state,
+                {
+                    "status": "failed",
+                    "error": cancel_error,
+                },
+            )
+            if timed_out and changed:
+                await _cancel_descendant_tasks(
+                    task_id,
+                    reason="Parent task timed out",
+                    wait=False,
+                    cancel_reason=CancelReason.TASK_TIMEOUT,
+                )
             # In-flight Git finalize is detached bookkeeping; do not race
             # it with mark_fork_failed or let it flip this result later.
             if not finalize_started:
@@ -927,12 +1898,14 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
                 )
             return
         except Exception as exc:
-            bg.status = "finished"
-            bg.finished_at = time.time()
-            bg.result = {
-                "status": "failed",
-                "error": {"message": str(exc)},
-            }
+            await _finalize_background_task(
+                task_id,
+                task_store.STATE_FAILED,
+                {
+                    "status": "failed",
+                    "error": {"message": str(exc)},
+                },
+            )
             await _mark_background_fork_failed(
                 fork_project_dir,
                 fork_worktree_branch,
@@ -942,23 +1915,14 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
             )
             return
 
-        bg.status = "finished"
-        bg.finished_at = time.time()
-        if last_response is not None:
-            bg.result = {
-                "status": "completed",
-                "session_id": session_id,
-                **last_response,
-            }
-        else:
-            bg.result = {
-                "status": "completed",
-                "session_id": session_id,
-                "output": [],
-            }
-
     atask = asyncio.create_task(_run())
-    bg.asyncio_task = atask
+    running.asyncio_task = atask
+    task_runtime.register(running)
+
+    def _unregister(_task: asyncio.Task) -> None:
+        task_runtime.unregister(task_id)
+
+    atask.add_done_callback(_unregister)
 
     async def _timeout_guard() -> None:
         nonlocal timed_out
@@ -968,7 +1932,8 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
             return
         if not atask.done():
             timed_out = True
-            atask.cancel()
+            running.cancel_reason = CancelReason.TASK_TIMEOUT.value
+            atask.cancel(CancelReason.TASK_TIMEOUT.value)
 
     guard_task = asyncio.create_task(_timeout_guard())
 
@@ -978,9 +1943,6 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
 
     atask.add_done_callback(_stop_timeout_guard)
 
-    async with _bg_lock:
-        _bg_tasks[task_id] = bg
-
     return {"task_id": task_id, "timeout": effective_timeout}
 
 
@@ -989,18 +1951,318 @@ async def post_console_chat_task(  # pylint: disable=too-many-statements
     status_code=200,
     summary="Check background chat task status",
 )
-async def get_console_chat_task(task_id: str) -> dict:
-    """Return the current status of a background chat task."""
-    async with _bg_lock:
-        bg = _bg_tasks.get(task_id)
-    if bg is None:
+async def get_console_chat_task(
+    task_id: str,
+    caller_session_id: str | None = None,
+) -> dict:
+    """Return the current status of a background chat task.
+
+    ``caller_session_id`` is optional for compatibility; when provided,
+    the record must belong to that caller.
+    """
+    record = await task_store.get_task(task_id)
+    if record is None:
         raise HTTPException(
             status_code=404,
             detail=f"Task not found: {task_id}",
         )
-    response: Dict[str, Any] = {"status": bg.status}
-    if bg.started_at is not None:
-        response["started_at"] = bg.started_at
-    if bg.status == "finished" and bg.result is not None:
-        response["result"] = bg.result
-    return response
+    if (
+        caller_session_id
+        and record.get("caller_session_id") != caller_session_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Task belongs to another session",
+        )
+    view = task_store.task_view(record, include_status=True)
+    if (
+        record.get("state") in task_store.TERMINAL_STATES
+        and record.get("result") is not None
+    ):
+        view["result"] = record["result"]
+    return view
+
+
+@router.get(
+    "/chat/task/{task_id}/events",
+    status_code=200,
+    summary="Stream background chat task state (SSE)",
+)
+async def stream_console_chat_task_events(
+    task_id: str,
+    request: Request,
+    caller_session_id: str,
+) -> StreamingResponse:
+    """Stream ``state`` snapshots as server-sent events.
+
+    Emits the current snapshot immediately, one ``state`` event per
+    transition, and a final ``end`` event once the task is terminal. Only
+    the owning caller may subscribe; the stream ends when the client
+    disconnects.
+    """
+    record = await task_store.get_task(task_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Task not found: {task_id}",
+        )
+    if record.get("caller_session_id") != caller_session_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Task belongs to another session",
+        )
+
+    async def _events() -> AsyncGenerator[str, None]:
+        last_state: Optional[str] = None
+        last_emit = time.monotonic()
+        while True:
+            if await request.is_disconnected():
+                return
+            current = await task_store.get_task(task_id)
+            if current is None:
+                yield _sse_frame(
+                    "error",
+                    {"detail": f"Task not found: {task_id}"},
+                )
+                return
+            state = current.get("state")
+            if state != last_state:
+                last_state = state
+                last_emit = time.monotonic()
+                yield _sse_frame(
+                    "state",
+                    task_store.task_view(current, include_status=False),
+                )
+                if state in task_store.TERMINAL_STATES:
+                    yield _sse_frame(
+                        "end",
+                        {"task_id": task_id, "state": state},
+                    )
+                    return
+            elif time.monotonic() - last_emit >= _TASK_EVENT_HEARTBEAT_SECONDS:
+                last_emit = time.monotonic()
+                yield ": ping\n\n"
+            await asyncio.sleep(_TASK_EVENT_POLL_SECONDS)
+
+    return StreamingResponse(
+        _events(),
+        media_type="text/event-stream",
+        headers=dict(_SSE_HEADERS),
+    )
+
+
+@router.get(
+    "/chat/task/{task_id}/artifacts/{name}",
+    status_code=200,
+    summary="Download a background task result artifact",
+)
+async def get_console_chat_task_artifact(
+    task_id: str,
+    name: str,
+    caller_session_id: str | None = None,
+) -> Response:
+    """Download one artifact of a task whose result was spilled.
+
+    ``caller_session_id`` is optional for compatibility with the detail
+    endpoint; when provided, the record must belong to that caller. Only
+    names listed on the record and inside the task directory are served.
+    """
+    record = await task_store.get_task(task_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Task not found: {task_id}",
+        )
+    if (
+        caller_session_id
+        and record.get("caller_session_id") != caller_session_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Task belongs to another session",
+        )
+    allowed = {
+        item.get("name")
+        for item in record.get("artifacts") or []
+        if isinstance(item, dict)
+    }
+    if name not in allowed:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Artifact not found: {name}",
+        )
+    try:
+        data = await task_artifacts.read_artifact(task_id, name)
+    except (KeyError, ValueError, OSError) as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Artifact not found: {name}",
+        ) from exc
+    return Response(
+        content=data,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+        },
+    )
+
+
+@router.get(
+    "/chat/tasks",
+    status_code=200,
+    summary="List background chat tasks",
+)
+async def list_console_chat_tasks(
+    caller_session_id: str,
+    state: str | None = None,
+    parent_task_id: str | None = None,
+    root_task_id: str | None = None,
+    limit: int = 50,
+    cursor: str | None = None,
+) -> dict:
+    """List the caller's tasks, newest first, with cursor pagination."""
+    if state is not None and state not in task_store.ALL_STATES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown task state: {state}",
+        )
+    if not 0 <= limit <= task_store.MAX_TASK_PAGE_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "limit must be between 0 and "
+                f"{task_store.MAX_TASK_PAGE_SIZE}"
+            ),
+        )
+    try:
+        tasks, next_cursor = await task_store.list_tasks(
+            caller_session_id=caller_session_id,
+            state=state,
+            parent_task_id=parent_task_id,
+            root_task_id=root_task_id,
+            limit=limit,
+            cursor=cursor,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "tasks": [
+            task_store.task_view(record, include_status=False)
+            for record in tasks
+        ],
+        "next_cursor": next_cursor,
+    }
+
+
+@router.post(
+    "/chat/tasks/wait",
+    status_code=200,
+    summary="Wait for background chat tasks",
+)
+async def wait_console_chat_tasks(body: WaitTasksRequest) -> dict:
+    """Wait until every (``all``) or any (``any``) task is terminal.
+
+    ``timed_out`` reports that the wait deadline (at most 60s) expired
+    before the condition was met; each task's own outcome is its
+    ``state``. Every id must be owned by ``caller_session_id``.
+    """
+    if body.mode not in _WAIT_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown wait mode: {body.mode}",
+        )
+    if not 1 <= len(body.task_ids) <= _WAIT_MAX_TASKS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "task_ids must contain between 1 and " f"{_WAIT_MAX_TASKS} ids"
+            ),
+        )
+    if any(not str(task_id).strip() for task_id in body.task_ids):
+        raise HTTPException(
+            status_code=400,
+            detail="task_ids must not contain empty ids",
+        )
+    if (
+        not math.isfinite(body.timeout)
+        or not 0 <= body.timeout <= _WAIT_MAX_SECONDS
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "timeout must be a number between 0 and "
+                f"{_WAIT_MAX_SECONDS:g} seconds"
+            ),
+        )
+    return await _wait_for_tasks(
+        body.task_ids,
+        caller_session_id=body.caller_session_id,
+        mode=body.mode,
+        timeout=body.timeout,
+    )
+
+
+@router.post(
+    "/chat/task/{task_id}/cancel",
+    status_code=200,
+    summary="Cancel a background chat task",
+)
+async def cancel_console_chat_task(
+    task_id: str,
+    caller_session_id: str,
+    cascade: str = "request_cancel",
+) -> dict:
+    """Cancel a task, optionally cascading to its descendants.
+
+    The state is written first (CAS ``running -> cancelled``) and the
+    runner is stopped afterwards, so a later completion write cannot
+    resurrect a cancelled task. Repeated calls are idempotent.
+
+    ``abandon`` stops only this task, ``request_cancel`` also cancels
+    every descendant, and ``terminate`` additionally waits for the
+    cancelled runners to exit before returning.
+    """
+    if cascade not in _CANCEL_POLICIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown cascade policy: {cascade}",
+        )
+    record = await task_store.get_task(task_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Task not found: {task_id}",
+        )
+    if record.get("caller_session_id") != caller_session_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Task belongs to another session",
+        )
+
+    wait = cascade == "terminate"
+    current, changed = await _cancel_task_record(
+        task_id,
+        reason="Task cancelled",
+        wait=wait,
+    )
+    descendants: list[Dict[str, Any]] = []
+    if cascade in {"request_cancel", "terminate"}:
+        cancelled_children = await _cancel_descendant_tasks(
+            task_id,
+            reason="Parent task cancelled",
+            wait=wait,
+        )
+        descendants = [
+            {
+                "task_id": item.get("task_id"),
+                "state": item.get("state"),
+            }
+            for item in cancelled_children
+        ]
+    return {
+        "task_id": task_id,
+        "state": (current or record).get("state"),
+        "cancelled": changed,
+        "cascade": cascade,
+        "descendants": descendants,
+    }

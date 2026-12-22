@@ -9,6 +9,7 @@ namespace, including nested and lazy (function-level) imports, while
 stdlib / third-party imports fall through untouched.
 """
 
+import importlib
 import json
 import sys
 import types
@@ -16,6 +17,46 @@ from pathlib import Path
 from typing import Dict
 
 import pytest
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_probe_restores_only_candidate_path_additions(
+    tmp_path,
+    monkeypatch,
+    fails,
+):
+    from qwenpaw.plugins.module_isolation import probe_plugin_source
+
+    source, other = tmp_path / "candidate", tmp_path / "other"
+    source.mkdir()
+    other.mkdir()
+    kept = source / "already-present"
+    kept.mkdir()
+    original = str(kept)
+    monkeypatch.setattr(sys, "path", [str(other), original, *sys.path])
+    entry = source / "plugin.py"
+    entry.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(source)!r})\n"
+        f"sys.path.insert(0, {str(kept)!r}.encode().decode())\n"
+        f"sys.path.append({str(other)!r})\n"
+        + (
+            "raise RuntimeError('probe failed')\n"
+            if fails
+            else "plugin = object()\n"
+        ),
+    )
+    if fails:
+        with pytest.raises(RuntimeError, match="probe failed"):
+            probe_plugin_source("path-probe", source, entry)
+    else:
+        probe_plugin_source("path-probe", source, entry)
+    assert str(source) not in sys.path
+    assert str(kept) in sys.path
+    assert str(other) in sys.path
+    assert any(entry is original for entry in sys.path)
+    assert sys.path.index(str(other)) < sys.path.index(original)
+
 
 # ---------------------------------------------------------------------------
 # Stub missing agentscope 2.0 modules (same pattern as sibling test file)
@@ -106,17 +147,25 @@ def _write_manifest(
 
 async def _load(loader, plugin_dir: Path, backend_entry: str = "plugin.py"):
     from qwenpaw.plugins.architecture import PluginManifest
+    from qwenpaw.plugins.loader import _manifest_as_dict
 
     manifest = PluginManifest.from_dict(
         json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8")),
     )
-    return await loader._load_backend_module(
-        manifest.id,
-        plugin_dir / backend_entry,
-        plugin_dir,
-        None,
-        manifest,
-    )
+    backend = loader._python_backend
+    with backend.registration_scope(backend.describe(plugin_dir, manifest)):
+        definition = backend.import_definition(
+            manifest.id,
+            plugin_dir / backend_entry,
+            plugin_dir,
+        )
+        await loader._invoke_plugin_register(
+            manifest.id,
+            definition,
+            None,
+            _manifest_as_dict(manifest),
+        )
+    return definition
 
 
 _REGISTER_OK = (
@@ -132,6 +181,73 @@ _REGISTER_OK = (
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken_plugin", [False, True])
+async def test_cache_refresh_failure_does_not_mask_plugin_result(
+    loader,
+    tmp_path,
+    monkeypatch,
+    caplog,
+    broken_plugin,
+):
+    plugin_dir = tmp_path / "cache-failure"
+    _write_manifest(plugin_dir)
+    (plugin_dir / "helper.py").write_text("VALUE = 42\n", encoding="utf-8")
+    (plugin_dir / "plugin.py").write_text(
+        "from helper import VALUE\n"
+        + ("raise RuntimeError('plugin error')\n" if broken_plugin else "")
+        + _REGISTER_OK,
+        encoding="utf-8",
+    )
+
+    def fail_refresh():
+        raise TypeError(
+            "MetadataPathFinder.invalidate_caches() missing 1 required "
+            "positional argument: 'cls'",
+        )
+
+    monkeypatch.setattr(importlib, "invalidate_caches", fail_refresh)
+    if broken_plugin:
+        with pytest.raises(RuntimeError, match="plugin error"):
+            await _load(loader, plugin_dir)
+    else:
+        await _load(loader, plugin_dir)
+        assert sys.modules["plugin_cache_failure"].VALUE == 42
+    assert "Import cache refresh failed" in caplog.text
+
+
+@pytest.mark.parametrize("operation", ["clear_bytecode", "publish_site"])
+def test_cache_refresh_failure_preserves_other_operations(
+    tmp_path,
+    monkeypatch,
+    caplog,
+    operation,
+):
+    from qwenpaw.plugins.loader import _publish_plugin_site_path
+    from qwenpaw.plugins.module_isolation import clear_plugin_bytecode
+
+    def fail_refresh():
+        raise TypeError("incompatible cache hook")
+
+    monkeypatch.setattr(importlib, "invalidate_caches", fail_refresh)
+    if operation == "clear_bytecode":
+        source = tmp_path / "plugin.py"
+        source.write_text("VALUE = 42\n", encoding="utf-8")
+        cache = Path(importlib.util.cache_from_source(str(source)))
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(b"stale cache")
+        clear_plugin_bytecode(tmp_path)
+        assert source.exists()
+        assert not cache.exists()
+    else:
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        monkeypatch.setenv("QWENPAW_PLUGIN_SITE", "previous")
+        site = str(tmp_path)
+        _publish_plugin_site_path((site, [site, *sys.path]))
+        assert sys.path[0] == site
+    assert "Import cache refresh failed" in caplog.text
 
 
 class TestBareImportNamespaceIsolation:
@@ -833,6 +949,64 @@ class TestFallthroughIsolation:
         with pytest.raises(ModuleNotFoundError):
             await _load(loader, dir_b)
         assert "only_a_owns_this" not in sys.modules
+
+    @pytest.mark.asyncio
+    async def test_load_end_sweep_skips_unchanged_module_locations(
+        self,
+        loader,
+        tmp_path,
+        monkeypatch,
+    ):
+        """Load-end cleanup must not normalize every preloaded module."""
+        from qwenpaw.plugins import module_isolation
+
+        plugin_dir = tmp_path / "incremental-sweep"
+        _write_manifest(plugin_dir)
+        (plugin_dir / "plugin.py").write_text(
+            _REGISTER_OK,
+            encoding="utf-8",
+        )
+
+        stable_name = "_qwenpaw_unchanged_module_probe"
+        stable_module = types.ModuleType(stable_name)
+        stable_path = str(tmp_path.parent / "stable_module.py")
+        stable_module.__file__ = stable_path
+        sys.modules[stable_name] = stable_module
+
+        normalized = []
+        real_norm = module_isolation._norm
+
+        def _record_norm(path):
+            normalized.append(str(path))
+            return real_norm(path)
+
+        monkeypatch.setattr(module_isolation, "_norm", _record_norm)
+        try:
+            await _load(loader, plugin_dir)
+        finally:
+            sys.modules.pop(stable_name, None)
+
+        assert stable_path not in normalized
+
+    def test_incremental_sweep_restores_replaced_binding(self, tmp_path):
+        """A plugin-local replacement must not erase an older binding."""
+        from qwenpaw.plugins.module_isolation import sweep_bare_tree_modules
+
+        plugin_dir = tmp_path / "restore-binding"
+        plugin_dir.mkdir()
+        module_name = "_qwenpaw_replaced_module_probe"
+        previous = types.ModuleType(module_name)
+        replacement = types.ModuleType(module_name)
+        replacement.__file__ = str(plugin_dir / "replacement.py")
+        sys.modules[module_name] = previous
+        modules_before = dict(sys.modules)
+        sys.modules[module_name] = replacement
+
+        try:
+            sweep_bare_tree_modules(plugin_dir, modules_before)
+            assert sys.modules[module_name] is previous
+        finally:
+            sys.modules.pop(module_name, None)
 
     @pytest.mark.asyncio
     async def test_bare_namespace_residue_swept_at_load_end(

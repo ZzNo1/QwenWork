@@ -16,6 +16,7 @@ class MCPClientOAuthStatus(BaseModel):
     expires_at: float = 0.0
     scope: str = ""
     client_id: str = ""
+    can_revoke: bool = False
 
 
 class MCPAccessSummary(BaseModel):
@@ -59,6 +60,13 @@ class MCPClientInfo(BaseModel):
     cwd: str = Field(
         default="",
         description="Working directory for stdio MCP command",
+    )
+    http_timeout: Optional[float] = Field(
+        default=None,
+        gt=0,
+        description="HTTP MCP connect/write/pool timeout in seconds; "
+        "raises the read (sse_read_timeout) budget to at least this value. "
+        "None keeps the client default (30s / 300s).",
     )
     tools: Optional[List[str]] = Field(
         default=None,
@@ -112,6 +120,13 @@ class MCPClientCreateRequest(BaseModel):
         default="",
         description="Working directory for stdio MCP command",
     )
+    http_timeout: Optional[float] = Field(
+        default=None,
+        gt=0,
+        description="HTTP MCP connect/write/pool timeout in seconds; "
+        "raises the read (sse_read_timeout) budget to at least this value. "
+        "None keeps the client default (30s / 300s).",
+    )
     tools: Optional[List[str]] = Field(
         default=None,
         description="Tool whitelist. Only listed tools will be loaded. "
@@ -155,6 +170,14 @@ class MCPClientUpdateRequest(BaseModel):
     cwd: Optional[str] = Field(
         None,
         description="Working directory for stdio MCP command",
+    )
+    http_timeout: Optional[float] = Field(
+        None,
+        gt=0,
+        description="HTTP MCP connect/write/pool timeout in seconds; "
+        "raises the read (sse_read_timeout) budget to at least this value. "
+        "None keeps the client default (30s / 300s). "
+        "Once set, an update cannot clear it back to None (client default).",
     )
     tools: Optional[List[str]] = Field(
         None,

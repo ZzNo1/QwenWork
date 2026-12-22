@@ -22,6 +22,7 @@ import concurrent.futures
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
+from html import unescape
 import json
 import math
 import mimetypes
@@ -48,12 +49,26 @@ from domain.errors import (
     StorageIntegrityError,
     ValidationError,
 )
+from models.config import is_self_review_enabled
+from services.media_files.informal_launch_template import (
+    informal_launch_uses_uploaded_bgm,
+    compile_informal_launch_captions,
+    informal_launch_copy_matches,
+    normalize_informal_launch_html,
+    reject_informal_launch_fallback,
+)
 from services.media_files.overlay import (
     PET_OS_VIBES,
     render_interview_summary_overlay,
     render_pet_os_overlay,
 )
 from services.media_files.motion_engine import full_engine_digest
+from services.media_files.task_scratch import (
+    link_asset_into_scratch,
+    release_scratch_file,
+    stamp_scratch_baseline,
+    terminal_release_listener,
+)
 from services.media_files.motion_overlay import (
     PreparedMotionLayer,
     caption_layout_error,
@@ -66,7 +81,18 @@ from services.media_files.beat_grid import (
     BeatGridUnavailable,
     extract_beat_grid,
 )
-from services.media_files.motion_templates import render_caption_template
+from services.media_files.motion_blueprints import (
+    subtitle_pack_animation,
+    subtitle_pack_typography,
+)
+from services.media_files.motion_design import (
+    caption_animation_for_compose,
+    caption_animation_override,
+)
+from services.media_files.motion_templates import (
+    DEFAULT_CAPTION_LOCATION,
+    render_caption_template,
+)
 from services.media_files.transitions import (
     SUPPORTED_XFADE_KINDS,
     TransitionClip,
@@ -74,6 +100,7 @@ from services.media_files.transitions import (
     build_transition_filter_chain,
     normalize_transition_kind,
 )
+from services.observability import report_error
 from services.project_files.assets import (
     AssetAlreadyExists,
     AssetFileError,
@@ -84,6 +111,7 @@ from services.project_files.models import (
     ArtifactVersion,
     ArtifactVersionRenderSource,
     AudioCreation,
+    DEFAULT_TIMELINE_TICKS_PER_SECOND,
     EditCreation,
     ElementOutputRenderSource,
     I2VCreation,
@@ -101,6 +129,7 @@ from services.project_files.models import (
 )
 from services.media_files.element_adapter import (
     find_timeline_element,
+    reconcile_candidate_span,
     selected_element_output,
 )
 from services.media_files.review_admission import (
@@ -117,7 +146,7 @@ from services.runtime_files.atomic_store import (
     AtomicJsonRecordStore,
     canonical_json_bytes,
 )
-from services.runtime_files.errors import RecordNotFoundError
+from services.runtime_files.errors import LockTimeoutError, RecordNotFoundError
 from services.runtime_files.execution_models import (
     SpecialistRunRecord,
     TaskAttemptStatus,
@@ -129,6 +158,7 @@ from services.runtime_files.execution_store import (
     ProjectExecutionStore,
 )
 from services.runtime_files.models import ChangeOrigin, ReviewPolicy
+from services.runtime_files.path_safety import is_link_stat, is_link_path
 from services.runtime_files.media_probe import MediaProbeError, probe_media
 from services.runtime_files.runtime_dependencies import resolve_ffmpeg
 
@@ -139,10 +169,19 @@ from utils.remote_download import download_remote_file
 # pylint: enable=no-name-in-module
 
 if TYPE_CHECKING:
+    # task_scratch reaches back here through its own imports, so the sweep
+    # budget is a type annotation only at runtime.
+    from services.media_files.task_scratch import SweepBudget
     from services.project_files.facade import CreatorFileServices
 
 
 logger = setup_logger("services.media_files.local_execution")
+
+
+def _log_safe(value: object) -> str:
+    """Neutralize CR/LF in user-provided values before logging."""
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
 
 _RETIRED_MOTION_MOTIFS = (
     "speed_lines",
@@ -170,7 +209,7 @@ _MOTION_BURN_BATCH_SIZE = 8
 _SEGMENT_CACHE_MAX_ITEMS = 96
 # Renderer behaviour version for cached segments; bump on any semantic
 # change to segment rendering or overlay burning.
-_SEGMENT_CACHE_VERSION = 2
+_SEGMENT_CACHE_VERSION = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +226,20 @@ _DEFAULT_FFMPEG_TERMINATION_GRACE_SECONDS = 5.0
 # Original-footage volume while a Timeline audio Element (narration) plays;
 # ~-9dB keeps ambience audible without competing with the voice.
 _DUCK_VOLUME = 0.35
+# BGM plays as one continuous low bed under the whole mix; the fixed bed
+# gain keeps music from competing with native dialogue and ambience.
+_BGM_BED_GAIN_DB = -12.0
+# BGM volume during explicit speech windows (s2v, narration).
+_BGM_DUCK_VOLUME = 0.4
+# Unset bgm fades default to min(this, span/4): musical edges for a long
+# bed without swallowing a short segment. Explicit creation fades win.
+_BGM_DEFAULT_FADE_SECONDS = 2.0
+# Delivery loudness target for the finished film (short-form video norm).
+# Applied as a two-pass *linear* loudnorm so layer level relationships
+# (music bed vs. ducked speech windows) survive normalization.
+_LOUDNORM_TARGET_I = -16.0
+_LOUDNORM_TARGET_TP = -1.5
+_LOUDNORM_TARGET_LRA = 11.0
 # Beat-snapped xfades must keep a perceptible blend; below this the join
 # effectively degrades to a cut and the snap is skipped instead.
 _MIN_SNAPPED_BLEND_SECONDS = 0.05
@@ -214,9 +267,11 @@ class LocalMediaInput:
     media_type: str
     path: Path
     source_ref: str
+    mutable: bool = False
     start_seconds: float | None = None
     end_seconds: float | None = None
     duration_seconds: float | None = None
+    playback_rate: float = 1.0
     original_sound: str = "preserve"
     location: Mapping[str, Any] | None = None
     overlays: tuple[Mapping[str, Any], ...] = ()
@@ -241,7 +296,11 @@ class LocalMediaExecutionSpec:
     canvas_size: tuple[int, int]
     on_element_done: Callable[[int, int], None] | None = None
     audio_tracks: tuple[Mapping[str, Any], ...] = ()
+    # [start, end) seconds where clips have explicit driving voice (s2v);
+    # BGM ducks itself inside these windows.
+    speech_windows: tuple[tuple[float, float], ...] = ()
     color_grade: str = ""
+    replace_native_audio: bool = False
 
 
 def _input_render_element_ids(item: LocalMediaInput) -> frozenset[str]:
@@ -296,7 +355,27 @@ _COLOR_GRADE_FILTERS: dict[str, str] = {
     # 电影感：压暗部、轻微去饱和。
     "cinematic": (
         "eq=brightness=-0.01:saturation=0.96:contrast=1.08:gamma=0.98,"
-        "colorbalance=sm=-0.03:bh=-0.02"
+        "colorbalance=rs=-0.02:gs=-0.01:bs=-0.03:bh=-0.02"
+    ),
+    # 日常清新：暖中间调、黄红饱和度提升。
+    "vlog_fresh": (
+        "eq=brightness=0.02:saturation=1.10:gamma=1.04,"
+        "colorbalance=rm=0.04:gm=0.02:bm=-0.03:rh=0.01:bh=-0.01"
+    ),
+    # 水墨淡雅：去饱和中间调、冷移、提黑、低对比。
+    "ink_wash": (
+        "eq=brightness=0.01:saturation=0.88:contrast=0.96:gamma=1.06,"
+        "colorbalance=rm=-0.02:gm=-0.01:bm=0.03:rh=-0.01:bh=0.02"
+    ),
+    # 舞台戏剧：高对比、压暗部、暖高光。
+    "stage_drama": (
+        "eq=brightness=-0.02:saturation=1.04:contrast=1.14:gamma=0.95,"
+        "colorbalance=rm=0.04:gm=0.01:bm=-0.03:rh=0.05:bh=0.02"
+    ),
+    # 霓虹鲜艳：高饱和、冷暗/暖亮分裂调色。
+    "neon_vivid": (
+        "eq=brightness=0.0:saturation=1.22:contrast=1.10:gamma=0.97,"
+        "colorbalance=rm=-0.03:gm=-0.02:bm=0.05:rh=0.04:gh=0.01:bh=-0.02"
     ),
 }
 
@@ -334,7 +413,10 @@ class FfmpegLocalMediaRunner:
             metadata["overlayWarnings"] = overlay_warnings
         return {
             "media_type": "video/mp4",
-            "duration_seconds": spec.expected_duration_seconds,
+            "duration_seconds": await asyncio.to_thread(
+                _measured_output_seconds,
+                spec,
+            ),
             "metadata": metadata,
         }
 
@@ -463,6 +545,9 @@ class FfmpegLocalMediaRunner:
         grade_warning = self._apply_color_grade(spec)
         if grade_warning:
             overlay_warnings.append(grade_warning)
+        loudness_warning = self._normalize_delivery_loudness(spec)
+        if loudness_warning:
+            overlay_warnings.append(loudness_warning)
         return overlay_warnings
 
     @staticmethod
@@ -510,7 +595,11 @@ class FfmpegLocalMediaRunner:
         durations: list[float] = []
         for item in spec.inputs:
             if item.start_seconds is not None and item.end_seconds is not None:
-                raw = item.end_seconds - item.start_seconds
+                raw = (item.end_seconds - item.start_seconds) / getattr(
+                    item,
+                    "playback_rate",
+                    1.0,
+                )
             elif item.duration_seconds is not None:
                 raw = item.duration_seconds
             else:
@@ -653,8 +742,10 @@ class FfmpegLocalMediaRunner:
         The video stream is stream-copied; each track is trimmed to its span,
         gain/pan adjusted, delayed to its Timeline offset, then mixed with the
         composed video's own audio (when present) without renormalization.
-        While a narration track plays, the original footage audio is ducked so
-        the two never fight for attention.
+        Roles keep the three sound layers apart: narration ducks the footage
+        audio under it, bgm plays as one continuous low bed that ducks itself
+        under explicit speech windows and the produced footage audio. Sfx
+        mixes verbatim.
         """
 
         premix = spec.work_dir / "premix.mp4"
@@ -662,14 +753,47 @@ class FfmpegLocalMediaRunner:
         arguments: list[str] = ["-y", "-i", os.fspath(premix)]
         filters: list[str] = []
         labels: list[str] = []
-        duck_windows: list[tuple[float, float]] = []
+        music_labels: list[str] = []
+        narration_windows: list[tuple[float, float]] = []
+        for track in spec.audio_tracks:
+            # Tracks predating the role key always ducked the footage audio,
+            # i.e. behaved as narration.
+            if str(track.get("role") or "narration") != "narration":
+                continue
+            duration = float(track.get("max_duration_seconds") or 0.0)
+            offset = float(track.get("offset_seconds") or 0.0)
+            if duration > 0:
+                narration_windows.append((offset, offset + duration))
+        bgm_duck_windows = _merge_windows(
+            [*spec.speech_windows, *narration_windows],
+        )
         for index, track in enumerate(spec.audio_tracks):
             arguments += ["-i", os.fspath(track["path"])]
+            role = str(track.get("role") or "narration")
             chain = [f"[{index + 1}:a]aformat=channel_layouts=stereo"]
             duration = float(track.get("max_duration_seconds") or 0.0)
             if duration > 0:
                 chain.append(f"atrim=0:{duration:.6f}")
+            # Edge fades on the track-local clock (before adelay). A bgm
+            # bed opens/closes musically instead of cutting in, and two
+            # overlapping bgm spans crossfade: both edges fade while amix
+            # sums them.
+            fade_in = max(0.0, float(track.get("fade_in_seconds") or 0.0))
+            fade_out = max(0.0, float(track.get("fade_out_seconds") or 0.0))
+            if 0 < duration < fade_in + fade_out:
+                scale = duration / (fade_in + fade_out)
+                fade_in *= scale
+                fade_out *= scale
+            if fade_in > 0:
+                chain.append(f"afade=t=in:d={fade_in:.3f}")
+            if fade_out > 0 and duration > 0:
+                chain.append(
+                    f"afade=t=out:st={max(0.0, duration - fade_out):.3f}"
+                    f":d={fade_out:.3f}",
+                )
             gain = float(track.get("gain_db") or 0.0)
+            if role == "bgm":
+                gain += _BGM_BED_GAIN_DB
             if gain:
                 chain.append(f"volume={gain:.3f}dB")
             pan = float(track.get("pan") or 0.0)
@@ -683,14 +807,55 @@ class FfmpegLocalMediaRunner:
             delay_ms = int(round(offset * 1000))
             if delay_ms > 0:
                 chain.append(f"adelay={delay_ms}:all=1")
-            if duration > 0:
-                duck_windows.append((offset, offset + duration))
+            if role == "bgm":
+                # After adelay, filter time equals absolute timeline time,
+                # matching the speech windows.
+                for start, end in bgm_duck_windows:
+                    chain.append(
+                        f"volume={_BGM_DUCK_VOLUME}:enable="
+                        f"'between(t,{start:.3f},{end:.3f})'",
+                    )
             label = f"[mix{index}]"
             filters.append(",".join(chain) + label)
-            labels.append(label)
-        if self._probe_has_audio(premix):
-            base_chain = ["[0:a]aformat=channel_layouts=stereo"]
-            for start, end in _merge_windows(duck_windows):
+            (music_labels if role == "bgm" else labels).append(label)
+        has_native_audio = (
+            not spec.replace_native_audio and self._probe_has_audio(premix)
+        )
+        if music_labels and has_native_audio:
+            # Read the already composed sound, so edits, retiming and
+            # transitions have the same clock as the final picture. This is
+            # audio-driven ducking, not inferred speech timestamps or ASR.
+            filters.append("[0:a]asplit=2[native][duck]")
+            detector = [
+                "[duck]aformat=channel_layouts=stereo",
+                "highpass=f=100",
+                "lowpass=f=4000",
+            ]
+            for start, end in bgm_duck_windows:
+                # These intervals already apply a fixed reduction above.
+                detector.append(
+                    f"volume=0:enable='between(t,{start:.3f},{end:.3f})'",
+                )
+            # A short native audio stream must not cut off the music bed.
+            filters.append(",".join(detector) + ",apad[ducking]")
+            music = music_labels[0]
+            if len(music_labels) > 1:
+                filters.append(
+                    f"{''.join(music_labels)}amix=inputs={len(music_labels)}"
+                    ":duration=longest:normalize=0[music]",
+                )
+                music = "[music]"
+            filters.append(
+                f"{music}[ducking]sidechaincompress=threshold=0.03:ratio=6"
+                ":attack=15:release=300:mix=0.65[bgm]",
+            )
+            labels.append("[bgm]")
+        else:
+            labels.extend(music_labels)
+        if has_native_audio:
+            native = "[native]" if music_labels else "[0:a]"
+            base_chain = [f"{native}aformat=channel_layouts=stereo"]
+            for start, end in _merge_windows(narration_windows):
                 base_chain.append(
                     f"volume={_DUCK_VOLUME}:enable="
                     f"'between(t,{start:.3f},{end:.3f})'",
@@ -716,6 +881,11 @@ class FfmpegLocalMediaRunner:
         self._run(
             [
                 *arguments,
+                # Audio branches share their source with the sidechain.
+                # Serial scheduling avoids dropped tail samples when amix
+                # and sidechaincompress consume different frame sizes.
+                "-filter_complex_threads",
+                "1",
                 "-filter_complex",
                 ";".join(filters),
                 "-map",
@@ -732,6 +902,9 @@ class FfmpegLocalMediaRunner:
             ],
             cwd=spec.work_dir,
         )
+        # The mix wrote a fresh delivery, so the renamed predecessor is a full
+        # second copy of the film with no reader left.
+        release_scratch_file(premix, reason="superseded-by-audio-mix")
 
     def _probe_has_audio(self, path: Path) -> bool:
         try:
@@ -840,6 +1013,8 @@ class FfmpegLocalMediaRunner:
         duration_seconds: float,
         freeze_duration: float = 0.0,
         freeze_audio: bool = False,
+        playback_rate: float = 1.0,
+        retime_audio: bool = False,
     ) -> str:
         """Build one anchor-based placement graph shared with the UI preview."""
 
@@ -883,7 +1058,8 @@ class FfmpegLocalMediaRunner:
 
         # Build the video filter chain
         video_filters = (
-            f"[0:v]scale={box_width}:{box_height}:force_original_aspect_ratio=increase,"
+            f"[0:v]setpts=(PTS-STARTPTS)/{playback_rate:.12g},"
+            f"scale={box_width}:{box_height}:force_original_aspect_ratio=increase,"
             f"crop={box_width}:{box_height},setsar=1,format=rgba,"
             f"colorchannelmixer=aa={location['opacity']:.6f},"
             f"pad={padded_width}:{padded_height}:{pad_x}:{pad_y}:color=0x00000000,"
@@ -907,11 +1083,46 @@ class FfmpegLocalMediaRunner:
             f"[bg][fg]overlay={overlay_x}:{overlay_y}:shortest=1,format=yuv420p[outv]"
         )
 
-        # Only pad audio when freezing a source that actually has a stream.
-        if freeze_audio:
-            filter_chain += f";[0:a]apad=pad_dur={freeze_duration:.6f}[a]"
+        # Keep source sound in sync with the retimed picture. ``atempo``
+        # historically accepts factors only in [0.5, 2], so decompose more
+        # extreme rates into a stable chain instead of rejecting a Project
+        # value that already passed schema validation.
+        if retime_audio or freeze_audio:
+            audio_filters = (
+                cls._atempo_filters(playback_rate) if retime_audio else []
+            )
+            if freeze_audio:
+                audio_filters.append(f"apad=pad_dur={freeze_duration:.6f}")
+            filter_chain += f";[0:a]{','.join(audio_filters)}[a]"
 
         return filter_chain
+
+    @staticmethod
+    def _atempo_filters(playback_rate: float) -> list[str]:
+        """Return an ffmpeg atempo chain whose factors multiply to rate."""
+
+        if not math.isfinite(playback_rate) or playback_rate <= 0:
+            raise ValueError(
+                "playback_rate must be finite and greater than zero",
+            )
+        remaining = playback_rate
+        factors: list[float] = []
+        while remaining < 0.5:
+            if len(factors) >= 64:
+                raise ValueError(
+                    "playback_rate exceeds the supported audio retiming range",
+                )
+            factors.append(0.5)
+            remaining /= 0.5
+        while remaining > 2.0:
+            if len(factors) >= 64:
+                raise ValueError(
+                    "playback_rate exceeds the supported audio retiming range",
+                )
+            factors.append(2.0)
+            remaining /= 2.0
+        factors.append(remaining)
+        return [f"atempo={factor:.12g}" for factor in factors]
 
     def _segment_concurrency(self, segment_count: int) -> int:
         """Parallel segment renders for one composition.
@@ -955,6 +1166,7 @@ class FfmpegLocalMediaRunner:
                 "mediaType": item.media_type,
                 "start": item.start_seconds,
                 "end": item.end_seconds,
+                "playbackRate": item.playback_rate,
                 "sourceDuration": item.duration_seconds,
                 "segmentDuration": round(segment_duration, 6),
                 "freeze": round(freeze_duration, 6),
@@ -1058,13 +1270,24 @@ class FfmpegLocalMediaRunner:
                     "Edit Element 缺少可执行 source range",
                 )
             end_seconds = start_seconds + item.duration_seconds
+        source_window_seconds = end_seconds - start_seconds
+        rendered_window_seconds = source_window_seconds / item.playback_rate
         # For a transition pair, the tail of the `from` segment that
         # the `to` segment covers is simply not rendered; the rest of
         # the overlap is consumed by the xfade blend.
         tail_trim = tail_trims.get(item.source_ref, 0.0)
         segment_duration = max(
             1 / 30,
-            end_seconds - start_seconds - tail_trim,
+            rendered_window_seconds - tail_trim,
+        )
+
+        # ``-t`` is an input-side source range while ``tail_trim`` is in
+        # rendered Timeline time. Convert the latter back to source time;
+        # otherwise slow clips are cut to their raw duration and fast clips
+        # do not read enough frames.
+        source_read_duration = max(
+            item.playback_rate / 30,
+            source_window_seconds - tail_trim * item.playback_rate,
         )
 
         # Calculate freeze duration if target exceeds source
@@ -1074,10 +1297,18 @@ class FfmpegLocalMediaRunner:
             and item.start_seconds is not None
             and item.end_seconds is not None
         ):
-            source_duration = item.duration_seconds
-            target_duration = item.end_seconds - item.start_seconds
-            if target_duration > source_duration:
-                freeze_duration = target_duration - source_duration
+            available_source_duration = max(
+                0.0,
+                item.duration_seconds - start_seconds,
+            )
+            available_rendered_duration = (
+                min(source_read_duration, available_source_duration)
+                / item.playback_rate
+            )
+            if segment_duration > available_rendered_duration:
+                freeze_duration = (
+                    segment_duration - available_rendered_duration
+                )
 
         segment = segment_dir / f"{index:06d}.mp4"
         cache_key = self._segment_cache_key(
@@ -1118,17 +1349,22 @@ class FfmpegLocalMediaRunner:
             # apad references [0:a]; sources without an audio stream
             # (common for generated R2V footage) must keep the optional
             # 0:a? mapping or ffmpeg rejects the whole filtergraph.
-            freeze_audio = (
-                freeze_duration > 0
+            mute_audio = item.original_sound.strip().casefold() == "mute"
+            has_audio = (
+                not mute_audio
                 and not is_still_image
                 and self._probe_has_audio(item.path)
             )
+            freeze_audio = freeze_duration > 0 and has_audio
+            retime_audio = item.playback_rate != 1.0 and has_audio
             placement_filter = self._placement_filter(
                 item.location,
                 canvas_size=spec.canvas_size,
                 duration_seconds=segment_duration,
                 freeze_duration=freeze_duration,
                 freeze_audio=freeze_audio,
+                playback_rate=item.playback_rate,
+                retime_audio=retime_audio,
             )
 
             # Build FFmpeg arguments
@@ -1140,7 +1376,7 @@ class FfmpegLocalMediaRunner:
                     "-framerate",
                     "30",
                     "-t",
-                    f"{segment_duration:.6f}",
+                    f"{source_read_duration:.6f}",
                     "-i",
                     os.fspath(item.path),
                 ]
@@ -1150,7 +1386,7 @@ class FfmpegLocalMediaRunner:
                     "-ss",
                     f"{start_seconds:.6f}",
                     "-t",
-                    f"{segment_duration:.6f}",
+                    f"{source_read_duration:.6f}",
                     "-i",
                     os.fspath(item.path),
                 ]
@@ -1170,7 +1406,9 @@ class FfmpegLocalMediaRunner:
             )
 
             # Map audio if present
-            if freeze_audio:
+            if mute_audio:
+                ffmpeg_args.append("-an")
+            elif freeze_audio or retime_audio:
                 ffmpeg_args.extend(["-map", "[a]"])
             else:
                 ffmpeg_args.extend(["-map", "0:a?"])
@@ -1214,7 +1452,7 @@ class FfmpegLocalMediaRunner:
         """
         warnings: list[str] = []
         segment_duration = (
-            item.end_seconds - item.start_seconds
+            (item.end_seconds - item.start_seconds) / item.playback_rate
             if item.start_seconds is not None and item.end_seconds is not None
             else item.duration_seconds
         )
@@ -1285,14 +1523,20 @@ class FfmpegLocalMediaRunner:
             motion = overlay.get("motion")
             render_location = overlay.get("location")
             using_safe_motion = False
+            copy_matches = (
+                informal_launch_copy_matches
+                if overlay.get("caption_template") == "informal_launch"
+                else _motion_document_matches_text
+            )
             if (
                 isinstance(motion, Mapping)
                 and str(motion.get("html") or "").strip()
-                and not _motion_document_matches_text(
+                and not copy_matches(
                     str(motion["html"]),
                     str(overlay.get("text") or ""),
                 )
             ):
+                reject_informal_launch_fallback(overlay, "动效文档与当前文案不一致")
                 motion = None
                 styled_error = (
                     f"{overlay['kind']} 动效文档与当前文案不一致，" "已用回退样式渲染最新文案"
@@ -1301,10 +1545,14 @@ class FfmpegLocalMediaRunner:
                 isinstance(motion, Mapping)
                 and str(motion.get("html") or "").strip()
             ):
-                safety_error = caption_layout_error(
-                    render_location,
-                    str(overlay.get("text") or ""),
-                    video_size,
+                safety_error = (
+                    None
+                    if overlay.get("caption_template") == "informal_launch"
+                    else caption_layout_error(
+                        render_location,
+                        str(overlay.get("text") or ""),
+                        video_size,
+                    )
                 )
                 if safety_error is None:
                     location = render_location
@@ -1330,26 +1578,23 @@ class FfmpegLocalMediaRunner:
                     )
                     if not probe.ok:
                         safety_error = probe.error
-                    elif probe.edge_contact > 0.02:
+                    elif probe.edge_contact > 1.0:
                         safety_error = "字幕卡内容触碰视口边缘，存在裁切风险"
                     elif probe.text_occlusion > 0.10:
                         safety_error = "字幕文字被卡片内的图标或装饰遮挡"
                 if safety_error is not None:
+                    reject_informal_launch_fallback(overlay, safety_error)
                     render_location = {
-                        "x": 0.5,
-                        "y": 0.88,
-                        "width": 0.8,
-                        "height": 0.18,
-                        "anchor_x": 0.5,
-                        "anchor_y": 0.5,
+                        **DEFAULT_CAPTION_LOCATION,
                         "opacity": 1.0,
                     }
                     motion = {
                         "html": render_caption_template(
                             str(overlay.get("text") or ""),
                             emotion=str(overlay.get("vibe") or "chill"),
-                            box_width=0.8,
-                            box_height=0.18,
+                            box_width=render_location["width"],
+                            box_height=render_location["height"],
+                            **_caption_fallback_style_kwargs(overlay),
                         ),
                         "fps": 24,
                         "loop": False,
@@ -1372,7 +1617,13 @@ class FfmpegLocalMediaRunner:
                     appear_at=overlay["appear_at"],
                     duration=overlay["duration"],
                     location=render_location,
-                    viewport_inset=0.05,
+                    # Template documents passed the actual render probe.
+                    # Legacy safety CSS must not override custom lettering.
+                    viewport_inset=(
+                        0.0
+                        if overlay.get("caption_template") == "informal_launch"
+                        else 0.05
+                    ),
                     doc_format=str(motion.get("format") or "html_css"),
                     # Caption cards may bleed background blocks off their
                     # box on purpose; readability is guarded by the
@@ -1384,15 +1635,14 @@ class FfmpegLocalMediaRunner:
                         (prep.layer, styled_error, overlay, render_location),
                     )
                     continue
+                reject_informal_launch_fallback(
+                    overlay,
+                    prep.error or "动效层生成失败",
+                )
                 if not using_safe_motion:
                     generated_error = prep.error or "未知错误"
                     render_location = {
-                        "x": 0.5,
-                        "y": 0.88,
-                        "width": 0.8,
-                        "height": 0.18,
-                        "anchor_x": 0.5,
-                        "anchor_y": 0.5,
+                        **DEFAULT_CAPTION_LOCATION,
                         "opacity": 1.0,
                     }
                     safe_prep = prepare_motion_layer(
@@ -1400,8 +1650,9 @@ class FfmpegLocalMediaRunner:
                         html=render_caption_template(
                             str(overlay.get("text") or ""),
                             emotion=str(overlay.get("vibe") or "chill"),
-                            box_width=0.8,
-                            box_height=0.18,
+                            box_width=render_location["width"],
+                            box_height=render_location["height"],
+                            **_caption_fallback_style_kwargs(overlay),
                         ),
                         fps=24,
                         loop=False,
@@ -1457,6 +1708,11 @@ class FfmpegLocalMediaRunner:
     ) -> None:
         """Burn one fixed-style caption; failure aborts the composition."""
 
+        reject_informal_launch_fallback(
+            overlay,
+            styled_error or "模板动效文档缺失",
+        )
+
         rendered = segment.with_name(f"{segment.stem}-overlay.mp4")
         if overlay["kind"] == "pet_os":
             result = render_pet_os_overlay(
@@ -1482,7 +1738,9 @@ class FfmpegLocalMediaRunner:
                 video_size=video_size,
                 appear_at=overlay["appear_at"],
                 duration=overlay["duration"],
-                location=overlay.get("location"),
+                location=render_location,
+                style=overlay.get("subtitle_style"),
+                subtitle_template=overlay.get("subtitle_template"),
             )
         if not result.success:
             rendered.unlink(missing_ok=True)
@@ -1532,6 +1790,7 @@ class FfmpegLocalMediaRunner:
                 location=normalized.get("location"),
                 viewport_inset=0.05,
                 doc_format=normalized["format"],
+                max_edge_contact=1.0,
             )
             if prep.layer is None:
                 raise ValidationError(
@@ -1642,7 +1901,7 @@ class FfmpegLocalMediaRunner:
         ):
             return None
         segment_duration = (
-            item.end_seconds - item.start_seconds
+            (item.end_seconds - item.start_seconds) / item.playback_rate
             if item.start_seconds is not None and item.end_seconds is not None
             else item.duration_seconds
         )
@@ -1722,6 +1981,8 @@ class FfmpegLocalMediaRunner:
         vibe = str(raw.get("vibe") or "chill").strip().casefold()
         return {
             "kind": kind,
+            "element_id": str(raw.get("element_id") or ""),
+            "caption_template": raw.get("caption_template"),
             "text": text,
             "vibe": vibe if vibe in PET_OS_VIBES else "chill",
             "appear_at": appear_at,
@@ -1734,6 +1995,24 @@ class FfmpegLocalMediaRunner:
             "motion": (
                 dict(raw["motion"])
                 if isinstance(raw.get("motion"), Mapping)
+                else None
+            ),
+            # Carry the project's subtitle-bar overrides through
+            # normalisation so the plain-subtitle renderer can apply them.
+            "subtitle_style": (
+                dict(raw["subtitle_style"])
+                if isinstance(raw.get("subtitle_style"), Mapping)
+                else None
+            ),
+            # ...and the chosen style pack, whose typography the fallback PNG
+            # has to agree with.
+            "subtitle_template": raw.get("subtitle_template"),
+            # ...and the caption's own entrance/exit/loop pick, so a
+            # compose-time fallback burns the animation the user chose
+            # instead of silently reverting to the pack's signature motion.
+            "caption_animation": (
+                dict(raw["caption_animation"])
+                if isinstance(raw.get("caption_animation"), Mapping)
                 else None
             ),
         }
@@ -1753,6 +2032,15 @@ class FfmpegLocalMediaRunner:
 
     @staticmethod
     def _validate_supported_directives(spec: LocalMediaExecutionSpec) -> None:
+        invalid_rates = [
+            item.playback_rate
+            for item in spec.inputs
+            if not math.isfinite(item.playback_rate) or item.playback_rate <= 0
+        ]
+        if invalid_rates:
+            raise ValidationError(
+                "默认 ffmpeg runner 要求 playback_rate 是有限正数",
+            )
         unsupported_transitions: list[str] = []
         for transition in spec.transitions:
             kind = str(transition.get("kind") or "cut").strip().casefold()
@@ -1771,7 +2059,7 @@ class FfmpegLocalMediaRunner:
                 item.original_sound.strip()
                 for item in spec.inputs
                 if item.original_sound.strip().casefold()
-                not in {"", "preserve"}
+                not in {"", "preserve", "mute"}
             },
         )
         if unsupported_original_sound:
@@ -1800,7 +2088,7 @@ class FfmpegLocalMediaRunner:
             # the note in the log instead.
             logger.warning(
                 "默认 ffmpeg runner 忽略自由文本 audio_plan（保留原声）: %s",
-                str(spec.audio_plan).strip(),
+                _log_safe(str(spec.audio_plan).strip()),
             )
 
     def _concat(
@@ -1830,7 +2118,25 @@ class FfmpegLocalMediaRunner:
                 zip(inputs, audio_flags),
             ):
                 if has_audio:
-                    audio_labels.append(f"[{index + 1}:a]")
+                    # Adjacent generated clips carry unrelated ambiences; a
+                    # short edge fade per segment softens the step at every
+                    # hard cut without consuming timeline duration. The fade
+                    # needs the real duration: afade t=out holds zero gain
+                    # after its window, so a wrong (sentinel) duration would
+                    # mute the rest of the segment. Unknown duration or a
+                    # micro-clip (where the ramps would eat the audio)
+                    # passes through unfaded instead.
+                    duration = self._probe_duration_seconds_or_none(path)
+                    if duration is not None and duration >= 0.3:
+                        fade = min(0.04, duration / 4)
+                        filter_parts.append(
+                            f"[{index + 1}:a]afade=t=in:d={fade:.3f},"
+                            f"afade=t=out:st={max(0.0, duration - fade):.3f}"
+                            f":d={fade:.3f}[fade{index}]",
+                        )
+                        audio_labels.append(f"[fade{index}]")
+                    else:
+                        audio_labels.append(f"[{index + 1}:a]")
                     continue
                 duration = self._probe_duration_seconds(path)
                 filter_parts.append(
@@ -1903,7 +2209,146 @@ class FfmpegLocalMediaRunner:
             duration = None
         return duration if duration and duration > 0 else 1 / 30
 
-    def _run(self, arguments: Sequence[str], *, cwd: Path) -> None:
+    def _probe_duration_seconds_or_none(self, path: Path) -> float | None:
+        """Like ``_probe_duration_seconds`` but with a distinguishable
+        failure. The 1/30 sentinel is harmless when padding silence; a
+        caller that derives fades from it would mute everything after the
+        33ms fade-out window."""
+
+        try:
+            duration = probe_media(
+                os.fspath(path),
+                ffmpeg_path=self.executable,
+                timeout=min(self.timeout_seconds, 30.0),
+            ).duration_seconds
+        except MediaProbeError:
+            return None
+        return duration if duration and duration > 0 else None
+
+    def _measure_loudness(self, path: Path) -> dict[str, str] | None:
+        """First loudnorm pass: measure integrated stats as strings.
+
+        Returns ``None`` when the file has no audio or the measurement
+        cannot be parsed; the caller then skips normalization.
+        """
+
+        try:
+            process = subprocess.run(
+                [
+                    self.executable,
+                    "-hide_banner",
+                    "-i",
+                    os.fspath(path),
+                    "-af",
+                    (
+                        f"loudnorm=I={_LOUDNORM_TARGET_I}"
+                        f":TP={_LOUDNORM_TARGET_TP}"
+                        f":LRA={_LOUDNORM_TARGET_LRA}:print_format=json"
+                    ),
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout_seconds,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if process.returncode != 0:
+            return None
+        tail = process.stderr[process.stderr.rfind("{") :]
+        try:
+            # Recent ffmpeg versions print muxer/progress lines after the
+            # loudnorm object. Parse the object without consuming that log.
+            measured, _ = json.JSONDecoder().raw_decode(tail)
+        except ValueError:
+            return None
+        keys = (
+            "input_i",
+            "input_tp",
+            "input_lra",
+            "input_thresh",
+            "target_offset",
+        )
+        if not all(isinstance(measured.get(key), str) for key in keys):
+            return None
+        return {key: measured[key] for key in keys}
+
+    def _normalize_delivery_loudness(
+        self,
+        spec: LocalMediaExecutionSpec,
+    ) -> str | None:
+        """Land the finished film on the delivery loudness target.
+
+        Two-pass linear loudnorm: pass 1 measures, pass 2 applies one
+        constant gain. Single-pass loudnorm rides a sliding window and
+        would pump the deliberately quiet music bed back up between
+        speech windows, undoing the layer levels the mixer just set.
+        Every composed film is normalized, with or without audio
+        Elements. Failure keeps the un-normalized film.
+        """
+
+        if not self._probe_has_audio(spec.output_path):
+            return None
+        measured = self._measure_loudness(spec.output_path)
+        if measured is None:
+            return "交付响度测量失败，保留未归一的成片音频"
+        preloud = spec.work_dir / "preloud.mp4"
+        os.replace(spec.output_path, preloud)
+        try:
+            stderr = self._run(
+                [
+                    "-y",
+                    "-i",
+                    os.fspath(preloud),
+                    "-af",
+                    (
+                        f"loudnorm=I={_LOUDNORM_TARGET_I}"
+                        f":TP={_LOUDNORM_TARGET_TP}"
+                        f":LRA={_LOUDNORM_TARGET_LRA}"
+                        f":measured_I={measured['input_i']}"
+                        f":measured_TP={measured['input_tp']}"
+                        f":measured_LRA={measured['input_lra']}"
+                        f":measured_thresh={measured['input_thresh']}"
+                        f":offset={measured['target_offset']}"
+                        ":linear=true:print_format=json,aresample=48000"
+                    ),
+                    "-c:v",
+                    "copy",
+                    "-c:a",
+                    "aac",
+                    "-movflags",
+                    "+faststart",
+                    os.fspath(spec.output_path),
+                ],
+                cwd=spec.work_dir,
+            )
+        except Exception:  # pylint: disable=broad-except
+            os.replace(preloud, spec.output_path)
+            return "交付响度归一失败，保留未归一的成片音频"
+        # linear=true is a request, not a guarantee: ffmpeg silently
+        # falls back to dynamic mode when the constant gain would break
+        # the true-peak ceiling. Make that observable.
+        tail = (stderr or "")[max((stderr or "").rfind("{"), 0) :]
+        try:
+            applied, _ = json.JSONDecoder().raw_decode(tail)
+        except ValueError:
+            applied = {}
+        if applied.get("normalization_type", "").lower() != "linear":
+            logger.warning(
+                "delivery loudnorm fell back to dynamic mode for %s; "
+                "layer levels may pump",
+                spec.output_path.name,
+            )
+        release_scratch_file(preloud, reason="superseded-by-loudnorm")
+        return None
+
+    def _run(self, arguments: Sequence[str], *, cwd: Path) -> str:
+        """Run ffmpeg to completion and return its stderr text."""
+
         try:
             process = subprocess.Popen(
                 [self.executable, *arguments],
@@ -1944,6 +2389,7 @@ class FfmpegLocalMediaRunner:
         if process.returncode != 0:
             detail = (stderr or stdout or "ffmpeg failed")[-4000:]
             raise ConflictError(f"ffmpeg 执行失败: {detail}")
+        return stderr or ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1974,9 +2420,13 @@ class _FrozenInput:
     source_ref: str
     media_type: str
     source_url: str | None = None
+    # An input a consumer rewrites in place must stay a private copy; the
+    # default shares bytes with the stored Artifact instead.
+    mutable: bool = False
     start_seconds: float | None = None
     end_seconds: float | None = None
     duration_seconds: float | None = None
+    playback_rate: float = 1.0
     original_sound: str = "preserve"
     location: Mapping[str, Any] | None = None
     overlays: tuple[Mapping[str, Any], ...] = ()
@@ -1998,6 +2448,11 @@ class _FrozenAudioTrack:
     max_duration_seconds: float
     gain_db: float
     pan: float
+    # Always taken from creation.role (required in the model); no default
+    # so this cannot drift from the mixer's legacy-dict narration fallback.
+    role: str
+    fade_in_seconds: float = 0.0
+    fade_out_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -2017,7 +2472,9 @@ class _ResolvedExecution:
     read_set: tuple[dict[str, Any], ...]
     source_selections: tuple[dict[str, Any], ...]
     audio_tracks: tuple[_FrozenAudioTrack, ...] = ()
+    speech_windows: tuple[tuple[float, float], ...] = ()
     color_grade: str = ""
+    replace_native_audio: bool = False
 
 
 def _stable_id(prefix: str, project_id: str, key: str) -> str:
@@ -2087,7 +2544,7 @@ def _require_real_directory(path: Path) -> None:
         raise StorageIntegrityError(
             f"Runtime task-work 父目录不存在: {path}",
         ) from exc
-    if stat.S_ISLNK(path_stat.st_mode) or not stat.S_ISDIR(path_stat.st_mode):
+    if is_link_stat(path_stat) or not stat.S_ISDIR(path_stat.st_mode):
         raise StorageIntegrityError(f"Runtime task-work 路径不安全: {path}")
 
 
@@ -2114,6 +2571,26 @@ def _ensure_real_directory_chain(root: Path, *segments: str) -> Path:
         _require_real_directory(child)
         current = child
     return current
+
+
+def _ensure_task_work_dir(project_root: Path, task_id: str) -> Path:
+    """Allocate one task's scratch and baseline the reclaim sweep for it.
+
+    Allocation is where a baseline has to be recorded: a Project can arrive
+    through creation, copy, an archive import or an example install, and only
+    this path is guaranteed to run before the first byte of scratch.  The
+    stamp is idempotent and stays later than whatever the Project came with,
+    so imported leftovers keep their protected-history treatment.
+    """
+
+    work_dir = _ensure_real_directory_chain(
+        project_root,
+        "runtime",
+        "task-work",
+        task_id,
+    )
+    stamp_scratch_baseline(Path(project_root))
+    return work_dir
 
 
 def _indexed_version(
@@ -2224,8 +2701,50 @@ def _motion_document_matches_text(html: str, text: str) -> bool:
     needle = re.sub(r"\s+", "", text)
     if not needle:
         return True
-    plain = re.sub(r"<[^>]+>", "", html)
+    # Blueprint documents commonly split copy into per-character spans and
+    # represent spaces as ``&nbsp;``. Compare the browser-visible text, not
+    # the raw entity spelling, or valid waterfall titles silently fall back
+    # to the legacy pet-OS renderer.
+    plain = unescape(re.sub(r"<[^>]+>", "", html))
     return needle in re.sub(r"\s+", "", plain)
+
+
+def _caption_fallback_style_kwargs(
+    overlay: Mapping[str, Any],
+) -> dict[str, Any]:
+    """What the last-resort caption template must burn in for one overlay.
+
+    A compose-time fallback is still the final cut: when the user picked a
+    style pack, a plain white bar under a description that says 综艺花字 would
+    recreate exactly the mismatch the subtitle style route removes.  The same
+    reasoning covers the entrance triple, so a caption that carries its own
+    ``caption_animation=`` pick keeps it here instead of dropping back to the
+    pack's signature motion — the field report this answers was "the animation
+    setting did nothing", which was really the fallback ignoring the pick.
+    Nothing picked hands back no kwargs, so the historical document is
+    reproduced byte-for-byte (``render_caption_template`` defaults *are* the
+    legacy look).
+    """
+
+    pack_id = str(overlay.get("subtitle_template") or "") or None
+    style = overlay.get("subtitle_style")
+    style_map = dict(style) if isinstance(style, Mapping) and style else None
+    stamped = overlay.get("caption_animation")
+    stamp_map = (
+        dict(stamped) if isinstance(stamped, Mapping) and stamped else None
+    )
+    if pack_id is None and style_map is None and stamp_map is None:
+        return {}
+    kwargs: dict[str, Any] = {
+        "typography": subtitle_pack_typography(pack_id),
+    }
+    if style_map is not None:
+        kwargs["style"] = style_map
+    animation = stamp_map or subtitle_pack_animation(pack_id)
+    kwargs["entrance"] = str(animation["entrance"])
+    kwargs["exit"] = str(animation["exit"])
+    kwargs["loop"] = bool(animation["loop"])
+    return kwargs
 
 
 def _motion_document_payload(
@@ -2294,6 +2813,13 @@ def _edit_overlays(
         ),
         key=lambda candidate: (candidate.z_index, candidate.element_id),
     )
+    compiled = compile_informal_launch_captions(
+        timeline,
+        _canvas_size(
+            project.settings.aspect_ratio,
+            project.settings.resolution,
+        ),
+    )
     result: list[Mapping[str, Any]] = []
     for overlay in overlays:
         intersection_start = max(
@@ -2302,22 +2828,67 @@ def _edit_overlays(
         )
         intersection_end = min(element.span.end_tick, overlay.span.end_tick)
         motion = overlay.creation.motion
+        location = overlay.location
+        template_fields: dict[str, str] = {}
+        if overlay.element_id in compiled:
+            motion, location = compiled[overlay.element_id]
+            template_fields["caption_template"] = "informal_launch"
+            # Invalidate only this template's old forced-preset renders.
+            # Generic subtitle projects retain their existing cache keys.
+            template_fields["caption_renderer"] = "authored-v1"
+        # This caption's own motion pick, resolved while the model is still
+        # here: the compose worker only sees this dumped line, and the
+        # last-resort caption template would otherwise replay the pack's
+        # signature instead of what the user chose.  Absent for captions this
+        # pipeline never drew (and for the 发布会 template, which owns its
+        # lettering), so an untouched project keeps the fingerprint it had.
+        caption_animation = (
+            None
+            if template_fields
+            else caption_animation_for_compose(
+                motion,
+                project.settings.subtitle_template,
+                caption_animation_override(project.settings),
+            )
+        )
         result.append(
             {
+                **template_fields,
                 # Fixed fallback styling tag: overlay roles derive from
                 # data (non-empty text = caption).  vibe="summary" is the
                 # migrated interview_summary presentation and keeps the
                 # interview card fallback instead of the pet-OS bubble.
+                # Pet-OS bubble (with animal emoji) is only used when the
+                # project content_type is "pets"; otherwise fall back to
+                # the plain interview_summary card style.
                 "kind": (
-                    "interview_summary"
-                    if overlay.creation.vibe == "summary"
-                    else "pet_os"
+                    "pet_os"
+                    if overlay.creation.vibe != "summary"
+                    and project.settings.content_type == "pets"
+                    else "interview_summary"
                 ),
                 "text": overlay.creation.text,
                 "vibe": overlay.creation.vibe,
+                # Per-project subtitle-bar overrides (colour / font size /
+                # outline).  Consumed by the deterministic plain-subtitle
+                # renderer; designed motion documents ignore it.
+                "subtitle_style": (
+                    project.settings.subtitle_style.model_dump(mode="json")
+                    if project.settings.subtitle_style is not None
+                    else None
+                ),
+                # The style pack belongs in the render fingerprint too: an
+                # overlay without a motion document still burns the pack's
+                # typography into the last-resort PNG.
+                "subtitle_template": project.settings.subtitle_template,
+                **(
+                    {"caption_animation": caption_animation}
+                    if caption_animation is not None
+                    else {}
+                ),
                 "location": (
-                    overlay.location.model_dump(mode="json")
-                    if overlay.location is not None
+                    location.model_dump(mode="json")
+                    if location is not None
                     else None
                 ),
                 "motion": (
@@ -2464,6 +3035,386 @@ def _validate_contiguous_edit_elements(
         previous_id = element.element_id
 
 
+EDIT_RECONCILIATION_LEDGER = ".edit-source-reconciliation.json"
+
+
+@dataclass(frozen=True, slots=True)
+class EditTimelineReconciliationReport:
+    """What one background Edit pass took on."""
+
+    scanned_projects: int = 0
+    reconciled_projects: int = 0
+    failed_projects: int = 0
+    failures: tuple[str, ...] = ()
+
+
+def _project_document_stamp(project_root: Path) -> tuple[int, int] | None:
+    """``(mtime_ns, size)`` of one ``project.json``, or None when unreadable."""
+
+    try:
+        info = (project_root / "project.json").stat()
+    except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size)
+
+
+def _reconcile_one_project(services: Any, project_id: str) -> bool:
+    """Cap one Project's live Edit chains, committing only what moved."""
+
+    base = services.projects.read(project_id)
+    candidate = base.project.model_dump(mode="json")
+    file_store = AssetFileStore(services.projects.project_root(project_id))
+    changed = False
+    for timeline_id in (candidate.get("timelines") or {}).get("items", {}):
+        # A ``snapshot:`` timeline is frozen history: an Edit cut inside it
+        # records what was once true, and rewriting it would edit the past.
+        if str(timeline_id).startswith("snapshot:"):
+            continue
+        if _trim_edit_chain(
+            candidate,
+            project=base.project,
+            file_store=file_store,
+            target_ref=str(timeline_id),
+        ):
+            changed = True
+    if not changed:
+        return False
+    services.commits.commit(
+        base=base,
+        candidate=candidate,
+        origin=ChangeOrigin.RUNTIME_TASK,
+        review_policy=ReviewPolicy.AUTO_FIX,
+        caused_by_request_id=(
+            f"edit-source-reconcile:{project_id}:"
+            f"{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
+        ),
+    )
+    return True
+
+
+def reconcile_edit_timelines_across_projects(
+    services: Any,
+    *,
+    budget: "SweepBudget | None" = None,
+) -> EditTimelineReconciliationReport:
+    """Cap every Project's Edit chain at its media, without being asked.
+
+    Composing is the natural moment to notice that a cut claims more footage
+    than its file holds, but waiting for one leaves the plan page measuring
+    232 s against a player that says 81.9 s for as long as nobody exports --
+    and a person who just upgraded sees that contradiction on the first
+    look. This pass runs in the post-startup maintenance window instead.
+
+    One ``stat`` per Project decides whether its document moved since the
+    last look, so a healthy install pays a read only for Projects that
+    changed and the identity-only startup sweep the load work just settled
+    on stays that way. ``snapshot:`` timelines are frozen history and are
+    left alone; a Project that cannot be read is reported and skipped
+    rather than ending the pass.
+    """
+
+    ledger_store = AtomicJsonRecordStore(
+        Path(services.root) / EDIT_RECONCILIATION_LEDGER,
+        None,
+    )
+    try:
+        stored = ledger_store.read_or_none()
+    except Exception:  # noqa: BLE001 - a lost ledger only costs one re-read
+        stored = None
+    ledger: dict[str, Any] = stored if isinstance(stored, dict) else {}
+    scanned = 0
+    reconciled = 0
+    failed = 0
+    failures: list[str] = []
+    for project_id in services.projects.discover_project_ids():
+        if budget is not None and not budget.has_room():
+            break
+        project_root = Path(services.projects.project_root(project_id))
+        stamp = _project_document_stamp(project_root)
+        if stamp is None:
+            continue
+        seen = ledger.get(project_id)
+        if isinstance(seen, dict) and seen.get("sourceStamp") == list(stamp):
+            continue
+        scanned += 1
+        try:
+            changed = _reconcile_one_project(services, project_id)
+        except (
+            Exception
+        ) as error:  # noqa: BLE001 - one Project must not stop the pass
+            failures.append(f"{project_id}: {type(error).__name__}: {error}")
+            failed += 1
+            continue
+        # Record the document as it now stands -- a commit moved it.
+        ledger[project_id] = {
+            "sourceStamp": list(
+                _project_document_stamp(project_root) or stamp,
+            ),
+        }
+        if changed:
+            reconciled += 1
+            logger.warning(
+                "edit timelines capped to measured media: project=%s",
+                project_id,
+            )
+    try:
+        ledger_store.write(ledger)
+    except OSError as error:
+        logger.warning(
+            "edit reconciliation ledger cannot be written: %s",
+            error,
+        )
+    return EditTimelineReconciliationReport(
+        scanned_projects=scanned,
+        reconciled_projects=reconciled,
+        failed_projects=failed,
+        failures=tuple(failures),
+    )
+
+
+def _measured_output_seconds(spec: LocalMediaExecutionSpec) -> float | None:
+    """The rendered film's own length, falling back to the planned one.
+
+    The plan's expected duration is what the Timeline asked for, which is not
+    what the file is whenever a source came up short.  Recording the request
+    instead of the result leaves an artifact whose row promises 232 s while
+    the bytes hold 81.9 s, and every later reader that trusts the row --
+    export packaging, the interactive bundle, a reuse check -- inherits the
+    lie.  A file that cannot be probed keeps the planned number rather than
+    publishing a null duration.
+    """
+
+    try:
+        probe = probe_media(os.fspath(spec.output_path))
+    except (MediaProbeError, OSError) as error:
+        logger.warning(
+            "composed duration probe failed, keeping planned duration: %s",
+            error,
+        )
+        return spec.expected_duration_seconds
+    seconds = probe.duration_seconds
+    if not seconds or seconds <= 0:
+        return spec.expected_duration_seconds
+    return round(float(seconds), 3)
+
+
+def _is_edit_chain_element(element: Any) -> bool:
+    """Whether one raw element is an enabled Edit cut reading a source row."""
+
+    if not isinstance(element, dict) or not element.get("enabled"):
+        return False
+    creation = element.get("creation")
+    render_source = element.get("render_source")
+    return bool(
+        isinstance(creation, dict)
+        and creation.get("type") == "edit"
+        and isinstance(element.get("span"), dict)
+        and isinstance(render_source, dict)
+        and render_source.get("type") == "source_asset_version"
+        and isinstance(render_source.get("version_id"), str),
+    )
+
+
+def _measured_source_seconds(
+    project: Project,
+    file_store: AssetFileStore,
+    raw_version: dict[str, Any],
+    version_id: str,
+) -> float | None:
+    """One source's real length, probing the file when the row carries none.
+
+    Uploads stamp ``duration_seconds`` only for recorded takes, so a person's
+    own footage arrives with no length at all.  Every check that then asks
+    "does this cut fit" answers yes by default, and the runner learns the
+    truth only by reading past end of file and stopping early.  The probe is
+    paid once and written back onto the version row, so a later pass costs
+    arithmetic instead of another subprocess.
+    """
+
+    recorded = raw_version.get("duration_seconds")
+    if (
+        isinstance(recorded, (int, float))
+        and not isinstance(recorded, bool)
+        and recorded > 0
+    ):
+        return float(recorded)
+    if not isinstance(raw_version.get("file_id"), str):
+        return None
+    try:
+        indexed, _version = _indexed_version(
+            project,
+            version_id,
+            require_artifact=False,
+        )
+    except (ConflictError, StorageIntegrityError):
+        return None
+    if indexed is None:
+        return None
+    try:
+        probe = probe_media(
+            os.fspath(file_store.resolve_verified_path(indexed)),
+        )
+    except (MediaProbeError, OSError) as error:
+        logger.warning(
+            "source duration probe failed: version=%s error=%s",
+            version_id,
+            error,
+        )
+        return None
+    seconds = probe.duration_seconds
+    if not seconds or seconds <= 0:
+        return None
+    raw_version["duration_seconds"] = round(float(seconds), 3)
+    return float(seconds)
+
+
+def _trim_edit_chain(
+    candidate: dict[str, Any],
+    *,
+    project: Project,
+    file_store: AssetFileStore,
+    target_ref: str,
+) -> bool:
+    """Cap every Edit span at what its media actually is, in place.
+
+    An Edit Element states the same length twice -- the span it occupies in
+    the film, and the source range cut from the media -- and both are written
+    from the script's prose.  When the upload is shorter than the prose, the
+    two rows still agree with each other, so nothing in the document
+    contradicts them; only the rendered file does.  The field case behind
+    this: a clip described as three minutes kept ``duration_tick=180000``
+    against 29.9 s of footage, so the plan page showed 03:00 + 00:52 while
+    the player measured 1:21 on the same artifact.
+
+    The shrink itself is delegated to :func:`reconcile_candidate_span`, the
+    path an s2v clip already takes when its provider delivers less footage
+    than planned: it pulls every element starting at or after the old end
+    forward, which is what keeps the layout in the one shape
+    :func:`_validate_contiguous_edit_elements` accepts.  Shorter media is
+    therefore repaired with a motion rule the pipeline already guarantees,
+    not a second one invented here.
+    """
+
+    timelines = (candidate.get("timelines") or {}).get("items")
+    raw_versions = (candidate.get("assets") or {}).get("source_versions_by_id")
+    if not isinstance(timelines, dict) or not isinstance(raw_versions, dict):
+        return False
+    stripped = target_ref.partition(":")[2] or target_ref
+    timeline = timelines.get(stripped) or timelines.get(target_ref)
+    elements = (
+        timeline.get("elements_by_id") if isinstance(timeline, dict) else None
+    )
+    if not isinstance(elements, dict):
+        return False
+    ticks_per_second = float(
+        timeline.get("ticks_per_second") or DEFAULT_TIMELINE_TICKS_PER_SECOND,
+    )
+
+    def ceiling_of(version_id: str) -> int | None:
+        raw_version = raw_versions.get(version_id)
+        if not isinstance(raw_version, dict):
+            return None
+        seconds = _measured_source_seconds(
+            project,
+            file_store,
+            raw_version,
+            version_id,
+        )
+        if seconds is None:
+            return None
+        return round(seconds * ticks_per_second)
+
+    changed = False
+    ordered = sorted(
+        (
+            (element_id, element)
+            for element_id, element in elements.items()
+            if _is_edit_chain_element(element)
+        ),
+        key=lambda item: int(item[1]["span"].get("start_tick") or 0),
+    )
+    for element_id, element in ordered:
+        span = element["span"]
+        render_source = element["render_source"]
+        planned_duration = int(span.get("duration_tick") or 0)
+        if planned_duration <= 0:
+            continue
+        source_in = int(render_source.get("source_in_tick") or 0)
+        rate = float(render_source.get("playback_rate") or 1.0)
+        ceiling = ceiling_of(str(render_source.get("version_id")))
+        if ceiling is None:
+            continue
+        wanted_out = source_in + round(planned_duration * rate)
+        declared_out = render_source.get("source_out_tick")
+        planned_out = (
+            min(wanted_out, declared_out)
+            if isinstance(declared_out, int)
+            else wanted_out
+        )
+        if planned_out <= ceiling:
+            continue
+        # Never below one tick: a source that starts past the end of the
+        # media stays a beat rather than collapsing into a zero-length
+        # range the schema rejects.
+        trimmed_out = max(source_in + 1, ceiling)
+        render_source["source_out_tick"] = trimmed_out
+        changed = (
+            reconcile_candidate_span(
+                candidate,
+                element_id=element_id,
+                actual_duration_seconds=(
+                    (trimmed_out - source_in) / rate / ticks_per_second
+                ),
+            )
+            or changed
+        )
+    return changed
+
+
+def reconcile_edit_source_durations(
+    services: Any,
+    *,
+    base: ProjectSnapshot,
+    project_id: str,
+    target_ref: str,
+    idempotency_key: str,
+) -> ProjectSnapshot:
+    """Publish the trimmed Edit chain when the media is shorter than the plan.
+
+    Runs ahead of resolution on every local compose, so the Timeline, the
+    rendered file and the rough-cut strip answer with one number.  The
+    correction is an ordinary commit: it carries the composing request's
+    idempotency key, so a retry replays it instead of stacking generations,
+    and a document that already fits its media costs nothing but the read
+    the caller already holds.
+    """
+
+    candidate = base.project.model_dump(mode="json")
+    file_store = AssetFileStore(services.projects.project_root(project_id))
+    if not _trim_edit_chain(
+        candidate,
+        project=base.project,
+        file_store=file_store,
+        target_ref=target_ref,
+    ):
+        return base
+    commit = services.commits.commit(
+        base=base,
+        candidate=candidate,
+        origin=ChangeOrigin.RUNTIME_TASK,
+        review_policy=ReviewPolicy.AUTO_FIX,
+        caused_by_request_id=idempotency_key,
+    )
+    logger.warning(
+        "edit timeline capped to source media: project=%s target=%s "
+        "generation=%s",
+        _log_safe(project_id),
+        target_ref,
+        commit.snapshot.generation,
+    )
+    return commit.snapshot
+
+
 def _edit_motion_overlays(
     project: Project,
     timeline: Timeline,
@@ -2601,6 +3552,28 @@ def _append_motion_clip_input(
     durations.append(span_seconds)
 
 
+def _resolved_fade_seconds(
+    creation: AudioCreation,
+    span_seconds: float,
+) -> tuple[float, float]:
+    """Fades are the agent's creative call; an unset value adapts to the
+    span so a short bgm segment is not swallowed by its ramps."""
+
+    default_fade = (
+        min(_BGM_DEFAULT_FADE_SECONDS, span_seconds / 4)
+        if creation.role == "bgm"
+        else 0.0
+    )
+    return (
+        creation.fade_in_seconds
+        if creation.fade_in_seconds is not None
+        else default_fade,
+        creation.fade_out_seconds
+        if creation.fade_out_seconds is not None
+        else default_fade,
+    )
+
+
 def _timeline_execution(
     *,
     project: Project,
@@ -2664,7 +3637,6 @@ def _timeline_execution(
         end_seconds: float | None = None
         if isinstance(element.creation, EditCreation):
             assert isinstance(render_source, SourceVersionRenderSource)
-            assert not isinstance(render_source, ArtifactVersionRenderSource)
             assert render_source.source_out_tick is not None
             start_seconds = (
                 render_source.source_in_tick / timeline.ticks_per_second
@@ -2701,9 +3673,17 @@ def _timeline_execution(
                 duration_seconds=version.duration_seconds,
                 start_seconds=start_seconds,
                 end_seconds=end_seconds,
+                playback_rate=(
+                    render_source.playback_rate
+                    if isinstance(element.creation, EditCreation)
+                    else 1.0
+                ),
                 original_sound=(
                     element.creation.original_sound
                     if isinstance(element.creation, EditCreation)
+                    else "mute"
+                    if getattr(element.creation, "generate_audio", True)
+                    is False
                     else "preserve"
                 ),
                 location=(
@@ -2780,6 +3760,9 @@ def _timeline_execution(
             if version.file_id is not None
             else None
         )
+        span_seconds = element.span.duration_tick / timeline.ticks_per_second
+        role = creation.role
+        fade_in, fade_out = _resolved_fade_seconds(creation, span_seconds)
         audio_tracks.append(
             _FrozenAudioTrack(
                 element_id=element.element_id,
@@ -2797,11 +3780,12 @@ def _timeline_execution(
                 offset_seconds=(
                     element.span.start_tick / timeline.ticks_per_second
                 ),
-                max_duration_seconds=(
-                    element.span.duration_tick / timeline.ticks_per_second
-                ),
+                max_duration_seconds=span_seconds,
                 gain_db=creation.gain_db,
                 pan=creation.pan,
+                role=role,
+                fade_in_seconds=fade_in,
+                fade_out_seconds=fade_out,
             ),
         )
         read_set.append(
@@ -2812,6 +3796,7 @@ def _timeline_execution(
                 version.checksum,
             ),
         )
+    speech_windows = _timeline_speech_windows(timeline) if audio_tracks else ()
     return _ResolvedExecution(
         command=command,
         target_ref=target_ref,
@@ -2839,8 +3824,35 @@ def _timeline_execution(
         read_set=tuple(read_set),
         source_selections=tuple(selections),
         audio_tracks=tuple(audio_tracks),
+        speech_windows=speech_windows,
         color_grade=timeline.color_grade,
+        replace_native_audio=informal_launch_uses_uploaded_bgm(
+            project,
+            timeline,
+        ),
     )
+
+
+def _timeline_speech_windows(
+    timeline: Timeline,
+) -> tuple[tuple[float, float], ...]:
+    """Explicit S2V voice intervals; free-form narrative is not time data.
+
+    The mixer separately ducks BGM from actual composed audio levels, so R2V
+    needs no inferred timestamps from text or retired authoring structures.
+    """
+
+    windows: list[tuple[float, float]] = []
+    for element in timeline.elements_by_id.values():
+        if not element.enabled:
+            continue
+        creation = element.creation
+        element_start = element.span.start_tick / timeline.ticks_per_second
+        element_end = element.span.end_tick / timeline.ticks_per_second
+        if isinstance(creation, S2VCreation):
+            windows.append((element_start, element_end))
+            continue
+    return tuple(sorted(windows))
 
 
 def _resolve_execution(
@@ -2922,7 +3934,33 @@ def _resolved_fingerprint(resolved: _ResolvedExecution) -> str:
             # v4: html_js overlays no longer receive the legacy
             # viewport-safety CSS injection whose wildcard font overrides
             # stomped the blueprint clamps in the composite only.
-            "rendererVersion": 4,
+            # v5: subtitle fallback box height increased (0.18→0.25),
+            # padding consistency fix in PIL/interview-summary renderers,
+            # keyword overlay max_edge_contact aligned with design-time.
+            # v6: caption safety fallback now uses element's actual location
+            # dimensions for font sizing; edge contact threshold aligned
+            # with design-time text card budget (1.0).
+            # v7: static_capsule blueprint uses dynamic _caption_font_css()
+            # instead of fixed font-size:24vh; cinematic colorbalance
+            # preset fixed (invalid sm → valid rs/gs/bs channels).
+            # v8: caption blueprint font size scaled inversely by overlay
+            # box height so apparent canvas-relative size stays consistent
+            # across overlays with very different box dimensions.
+            # v9: Edit playback_rate retimes both picture and source sound;
+            # segment and transition durations now stay on Timeline time.
+            # v10: loudnorm accepts FFmpeg progress logs after its JSON;
+            # old unnormalized deliveries must not be reused after the fix.
+            # v11: ordinary and safety-fallback captions use borderless
+            # typography, including the last-resort PNG renderer.
+            # v12: the subtitle style pack is drawn, not just suggested —
+            # caption templates paint the pack's typography, plate, glow and
+            # entrance/exit triple, and the fallback PNG agrees with it.
+            "rendererVersion": 12,
+            **(
+                {"informalLaunchAudio": "uploaded-bgm-only-v1"}
+                if resolved.replace_native_audio
+                else {}
+            ),
             "targetRef": resolved.target_ref,
             "inputs": [
                 {
@@ -2937,6 +3975,7 @@ def _resolved_fingerprint(resolved: _ResolvedExecution) -> str:
                     "sourceRef": item.source_ref,
                     "start": item.start_seconds,
                     "end": item.end_seconds,
+                    "playbackRate": item.playback_rate,
                     "originalSound": item.original_sound,
                     "location": item.location,
                     "overlays": [
@@ -2982,9 +4021,23 @@ def _resolved_fingerprint(resolved: _ResolvedExecution) -> str:
                             "maxDuration": track.max_duration_seconds,
                             "gainDb": track.gain_db,
                             "pan": track.pan,
+                            "role": track.role,
+                            "fadeIn": track.fade_in_seconds,
+                            "fadeOut": track.fade_out_seconds,
                         }
                         for track in resolved.audio_tracks
                     ],
+                    "speechWindows": [
+                        list(window) for window in resolved.speech_windows
+                    ],
+                    **(
+                        {"bgmDuckingVersion": 1}
+                        if any(
+                            track.role == "bgm"
+                            for track in resolved.audio_tracks
+                        )
+                        else {}
+                    ),
                 }
                 if resolved.audio_tracks
                 else {}
@@ -3096,11 +4149,17 @@ def _materialized_overlay(
     if overlay is None:
         return None
     motion = overlay.get("motion")
-    if not isinstance(motion, Mapping) or motion.get("html"):
+    if not isinstance(motion, Mapping):
         return overlay
+    resolved = _materialized_motion(project, file_store, motion)
+    if overlay.get("caption_template") == "informal_launch":
+        resolved = {
+            **resolved,
+            "html": normalize_informal_launch_html(str(resolved["html"])),
+        }
     return {
         **overlay,
-        "motion": _materialized_motion(project, file_store, motion),
+        "motion": resolved,
     }
 
 
@@ -3118,7 +4177,14 @@ class FileLocalMediaExecutionService:
             raise ValueError("max_output_bytes must be positive")
         self.services = services
         self.runner = runner or FfmpegLocalMediaRunner()
-        self.executions = ProjectExecutionStore(services.root)
+        from services.file_agent_runtime.manual_regeneration_hold import (
+            HoldAwareExecutionStore,
+        )
+
+        self.executions = HoldAwareExecutionStore(
+            services.root,
+            on_task_terminal=terminal_release_listener(services),
+        )
         self.max_output_bytes = max_output_bytes
         self._closed = False
 
@@ -3202,6 +4268,22 @@ class FileLocalMediaExecutionService:
                     self.services.projects.read,
                     project_id,
                 )
+        if command_value in {
+            CreatorCommandType.EXECUTE_EDIT,
+            CreatorCommandType.COMPOSE_FINAL_VIDEO,
+        }:
+            # Cap the Edit chain at the media before resolving the plan: the
+            # runner reads source ranges and stops at end of file, so an
+            # over-long span resolves into a film shorter than the Timeline
+            # claims and the plan page then shows both numbers at once.
+            base = await asyncio.to_thread(
+                reconcile_edit_source_durations,
+                self.services,
+                base=base,
+                project_id=project_id,
+                target_ref=target_ref,
+                idempotency_key=idempotency_key,
+            )
         resolved = await asyncio.to_thread(
             _resolve_execution,
             snapshot=base,
@@ -3223,7 +4305,7 @@ class FileLocalMediaExecutionService:
         )
         logger.info(
             "local_media execute: project=%s task=%s command=%s",
-            project_id,
+            _log_safe(project_id),
             ids["task_id"],
             command_value.value,
         )
@@ -3279,7 +4361,11 @@ class FileLocalMediaExecutionService:
             )
             total_elements = _render_element_total(spec.inputs)
             if spec.on_element_done is not None and total_elements > 0:
-                spec.on_element_done(0, total_elements)
+                await asyncio.to_thread(
+                    spec.on_element_done,
+                    0,
+                    total_elements,
+                )
             runner_output = await self.runner.render(spec)
             published_result = await asyncio.to_thread(
                 self._materialize_and_publish,
@@ -3342,6 +4428,7 @@ class FileLocalMediaExecutionService:
                 ids,
                 "LOCAL_MEDIA_EXECUTION_FAILED",
                 message=str(exc),
+                error=exc,
             )
             raise
         except AssetFileError as exc:
@@ -3350,6 +4437,7 @@ class FileLocalMediaExecutionService:
                 ids,
                 "LOCAL_MEDIA_EXECUTION_FAILED",
                 message=str(exc),
+                error=exc,
             )
             raise StorageIntegrityError(str(exc)) from exc
         except Exception as exc:
@@ -3358,6 +4446,7 @@ class FileLocalMediaExecutionService:
                 ids,
                 "LOCAL_MEDIA_EXECUTION_FAILED",
                 message=str(exc),
+                error=exc,
             )
             raise StorageIntegrityError(f"本地媒体执行失败: {exc}") from exc
 
@@ -3512,7 +4601,10 @@ class FileLocalMediaExecutionService:
         }
 
         def claim_sync():
-            with self.services.projects.lifecycle_lock(task.project_id):
+            with self.services.projects.lifecycle_lock(
+                task.project_id,
+                shared=True,
+            ):
                 self.services.projects.read(task.project_id)
                 project_root = self.services.projects.project_root(
                     task.project_id,
@@ -3584,6 +4676,7 @@ class FileLocalMediaExecutionService:
                             "sourceUrl": item.source_url,
                             "start": item.start_seconds,
                             "end": item.end_seconds,
+                            "playbackRate": item.playback_rate,
                         }
                         for item in resolved.inputs
                     ],
@@ -3614,12 +4707,7 @@ class FileLocalMediaExecutionService:
         project_root = self.services.projects.project_root(
             base.project.project_id,
         )
-        work_dir = _ensure_real_directory_chain(
-            project_root,
-            "runtime",
-            "task-work",
-            task.task_id,
-        )
+        work_dir = _ensure_task_work_dir(project_root, task.task_id)
         input_dir = _ensure_real_directory_chain(work_dir, "inputs")
         file_store = AssetFileStore(project_root)
         local_inputs: list[LocalMediaInput] = []
@@ -3651,13 +4739,27 @@ class FileLocalMediaExecutionService:
                 if destination.exists():
                     raise StorageIntegrityError("Task input scratch 已存在")
                 if frozen.indexed is not None:
-                    with (
-                        file_store.open_verified(frozen.indexed) as source,
-                        destination.open("xb") as target,
-                    ):
-                        shutil.copyfileobj(source, target, length=1024 * 1024)
-                        target.flush()
-                        os.fsync(target.fileno())
+                    # Task inputs are the Project's own immutable Artifacts, so
+                    # a hard link is the same bytes without doubling them on
+                    # disk; only an input a consumer must write to stays a
+                    # private copy.
+                    linked = not frozen.mutable and link_asset_into_scratch(
+                        file_store,
+                        frozen.indexed,
+                        destination,
+                    )
+                    if not linked:
+                        with (
+                            file_store.open_verified(frozen.indexed) as source,
+                            destination.open("xb") as target,
+                        ):
+                            shutil.copyfileobj(
+                                source,
+                                target,
+                                length=1024 * 1024,
+                            )
+                            target.flush()
+                            os.fsync(target.fileno())
                 elif frozen.source_url is not None:
                     source_version = (
                         base.project.assets.source_versions_by_id.get(
@@ -3696,10 +4798,12 @@ class FileLocalMediaExecutionService:
                     checksum=frozen.checksum,
                     media_type=frozen.media_type,
                     path=destination,
+                    mutable=frozen.mutable,
                     source_ref=frozen.source_ref,
                     start_seconds=frozen.start_seconds,
                     end_seconds=frozen.end_seconds,
                     duration_seconds=frozen.duration_seconds,
+                    playback_rate=frozen.playback_rate,
                     original_sound=frozen.original_sound,
                     location=frozen.location,
                     overlays=tuple(
@@ -3769,6 +4873,9 @@ class FileLocalMediaExecutionService:
                     "max_duration_seconds": track.max_duration_seconds,
                     "gain_db": track.gain_db,
                     "pan": track.pan,
+                    "role": track.role,
+                    "fade_in_seconds": track.fade_in_seconds,
+                    "fade_out_seconds": track.fade_out_seconds,
                 },
             )
 
@@ -3790,9 +4897,10 @@ class FileLocalMediaExecutionService:
                         },
                     },
                 )
-            except ExecutionStateConflict:
+            except (ExecutionStateConflict, LockTimeoutError):
                 # Cancellation or another terminal transition won the Runtime
-                # lock; the renderer will observe that state before import.
+                # lock, or a Project writer delayed this optional progress
+                # update. Keep rendering; import rechecks authoritative state.
                 return
 
         spec = LocalMediaExecutionSpec(
@@ -3808,7 +4916,9 @@ class FileLocalMediaExecutionService:
             canvas_size=resolved.canvas_size,
             on_element_done=on_element_done,
             audio_tracks=tuple(local_audio_tracks),
+            speech_windows=resolved.speech_windows,
             color_grade=resolved.color_grade,
+            replace_native_audio=resolved.replace_native_audio,
         )
         AtomicJsonRecordStore(work_dir / "spec.json").write(
             {
@@ -3817,6 +4927,7 @@ class FileLocalMediaExecutionService:
                 "targetRef": resolved.target_ref,
                 "inputGeneration": base.generation,
                 "inputEtag": base.etag,
+                "replaceNativeAudio": resolved.replace_native_audio,
                 "inputs": [
                     {
                         "versionId": item.version_id,
@@ -3825,6 +4936,7 @@ class FileLocalMediaExecutionService:
                         "path": item.path.relative_to(project_root).as_posix(),
                         "start": item.start_seconds,
                         "end": item.end_seconds,
+                        "playbackRate": item.playback_rate,
                         "originalSound": item.original_sound,
                         "location": item.location,
                         "overlays": [dict(o) for o in item.overlays],
@@ -3845,8 +4957,14 @@ class FileLocalMediaExecutionService:
                         "maxDuration": item["max_duration_seconds"],
                         "gainDb": item["gain_db"],
                         "pan": item["pan"],
+                        "role": item["role"],
+                        "fadeIn": item["fade_in_seconds"],
+                        "fadeOut": item["fade_out_seconds"],
                     }
                     for item in local_audio_tracks
+                ],
+                "speechWindows": [
+                    list(window) for window in resolved.speech_windows
                 ],
             },
         )
@@ -3865,7 +4983,7 @@ class FileLocalMediaExecutionService:
             output_stat = spec.output_path.lstat()
         except FileNotFoundError as exc:
             raise ValidationError("本地媒体 runner 未生成 output.mp4") from exc
-        if spec.output_path.is_symlink() or not stat.S_ISREG(
+        if is_link_path(spec.output_path) or not stat.S_ISREG(
             output_stat.st_mode,
         ):
             raise StorageIntegrityError("本地媒体输出不是普通文件")
@@ -3948,6 +5066,10 @@ class FileLocalMediaExecutionService:
             "runId": task.run_id,
             "transactionId": ids["transaction_id"],
             "commandType": resolved.command.value,
+            "selfReviewEnabled": (
+                resolved.command is CreatorCommandType.COMPOSE_FINAL_VIDEO
+                and is_self_review_enabled()
+            ),
             "targetRef": resolved.target_ref,
             "indexedFile": indexed.model_dump(mode="json"),
             "artifactVersion": artifact.model_dump(mode="json"),
@@ -4242,6 +5364,7 @@ class FileLocalMediaExecutionService:
         code: str,
         *,
         message: str | None = None,
+        error: BaseException | None = None,
     ) -> None:
         try:
             task = await asyncio.to_thread(
@@ -4251,6 +5374,23 @@ class FileLocalMediaExecutionService:
             )
         except RecordNotFoundError:
             return
+        report = report_error(
+            component="local-media-execution",
+            code=code,
+            message=message or code,
+            error=error,
+            details={
+                "projectId": project_id,
+                "taskId": task.task_id,
+                "runId": ids.get("run_id"),
+            },
+            projectId=project_id,
+            taskId=task.task_id,
+            runId=ids.get("run_id"),
+        )
+        failure = {
+            key: value for key, value in report.items() if value is not None
+        }
         if task.status is TaskStatus.RUNNING:
             try:
                 await asyncio.to_thread(
@@ -4260,7 +5400,7 @@ class FileLocalMediaExecutionService:
                     event_id=ids["attempt_failed_event_id"],
                     attempt_id=ids["attempt_id"],
                     status=TaskAttemptStatus.FAILED,
-                    error={"code": code, "message": message or code},
+                    error=failure,
                 )
             except ExecutionStateConflict:
                 pass
@@ -4345,9 +5485,24 @@ class FileLocalMediaExecutionService:
                     pass
                 recovered.append(task.task_id)
                 continue
+            report = report_error(
+                component="local-media-execution",
+                code="LOCAL_MEDIA_PROCESS_RESTARTED",
+                message="进程重启前本地媒体执行未形成可收敛结果",
+                retryable=True,
+                details={
+                    "projectId": project_id,
+                    "taskId": task.task_id,
+                    "runId": str(task.run_id or ""),
+                },
+                projectId=project_id,
+                taskId=task.task_id,
+                runId=str(task.run_id or ""),
+            )
             error = {
-                "code": "LOCAL_MEDIA_PROCESS_RESTARTED",
-                "message": "进程重启前本地媒体执行未形成可收敛结果",
+                key: value
+                for key, value in report.items()
+                if value is not None
             }
             if task.status is TaskStatus.RUNNING:
                 try:

@@ -11,8 +11,7 @@ import time
 from pathlib import Path
 from typing import Any, Mapping
 
-from ...config.context import get_current_workspace_dir
-from ...constant import WORKING_DIR
+from ...config.context import get_tool_base_dir
 from ...utils.io_utils import make_dirs_async, write_bytes_async
 from ..errors import BrowserError, ErrorCause, ErrorCategory
 from .identity import require_owner
@@ -26,6 +25,13 @@ _READY_ACCEPT = {
     "load": {"complete"},
     "networkidle": {"complete"},
 }
+
+
+def wait_timeout_ms(params: Mapping[str, Any]) -> float:
+    """Return the requested wait timeout without replacing an explicit zero."""
+    value = params.get("timeout")
+    return 30_000.0 if value is None else float(value)
+
 
 _NAMED_KEYS = {
     "Enter": ("Enter", 13, "\r"),
@@ -164,10 +170,8 @@ def _key_event_frames(key: str) -> list[dict[str, Any]]:
 
 
 async def persist_screenshot_async(image: bytes) -> dict[str, str]:
-    """Write browser PNG bytes to the active workspace and return its path."""
-    directory = get_current_workspace_dir() or (
-        WORKING_DIR / "workspaces" / "default"
-    )
+    """Write browser PNG bytes to the active project and return its path."""
+    directory = get_tool_base_dir()
     directory = Path(directory).expanduser()
     await make_dirs_async(directory)
     digest = hashlib.sha256(image).hexdigest()
@@ -579,8 +583,9 @@ class CdpVerbsMixin:
                 ),
                 reason=f"unknown load state {state!r}",
             )
-        deadline = time.monotonic() + (
-            float(params.get("timeout") or 30_000.0) / 1000.0
+        timeout_ms = wait_timeout_ms(params)
+        deadline = (
+            None if timeout_ms == 0 else time.monotonic() + timeout_ms / 1000.0
         )
         while True:
             output = await self._cdp(
@@ -596,7 +601,7 @@ class CdpVerbsMixin:
             ready = str(output.get("result", {}).get("value", ""))
             if ready in accepted:
                 break
-            if time.monotonic() >= deadline:
+            if deadline is not None and time.monotonic() >= deadline:
                 raise BrowserError(
                     category=ErrorCategory.RETRYABLE,
                     cause=ErrorCause.TIMING,
@@ -741,7 +746,7 @@ class CdpVerbsMixin:
                 ),
                 reason=f"unknown locator wait state {state!r}",
             )
-        timeout_ms = float(params.get("timeout", 30_000))
+        timeout_ms = wait_timeout_ms(params)
         if timeout_ms < 0:
             raise BrowserError(
                 category=ErrorCategory.FATAL,

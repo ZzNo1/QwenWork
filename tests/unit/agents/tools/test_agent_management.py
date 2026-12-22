@@ -14,6 +14,7 @@ from agentscope.tool import FunctionTool
 from agentscope.tool import Toolkit
 
 from qwenpaw.agents.tools import agent_management
+from qwenpaw.config.utils import LastApiEndpoint
 
 
 class _FakeResponse:
@@ -178,8 +179,8 @@ def test_extract_agent_ids_normalizes_values():
 def test_resolve_agent_api_base_url_uses_last_api(monkeypatch):
     monkeypatch.setattr(
         agent_management,
-        "read_last_api",
-        lambda: ("192.168.1.8", 18088),
+        "read_last_api_record",
+        lambda: LastApiEndpoint("192.168.1.8", 18088),
     )
 
     result = agent_management.resolve_agent_api_base_url()
@@ -187,8 +188,23 @@ def test_resolve_agent_api_base_url_uses_last_api(monkeypatch):
     assert result == "http://192.168.1.8:18088"
 
 
+def test_standalone_agent_api_base_url_uses_configured_base_path(monkeypatch):
+    monkeypatch.setattr("qwenpaw.app.base_path._server_base_path", None)
+    monkeypatch.setenv("QWENPAW_BASE_PATH", "/app")
+    monkeypatch.setattr(agent_management, "read_runtime_api", lambda: None)
+    monkeypatch.setattr(
+        agent_management,
+        "read_last_api_record",
+        lambda: LastApiEndpoint("127.0.0.1", 18088),
+    )
+
+    assert agent_management.resolve_agent_api_base_url() == (
+        "http://127.0.0.1:18088/app"
+    )
+
+
 def test_resolve_agent_api_base_url_falls_back_to_default(monkeypatch):
-    monkeypatch.setattr(agent_management, "read_last_api", lambda: None)
+    monkeypatch.setattr(agent_management, "read_last_api_record", lambda: None)
 
     result = agent_management.resolve_agent_api_base_url()
 
@@ -219,6 +235,94 @@ def test_collect_final_agent_chat_response_keeps_last_sse_payload(monkeypatch):
 
     assert result is not None
     assert agent_management.extract_agent_text_content(result) == "second"
+
+
+async def test_stop_agent_chat_async_calls_target_stop_endpoint(monkeypatch):
+    calls = []
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            calls.append(("init", kwargs))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, path, **kwargs):
+            calls.append((path, kwargs))
+            return _FakeResponse(json_data={"stopped": True})
+
+    monkeypatch.setattr(
+        agent_management.httpx,
+        "AsyncClient",
+        FakeAsyncClient,
+    )
+
+    stopped = await agent_management.stop_agent_chat_async(
+        "http://127.0.0.1:8088",
+        "session-1",
+        "bot_b",
+    )
+
+    assert stopped is True
+    assert calls[1] == (
+        "/console/chat/stop",
+        {
+            "params": {"chat_id": "session-1"},
+            "headers": {"X-Agent-Id": "bot_b"},
+        },
+    )
+
+
+async def test_stop_agent_chat_async_forwards_reason_and_initiator(
+    monkeypatch,
+):
+    """GH-8252: the cascade stop must carry reason AND initiator so the
+    target's logs can attribute the cancellation."""
+    calls = []
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            calls.append(("init", kwargs))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, path, **kwargs):
+            calls.append((path, kwargs))
+            return _FakeResponse(json_data={"stopped": True})
+
+    monkeypatch.setattr(
+        agent_management.httpx,
+        "AsyncClient",
+        FakeAsyncClient,
+    )
+
+    stopped = await agent_management.stop_agent_chat_async(
+        "http://127.0.0.1:8088",
+        "session-1",
+        "bot_b",
+        cancel_reason="timeout",
+        initiator="caller-session-9",
+    )
+
+    assert stopped is True
+    assert calls[1] == (
+        "/console/chat/stop",
+        {
+            "params": {
+                "chat_id": "session-1",
+                "cancel_reason": "timeout",
+                "initiator": "caller-session-9",
+            },
+            "headers": {"X-Agent-Id": "bot_b"},
+        },
+    )
 
 
 async def test_agent_management_tools_can_be_registered_in_toolkit():
@@ -266,6 +370,7 @@ async def test_check_agent_task_formats_finished_background_result(
         "get_agent_chat_task_status",
         lambda *_args, **_kwargs: {
             "status": "finished",
+            "metadata": {"batch_id": "batch-1"},
             "result": {
                 "status": "completed",
                 "session_id": "sid-1",
@@ -284,6 +389,7 @@ async def test_check_agent_task_formats_finished_background_result(
 
     text = response.content[0].text
     assert "[TASK_ID: task-1]" in text
+    assert '[METADATA: {"batch_id":"batch-1"}]' in text
     assert "Background reply" in text
 
 
@@ -325,6 +431,331 @@ async def test_chat_with_agent_uses_async_collect_for_final_mode(monkeypatch):
 
     assert calls
     assert "reply from peer" in response.content[0].text
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+async def test_chat_with_agent_stops_target_when_cancelled(
+    monkeypatch,
+    stopped,
+):
+    stop_calls = []
+
+    async def fake_collect_async(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    async def fake_stop_async(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return stopped
+
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "resolve_calling_agent_id",
+        lambda _from_agent=None: "bot_a",
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "agent_exists",
+        lambda _to_agent, _base_url=None: True,
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await agent_management.chat_with_agent(
+            to_agent="bot_b",
+            text="Need help",
+            session_id="session-1",
+        )
+
+    assert stop_calls
+    assert stop_calls[0][0] == (None, "session-1", "bot_b")
+
+
+@pytest.mark.parametrize(
+    ("reason_value", "expected_text"),
+    [
+        ("user", "cancelled by the user"),
+        ("timeout", "cancelled due to timeout"),
+    ],
+)
+async def test_chat_with_agent_returns_error_for_single_tool_cancel(
+    monkeypatch,
+    reason_value,
+    expected_text,
+):
+    from qwenpaw.tool_calls import reset_call_context, set_call_context
+    from qwenpaw.tool_calls._context import CancelReason, ToolCallContext
+
+    stop_calls = []
+
+    async def fake_collect_async(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    async def fake_stop_async(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return True
+
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "agent_exists",
+        lambda _to_agent, _base_url=None: True,
+    )
+
+    ctx = ToolCallContext(
+        tool_call_id="call-1",
+        tool_name="chat_with_agent",
+        session_id="parent-session",
+        agent_id="parent-agent",
+        root_session_id="parent-session",
+        started_at=0.0,
+        offload_deadline=None,
+        cancel_event=asyncio.Event(),
+        cancel_reason=CancelReason(reason_value),
+    )
+    ctx.cancel_event.set()
+    token = set_call_context(ctx)
+    try:
+        response = await agent_management.chat_with_agent(
+            to_agent="bot_b",
+            text="Need help",
+            session_id="session-1",
+        )
+    finally:
+        reset_call_context(token)
+
+    assert response.state == agent_management.ToolResultState.ERROR
+    assert expected_text in response.content[0].text
+    assert response.metadata["cancel_reason"] == reason_value
+    assert stop_calls
+
+
+async def test_chat_with_agent_propagates_task_timeout_cancel(monkeypatch):
+    from qwenpaw.tool_calls import reset_call_context, set_call_context
+    from qwenpaw.tool_calls._context import CancelReason, ToolCallContext
+
+    stop_calls = []
+
+    async def fake_collect_async(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    async def fake_stop_async(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return True
+
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "agent_exists",
+        lambda _to_agent, _base_url=None: True,
+    )
+
+    ctx = ToolCallContext(
+        tool_call_id="call-1",
+        tool_name="chat_with_agent",
+        session_id="parent-session",
+        agent_id="parent-agent",
+        root_session_id="parent-session",
+        started_at=0.0,
+        offload_deadline=None,
+        cancel_event=asyncio.Event(),
+        cancel_reason=CancelReason.TASK_TIMEOUT,
+    )
+    ctx.cancel_event.set()
+    token = set_call_context(ctx)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await agent_management.chat_with_agent(
+                to_agent="bot_b",
+                text="Need help",
+                session_id="session-1",
+            )
+    finally:
+        reset_call_context(token)
+
+    assert stop_calls
+    assert stop_calls[0][1]["cancel_reason"] == "task_timeout"
+    assert stop_calls[0][1]["initiator"] == "parent-session"
+
+
+async def test_chat_with_agent_propagates_parent_task_cancel(monkeypatch):
+    from qwenpaw.tool_calls import reset_call_context, set_call_context
+    from qwenpaw.tool_calls._context import CancelReason, ToolCallContext
+
+    collect_started = asyncio.Event()
+    stop_calls = []
+
+    async def fake_collect_async(*_args, **_kwargs):
+        collect_started.set()
+        await asyncio.Event().wait()
+
+    async def fake_stop_async(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return True
+
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "agent_exists",
+        lambda _to_agent, _base_url=None: True,
+    )
+
+    ctx = ToolCallContext(
+        tool_call_id="call-1",
+        tool_name="chat_with_agent",
+        session_id="parent-session",
+        agent_id="parent-agent",
+        root_session_id="parent-session",
+        started_at=0.0,
+        offload_deadline=None,
+        cancel_event=asyncio.Event(),
+        cancel_reason=CancelReason.USER,
+    )
+    ctx.cancel_event.set()
+    token = set_call_context(ctx)
+    try:
+        task = asyncio.create_task(
+            agent_management.chat_with_agent(
+                to_agent="bot_b",
+                text="Need help",
+                session_id="session-1",
+            ),
+        )
+        await collect_started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        reset_call_context(token)
+
+    assert stop_calls
+
+
+@pytest.mark.parametrize(
+    ("reason_value", "expected_reason"),
+    [
+        ("timeout", "timeout"),
+        ("task_timeout", "task_timeout"),
+    ],
+)
+async def test_chat_with_agent_propagates_timeout_to_target_stop(
+    monkeypatch,
+    reason_value,
+    expected_reason,
+):
+    from qwenpaw.tool_calls import reset_call_context, set_call_context
+    from qwenpaw.tool_calls._context import CancelReason, ToolCallContext
+
+    stop_calls = []
+
+    async def fake_stop_async(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return True
+
+    ctx = ToolCallContext(
+        tool_call_id="call-1",
+        tool_name="chat_with_agent",
+        session_id="parent-session",
+        agent_id="parent-agent",
+        root_session_id="parent-session",
+        started_at=0.0,
+        offload_deadline=None,
+        cancel_event=asyncio.Event(),
+        cancel_reason=CancelReason(reason_value),
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop_async,
+    )
+    token = set_call_context(ctx)
+    try:
+        await agent_management._stop_cancelled_agent_chat(
+            "child-session",
+            "child-agent",
+        )
+    finally:
+        reset_call_context(token)
+
+    assert stop_calls == [
+        (
+            (None, "child-session", "child-agent"),
+            {
+                "cancel_reason": expected_reason,
+                "initiator": "parent-session",
+            },
+        ),
+    ]
+
+
+async def test_chat_with_agent_reports_target_stop_failure(monkeypatch):
+    async def fake_collect_async(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    async def fake_stop_async(*_args, **_kwargs):
+        raise httpx.ConnectError("target unavailable")
+
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop_async,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "resolve_calling_agent_id",
+        lambda _from_agent=None: "bot_a",
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "agent_exists",
+        lambda _to_agent, _base_url=None: True,
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await agent_management.chat_with_agent(
+            to_agent="bot_b",
+            text="Need help",
+        )
 
 
 async def test_chat_with_agent_arms_kill_deadline_from_timeout(monkeypatch):
@@ -453,7 +884,7 @@ async def test_chat_with_agent_returns_clear_error_when_agent_missing(
 async def test_spawn_subagent_inherits_root_channel_context(monkeypatch):
     captured = {}
 
-    def fake_collect(_base_url, request_payload, to_agent, _timeout):
+    async def fake_collect(_base_url, request_payload, to_agent, _timeout):
         captured["payload"] = request_payload
         captured["agent_id"] = to_agent
         return {
@@ -469,7 +900,7 @@ async def test_spawn_subagent_inherits_root_channel_context(monkeypatch):
 
     monkeypatch.setattr(
         agent_management,
-        "collect_final_agent_chat_response",
+        "collect_final_agent_chat_response_async",
         fake_collect,
     )
     monkeypatch.setattr(agent_management.asyncio, "to_thread", fake_to_thread)
@@ -504,7 +935,12 @@ async def test_spawn_subagent_inherits_root_channel_context(monkeypatch):
 async def test_spawn_subagent_inherits_approval_level(monkeypatch):
     captured = {}
 
-    def fake_collect(_base_url, request_payload, _to_agent, _timeout):
+    async def fake_collect(
+        _base_url,
+        request_payload,
+        _to_agent,
+        _timeout,
+    ):
         captured["payload"] = request_payload
         return {
             "output": [
@@ -519,7 +955,7 @@ async def test_spawn_subagent_inherits_approval_level(monkeypatch):
 
     monkeypatch.setattr(
         agent_management,
-        "collect_final_agent_chat_response",
+        "collect_final_agent_chat_response_async",
         fake_collect,
     )
     monkeypatch.setattr(agent_management.asyncio, "to_thread", fake_to_thread)
@@ -762,6 +1198,42 @@ def test_format_background_submission_text_includes_timeout():
     assert "[TIMEOUT: 3600s]" in text
 
 
+def test_submit_agent_chat_task_preserves_conflict_detail(monkeypatch):
+    fake_client = _FakeClient(
+        post_response=_FakeResponse(
+            json_data={
+                "detail": "A task is already running for this chat.",
+            },
+            status_code=409,
+        ),
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "create_agent_api_client",
+        lambda _base_url: fake_client,
+    )
+
+    result = agent_management.submit_agent_chat_task(
+        "http://127.0.0.1:8088",
+        {"session_id": "sid", "input": []},
+        "worker",
+        30,
+    )
+
+    assert result == {
+        "error": "A task is already running for this chat.",
+    }
+
+
+def test_format_background_submission_text_includes_server_error():
+    text = agent_management.format_background_submission_text(
+        {"error": "A task is already running for this chat."},
+        "sid-1",
+    )
+
+    assert text == "ERROR: A task is already running for this chat."
+
+
 async def test_submit_to_agent_string_timeout_reaches_submit(monkeypatch):
     captured: dict = {}
 
@@ -931,7 +1403,7 @@ async def test_spawn_subagent_empty_batch_uses_single_task(
 ):
     collected = []
 
-    def fake_collect(_base, payload, _agent_id, _timeout):
+    async def fake_collect(_base, payload, _agent_id, _timeout):
         collected.append(payload)
         return {
             "output": [
@@ -946,7 +1418,7 @@ async def test_spawn_subagent_empty_batch_uses_single_task(
 
     monkeypatch.setattr(
         agent_management,
-        "collect_final_agent_chat_response",
+        "collect_final_agent_chat_response_async",
         fake_collect,
     )
     monkeypatch.setattr(agent_management.asyncio, "to_thread", fake_to_thread)
@@ -1320,7 +1792,7 @@ async def test_spawn_subagent_top_level_string_bools(monkeypatch):
     collected: list[dict] = []
     forked: list[str] = []
 
-    def fake_collect(_base, payload, _agent_id, _timeout):
+    async def fake_collect(_base, payload, _agent_id, _timeout):
         collected.append(payload)
         return {
             "output": [
@@ -1339,7 +1811,7 @@ async def test_spawn_subagent_top_level_string_bools(monkeypatch):
 
     monkeypatch.setattr(
         agent_management,
-        "collect_final_agent_chat_response",
+        "collect_final_agent_chat_response_async",
         fake_collect,
     )
     monkeypatch.setattr(
@@ -1596,7 +2068,7 @@ async def test_spawn_foreground_omitted_timeout_waits_600(monkeypatch):
 
     captured: dict = {}
 
-    def fake_collect(_base, _payload, _agent_id, timeout):
+    async def fake_collect(_base, _payload, _agent_id, timeout):
         captured["timeout"] = timeout
         return {
             "output": [
@@ -1607,12 +2079,99 @@ async def test_spawn_foreground_omitted_timeout_waits_600(monkeypatch):
     _patch_spawn_runtime(monkeypatch)
     monkeypatch.setattr(
         agent_management,
-        "collect_final_agent_chat_response",
+        "collect_final_agent_chat_response_async",
         fake_collect,
     )
     response = await agent_management.spawn_subagent(task="do work")
     assert captured["timeout"] == DEFAULT_SPAWN_FOREGROUND_TIMEOUT_SECONDS
     assert "ERROR" not in response.content[0].text
+
+
+async def test_spawn_foreground_uses_coordinator_owned_http_timeout(
+    monkeypatch,
+):
+    from qwenpaw.tool_calls import (
+        COORDINATOR_OWNED_EXEC_TIMEOUT_SECS,
+        reset_call_context,
+        set_call_context,
+    )
+    from qwenpaw.tool_calls._context import ToolCallContext
+
+    captured = {}
+
+    async def fake_collect(_base, _payload, _agent_id, timeout):
+        captured["timeout"] = timeout
+        return {
+            "output": [
+                {"content": [{"type": "text", "text": "done"}]},
+            ],
+        }
+
+    _patch_spawn_runtime(monkeypatch)
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect,
+    )
+    loop = asyncio.get_running_loop()
+    ctx = ToolCallContext(
+        tool_call_id="tc-spawn",
+        tool_name="spawn_subagent",
+        session_id="s",
+        agent_id="a",
+        root_session_id="r",
+        started_at=loop.time(),
+        offload_deadline=None,
+        cancel_event=asyncio.Event(),
+    )
+    token = set_call_context(ctx)
+    try:
+        response = await agent_management.spawn_subagent(task="do work")
+    finally:
+        reset_call_context(token)
+
+    assert captured["timeout"] == float(
+        COORDINATOR_OWNED_EXEC_TIMEOUT_SECS,
+    )
+    assert "ERROR" not in response.content[0].text
+
+
+async def test_spawn_foreground_stops_subagent_when_cancelled(monkeypatch):
+    stop_calls = []
+
+    async def fake_collect(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    async def fake_stop(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return True
+
+    _patch_spawn_runtime(monkeypatch)
+    monkeypatch.setattr(
+        agent_management,
+        "_generate_subagent_session_id",
+        lambda: "sub-cancel",
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop,
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await agent_management.spawn_subagent(task="do work")
+
+    assert stop_calls == [
+        (
+            (None, "sub-cancel", "bot-a"),
+            {"cancel_reason": None, "initiator": None},
+        ),
+    ]
 
 
 async def test_spawn_batch_omitted_timeout_passes_none(monkeypatch):
@@ -1657,7 +2216,7 @@ async def test_spawn_fork_foreground_omitted_timeout_waits_600(monkeypatch):
             "worktree_branch": "",
         }
 
-    def fake_collect(_base, _payload, _agent_id, timeout):
+    async def fake_collect(_base, _payload, _agent_id, timeout):
         captured["timeout"] = timeout
         return {
             "output": [
@@ -1669,7 +2228,7 @@ async def test_spawn_fork_foreground_omitted_timeout_waits_600(monkeypatch):
     monkeypatch.setattr(agent_management, "_call_fork_api", fake_fork_api)
     monkeypatch.setattr(
         agent_management,
-        "collect_final_agent_chat_response",
+        "collect_final_agent_chat_response_async",
         fake_collect,
     )
     response = await agent_management.spawn_subagent(
@@ -1678,6 +2237,82 @@ async def test_spawn_fork_foreground_omitted_timeout_waits_600(monkeypatch):
     )
     assert captured["timeout"] == DEFAULT_SPAWN_FOREGROUND_TIMEOUT_SECONDS
     assert "ERROR" not in response.content[0].text
+
+
+@pytest.mark.parametrize("mark_fails", [False, True])
+async def test_spawn_fork_foreground_stops_subagent_when_cancelled(
+    monkeypatch,
+    mark_fails,
+):
+    from qwenpaw.agents import fork_project
+
+    stop_calls = []
+    failed_calls = []
+
+    async def fake_fork_api(**_kwargs):
+        return {
+            "fork_session_id": "fork-cancel",
+            "worktree_path": "/tmp/fork-cancel",
+            "worktree_branch": "fork/cancel",
+        }
+
+    async def fake_collect(*_args, **_kwargs):
+        raise asyncio.CancelledError
+
+    async def fake_stop(*args, **kwargs):
+        stop_calls.append((args, kwargs))
+        return True
+
+    def fake_mark_failed(*args, **kwargs):
+        failed_calls.append((args, kwargs))
+        if mark_fails:
+            raise RuntimeError("cannot mark fork failed")
+
+    _patch_spawn_runtime(monkeypatch)
+    monkeypatch.setattr(agent_management, "_call_fork_api", fake_fork_api)
+    monkeypatch.setattr(fork_project, "register_fork", lambda *a, **k: True)
+    monkeypatch.setattr(
+        fork_project,
+        "get_active_fork_scope",
+        lambda *_a, **_k: "scope-cancel",
+    )
+    monkeypatch.setattr(
+        fork_project,
+        "mark_fork_failed",
+        fake_mark_failed,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "collect_final_agent_chat_response_async",
+        fake_collect,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "stop_agent_chat_async",
+        fake_stop,
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await agent_management.spawn_subagent(
+            task="do work",
+            fork=True,
+        )
+
+    assert stop_calls == [
+        (
+            (None, "fork-cancel", "bot-a"),
+            {"cancel_reason": None, "initiator": None},
+        ),
+    ]
+    assert failed_calls == [
+        (
+            ("/tmp/fork-cancel", "fork/cancel"),
+            {
+                "reason": "Forked subagent cancelled",
+                "expected_scope": "scope-cancel",
+            },
+        ),
+    ]
 
 
 async def test_spawn_fork_background_uses_submit_echo_for_watchdog(
@@ -1771,3 +2406,469 @@ def test_spawn_subagent_schema_accepts_timeout_string_and_omission():
     jsonschema.validate({"task": "do work", "timeout": "1800"}, schema)
     jsonschema.validate({"task": "do work", "timeout": 1800}, schema)
     jsonschema.validate({"task": "do work"}, schema)
+
+
+# ---------------------------------------------------------------------------
+# Background task discovery, batch wait, cancel, and nested submissions
+# ---------------------------------------------------------------------------
+
+
+def _patch_caller(
+    monkeypatch,
+    *,
+    session_id: str = "root-session",
+    leaf_session_id: str | None = None,
+    agent_id: str = "bot-a",
+    task_id: str | None = None,
+    user_id: str | None = None,
+    channel: str | None = None,
+):
+    from qwenpaw.app import agent_context
+
+    monkeypatch.setattr(
+        agent_context,
+        "get_current_root_session_id",
+        lambda: session_id,
+    )
+    monkeypatch.setattr(
+        agent_context,
+        "get_current_user_id",
+        lambda: user_id,
+    )
+    monkeypatch.setattr(
+        agent_context,
+        "get_current_channel",
+        lambda: channel,
+    )
+    monkeypatch.setattr(
+        agent_context,
+        "get_current_session_id",
+        lambda: (
+            "leaf-session" if leaf_session_id is None else leaf_session_id
+        ),
+    )
+    monkeypatch.setattr(
+        agent_context,
+        "peek_current_agent_id",
+        lambda: agent_id,
+    )
+    monkeypatch.setattr(
+        agent_context,
+        "get_current_agent_id",
+        lambda: agent_id,
+    )
+    monkeypatch.setattr(
+        agent_context,
+        "get_current_task_id",
+        lambda: task_id,
+    )
+
+
+async def test_list_agent_tasks_forwards_caller_scope_and_formats(
+    monkeypatch,
+):
+    _patch_caller(monkeypatch)
+    captured: dict = {}
+
+    def fake_list(base_url, **kwargs):
+        captured["base_url"] = base_url
+        captured.update(kwargs)
+        return {
+            "tasks": [
+                {
+                    "task_id": "task-1",
+                    "state": "running",
+                    "title": "Review",
+                    "parent_task_id": "task-0",
+                    "result_summary": "in progress",
+                    "metadata": {
+                        "doc_id": "doc-003",
+                        "doc_name": "通知",
+                        "batch_id": "batch-1",
+                    },
+                },
+            ],
+            "next_cursor": "cursor-2",
+        }
+
+    monkeypatch.setattr(agent_management, "list_agent_chat_tasks", fake_list)
+
+    response = await agent_management.list_agent_tasks(state="running")
+    text = response.content[0].text
+
+    assert captured["caller_session_id"] == "root-session"
+    assert captured["state"] == "running"
+    assert captured["limit"] == 20
+    assert captured["cursor"] is None
+    assert "[TASK_COUNT: 1]" in text
+    assert "[TASK_ID: task-1] [STATE: running]" in text
+    assert "[PARENT: task-0]" in text
+    assert (
+        '[METADATA: {"batch_id":"batch-1","doc_id":"doc-003",'
+        '"doc_name":"通知"}]'
+    ) in text
+    assert "[NEXT_CURSOR: cursor-2]" in text
+
+
+async def test_list_agent_tasks_requires_a_caller_and_valid_limit(
+    monkeypatch,
+):
+    _patch_caller(monkeypatch, session_id="", leaf_session_id="")
+
+    no_caller = await agent_management.list_agent_tasks()
+    assert no_caller.content[0].text == (
+        "ERROR: unable to resolve the caller session"
+    )
+
+    _patch_caller(monkeypatch)
+    assert (
+        "between 1 and 200"
+        in (await agent_management.list_agent_tasks(limit=0)).content[0].text
+    )
+    assert (
+        "between 1 and 200"
+        in (await agent_management.list_agent_tasks(limit="many"))
+        .content[0]
+        .text
+    )
+
+
+async def test_wait_agent_tasks_forwards_ids_and_formats(monkeypatch):
+    _patch_caller(monkeypatch)
+    captured: dict = {}
+
+    def fake_wait(base_url, **kwargs):
+        captured["base_url"] = base_url
+        captured.update(kwargs)
+        return {
+            "mode": "all",
+            "satisfied": True,
+            "timed_out": False,
+            "tasks": [
+                {
+                    "task_id": "task-1",
+                    "state": "completed",
+                    "result_summary": "ok",
+                    "metadata": {"batch_id": "batch-1", "doc_id": "doc-1"},
+                },
+                {"task_id": "task-2", "state": "failed"},
+            ],
+        }
+
+    monkeypatch.setattr(agent_management, "wait_agent_chat_tasks", fake_wait)
+
+    response = await agent_management.wait_agent_tasks(
+        '["task-1", "task-2"]',
+        timeout="45",
+    )
+    text = response.content[0].text
+
+    assert captured["caller_session_id"] == "root-session"
+    assert captured["task_ids"] == ["task-1", "task-2"]
+    assert captured["mode"] == "all"
+    assert captured["timeout"] == 45.0
+    assert "[SATISFIED: yes]" in text
+    assert "[WAIT_TIMED_OUT: no]" in text
+    assert "[TASK_ID: task-1] [STATE: completed]" in text
+    assert "[SUMMARY: ok]" in text
+    assert '[METADATA: {"batch_id":"batch-1","doc_id":"doc-1"}]' in text
+    assert "[TASK_ID: task-2] [STATE: failed]" in text
+    assert text.count("[METADATA:") == 1
+
+
+async def test_wait_agent_tasks_validates_inputs(monkeypatch):
+    _patch_caller(monkeypatch)
+    monkeypatch.setattr(
+        agent_management,
+        "wait_agent_chat_tasks",
+        lambda *_args, **_kwargs: pytest.fail("must not call the API"),
+    )
+
+    assert (
+        "at least one"
+        in (await agent_management.wait_agent_tasks("[]")).content[0].text
+    )
+    assert (
+        "'mode'"
+        in (await agent_management.wait_agent_tasks('["task-1"]', mode="some"))
+        .content[0]
+        .text
+    )
+    assert (
+        "at most 60s"
+        in (await agent_management.wait_agent_tasks('["task-1"]', timeout=90))
+        .content[0]
+        .text
+    )
+
+
+async def test_cancel_agent_task_forwards_policy_and_formats(monkeypatch):
+    _patch_caller(monkeypatch)
+    captured: dict = {}
+
+    def fake_cancel(base_url, **kwargs):
+        captured["base_url"] = base_url
+        captured.update(kwargs)
+        return {
+            "task_id": "task-1",
+            "state": "cancelled",
+            "cancelled": True,
+            "cascade": "request_cancel",
+            "descendants": [
+                {"task_id": "task-child", "state": "cancelled"},
+            ],
+        }
+
+    monkeypatch.setattr(
+        agent_management,
+        "cancel_agent_chat_task",
+        fake_cancel,
+    )
+
+    response = await agent_management.cancel_agent_task("task-1")
+    text = response.content[0].text
+
+    assert captured["task_id"] == "task-1"
+    assert captured["caller_session_id"] == "root-session"
+    assert captured["cascade"] == "request_cancel"
+    assert "[TASK_ID: task-1]" in text
+    assert "[STATE: cancelled]" in text
+    assert "[CANCELLED: yes]" in text
+    assert "[DESCENDANT: task-child] [STATE: cancelled]" in text
+
+
+async def test_cancel_agent_task_requires_task_and_valid_policy(monkeypatch):
+    _patch_caller(monkeypatch)
+    monkeypatch.setattr(
+        agent_management,
+        "cancel_agent_chat_task",
+        lambda *_args, **_kwargs: pytest.fail("must not call the API"),
+    )
+
+    assert (
+        "'task_id' is required"
+        in (await agent_management.cancel_agent_task("  ")).content[0].text
+    )
+    assert (
+        "'cascade'"
+        in (await agent_management.cancel_agent_task("task-1", cascade="nuke"))
+        .content[0]
+        .text
+    )
+
+
+def test_task_ownership_fields_read_the_running_turn(monkeypatch):
+    _patch_caller(monkeypatch, task_id="task-parent")
+
+    assert agent_management._task_ownership_fields() == {
+        "caller_session_id": "root-session",
+        "caller_agent_id": "bot-a",
+        "parent_task_id": "task-parent",
+    }
+
+
+def test_task_ownership_fields_include_real_user_and_channel(monkeypatch):
+    _patch_caller(
+        monkeypatch,
+        task_id="task-parent",
+        user_id="user-real",
+        channel="console",
+    )
+
+    assert agent_management._task_ownership_fields() == {
+        "caller_session_id": "root-session",
+        "caller_agent_id": "bot-a",
+        "caller_user_id": "user-real",
+        "caller_channel": "console",
+        "parent_task_id": "task-parent",
+    }
+
+
+def test_task_ownership_fields_are_empty_without_a_turn(monkeypatch):
+    _patch_caller(
+        monkeypatch,
+        session_id="",
+        leaf_session_id="",
+        agent_id="",
+        task_id=None,
+    )
+
+    assert agent_management._task_ownership_fields() == {}
+
+
+async def test_submit_to_agent_sends_ownership_and_parent(monkeypatch):
+    _patch_caller(monkeypatch, task_id="task-parent")
+    captured: dict = {}
+
+    def fake_submit(_base, payload, _agent, _timeout, task_timeout=None):
+        captured["payload"] = payload
+        return {"task_id": "task-child", "timeout": 3600}
+
+    monkeypatch.setattr(
+        agent_management,
+        "submit_agent_chat_task",
+        fake_submit,
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "agent_exists",
+        lambda *_a, **_k: True,
+    )
+
+    await agent_management.submit_to_agent(to_agent="worker", text="go")
+
+    payload = captured["payload"]
+    assert payload["caller_session_id"] == "root-session"
+    assert payload["caller_agent_id"] == "bot-a"
+    assert payload["parent_task_id"] == "task-parent"
+
+
+async def test_spawn_subagent_background_sends_ownership(monkeypatch):
+    _patch_caller(monkeypatch, task_id="task-parent")
+    captured: dict = {}
+
+    def fake_submit(_base, payload, _agent, _timeout, _task_timeout=None):
+        captured["payload"] = payload
+        return {"task_id": "task-child", "timeout": 3600}
+
+    async def fake_to_thread(func, *args, **kwargs):
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(
+        agent_management,
+        "submit_agent_chat_task",
+        fake_submit,
+    )
+    monkeypatch.setattr(agent_management.asyncio, "to_thread", fake_to_thread)
+    monkeypatch.setattr(
+        agent_management,
+        "_build_subagent_request_context",
+        _async_return({"_spawn_subagent": True}),
+    )
+
+    await agent_management.spawn_subagent("do work", background=True)
+
+    payload = captured["payload"]
+    assert payload["caller_session_id"] == "root-session"
+    assert payload["caller_agent_id"] == "bot-a"
+    assert payload["parent_task_id"] == "task-parent"
+
+
+async def test_check_agent_task_rehydrates_spilled_artifact(monkeypatch):
+    big_text = "y" * 50000
+
+    monkeypatch.setattr(
+        agent_management,
+        "get_agent_chat_task_status",
+        lambda *_args, **_kwargs: {
+            "task_id": "task-big",
+            "status": "finished",
+            "result": {
+                "status": "completed",
+                "session_id": "sid-1",
+            },
+            "artifacts": [{"name": "result.json"}],
+        },
+    )
+    captured: dict = {}
+
+    def fake_artifact(_base, task_id, name, **_kwargs):
+        captured["task_id"] = task_id
+        captured["name"] = name
+        return json.dumps(
+            {
+                "status": "completed",
+                "session_id": "sid-1",
+                "output": [
+                    {"content": [{"type": "text", "text": big_text}]},
+                ],
+            },
+        )
+
+    monkeypatch.setattr(
+        agent_management,
+        "get_agent_chat_task_artifact",
+        fake_artifact,
+    )
+
+    response = await agent_management.check_agent_task("task-big")
+
+    assert captured == {"task_id": "task-big", "name": "result.json"}
+    assert big_text in response.content[0].text
+
+
+async def test_check_agent_task_loads_spilled_artifact_off_loop(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        agent_management,
+        "get_agent_chat_task_status",
+        lambda *_args, **_kwargs: {
+            "task_id": "task-big",
+            "status": "finished",
+            "result": {"status": "completed", "session_id": "sid-1"},
+            "artifacts": [{"name": "result.json"}],
+        },
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "get_agent_chat_task_artifact",
+        lambda *_args, **_kwargs: json.dumps(
+            {
+                "status": "completed",
+                "session_id": "sid-1",
+                "output": [],
+            },
+        ),
+    )
+    real_to_thread = asyncio.to_thread
+    called: list = []
+
+    async def _record_to_thread(func, /, *args, **kwargs):
+        called.append(func)
+        return await real_to_thread(func, *args, **kwargs)
+
+    monkeypatch.setattr(
+        agent_management.asyncio,
+        "to_thread",
+        _record_to_thread,
+    )
+
+    await agent_management.check_agent_task("task-big")
+
+    assert agent_management._load_task_artifact_result in called
+
+
+async def test_check_agent_task_keeps_inline_result_without_artifacts(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        agent_management,
+        "get_agent_chat_task_status",
+        lambda *_args, **_kwargs: {
+            "task_id": "task-small",
+            "status": "finished",
+            "result": {
+                "status": "completed",
+                "output": [
+                    {"content": [{"type": "text", "text": "inline"}]},
+                ],
+            },
+        },
+    )
+    monkeypatch.setattr(
+        agent_management,
+        "get_agent_chat_task_artifact",
+        lambda *_args, **_kwargs: pytest.fail("no artifact to fetch"),
+    )
+
+    response = await agent_management.check_agent_task("task-small")
+
+    assert "inline" in response.content[0].text
+
+
+def _async_return(value):
+    async def _inner(*_args, **_kwargs):
+        return value
+
+    return _inner

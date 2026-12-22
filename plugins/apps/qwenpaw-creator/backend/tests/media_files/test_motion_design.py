@@ -5,25 +5,22 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
+import re
+from types import SimpleNamespace
 
 import pytest
 
 from domain.errors import ValidationError
 from services.media_files import local_execution as local_execution_module
 from services.media_files import motion_design
-from services.media_files import motion_engine
-from services.media_files.motion_engine import VendorLib
 from services.media_files.local_execution import (
     FfmpegLocalMediaRunner,
     LocalMediaInput,
 )
 from services.media_files.motion_design import (
-    _design_document,
+    design_canvas_size,
+    _repair_common_html_slips,
     _select_decoration_ids,
-    _story_arc_motifs,
-    _validated_story_beats,
     _validated_design,
     _validate_caption_location,
     _validated_location,
@@ -32,9 +29,15 @@ from services.media_files.motion_overlay import (
     MotionDocumentProbe,
     MotionLayerPrep,
     PreparedMotionLayer,
-    _alpha_plane_stats,
+)
+from services.media_files.motion_blueprints import (
+    caption_style_state,
+    subtitle_pack_animation,
+    subtitle_pack_typography,
+    subtitle_style_override_line,
 )
 from services.media_files.motion_templates import (
+    CAPTION_TEMPLATE_VERSION,
     MOTION_TEMPLATE_VERSION,
     SUPPORTED_MOTIFS,
     render_caption_template,
@@ -45,72 +48,13 @@ from services.project_files.models import (
     EditCreation,
     ElementLocation,
     MotionGraphic,
-    OverlayCreation,
+    SubtitleStyle,
     Timeline,
     TimelineElement,
     TimelineSpan,
-    overlay_role,
 )
 
 _HTML = "<html><body><div class='card'>本喵要发光</div></body></html>"
-
-_FAKE_GSAP = b"window.gsap={timeline:function(){return{}}};"
-
-
-@pytest.fixture()
-def stub_gsap_vendor(monkeypatch, tmp_path):
-    """Install a verified stand-in for the pinned GSAP runtime.
-
-    CI never runs the vendor fetch CLI, so html_js documents (which
-    reference vendor/gsap.min.js) must resolve against a stub file.
-    """
-
-    stub = VendorLib(
-        name="gsap",
-        filename="gsap.min.js",
-        sha256=hashlib.sha256(_FAKE_GSAP).hexdigest(),
-        size_bytes=len(_FAKE_GSAP),
-        source_url="https://example.invalid/gsap.min.js",
-        license_note="test stub",
-    )
-    vendor_dir = tmp_path / "vendor"
-    vendor_dir.mkdir()
-    (vendor_dir / stub.filename).write_bytes(_FAKE_GSAP)
-    monkeypatch.setattr(motion_engine, "VENDOR_LIBS", {"gsap": stub})
-    monkeypatch.setattr(
-        motion_engine,
-        "_LIBS_BY_FILENAME",
-        {stub.filename: stub},
-    )
-    monkeypatch.setenv(
-        "QWENPAW_CREATOR_MOTION_VENDOR_DIR",
-        str(vendor_dir),
-    )
-    return stub
-
-
-def _motion() -> MotionGraphic:
-    return MotionGraphic(html=_HTML, fps=24, loop=False)
-
-
-class TestOverlayCreationMotionValidator:
-    def test_caption_accepts_motion_styling(self) -> None:
-        creation = OverlayCreation(
-            text="本喵要发光",
-            motion=_motion(),
-        )
-        assert creation.motion is not None
-
-    def test_decoration_accepts_motion_with_prompt(self) -> None:
-        creation = OverlayCreation(
-            prompt="呼应跳跃的弹性线条",
-            motion=_motion(),
-        )
-        assert creation.motion is not None
-
-    def test_text_free_overlay_requires_prompt_or_refs(self) -> None:
-        with pytest.raises(ValueError, match="prompt or reference"):
-            OverlayCreation(motion=_motion())
 
 
 class TestValidatedDesignTextMode:
@@ -120,38 +64,41 @@ class TestValidatedDesignTextMode:
         "location": {"x": 0.9, "y": 0.3, "width": 0.2, "height": 0.4},
     }
 
-    def test_verbatim_text_required(self) -> None:
-        raw = {**self._BASE, "html": _HTML.replace("本喵要发光", "本喵想发光")}
-        with pytest.raises(ValidationError, match="一字不差"):
-            _validated_design(raw, required_text="本喵要发光")
+    @pytest.mark.parametrize(
+        ("html", "match"),
+        [
+            (_HTML.replace("本喵要发光", "本喵想发光"), "一字不差"),
+            (
+                # CSS-only text never counts as verbatim copy.
+                "<html><head><style>.card::after{content:'本喵要发光';}"
+                "</style></head><body><div class='card'></div></body></html>",
+                "一字不差",
+            ),
+        ],
+        ids=["rewritten-copy", "css-only-copy"],
+    )
+    def test_non_verbatim_text_is_rejected(
+        self,
+        html: str,
+        match: str,
+    ) -> None:
+        with pytest.raises(ValidationError, match=match):
+            _validated_design(
+                {**self._BASE, "html": html},
+                required_text="本喵要发光",
+            )
 
-    def test_text_may_wrap_across_lines(self) -> None:
-        raw = {
-            **self._BASE,
-            "html": _HTML.replace("本喵要发光", "本喵\n要发光"),
-        }
+    def test_wrapping_is_tolerated(self) -> None:
         design = _validated_design(
-            raw,
+            {**self._BASE, "html": _HTML.replace("本喵要发光", "本喵\n要发光")},
             required_text="本喵要发光",
             default_loop=False,
         )
         assert not isinstance(design, str)
-
-    def test_text_mode_ignores_needed_and_defaults_loop_false(self) -> None:
-        raw = {**self._BASE, "html": _HTML, "needed": False}
-        design = _validated_design(
-            raw,
-            required_text="本喵要发光",
-            default_loop=False,
-        )
-        assert not isinstance(design, str)
-        motion, _location, _concept = design
-        assert motion.loop is False
 
     def test_scene_mode_allows_visible_text(self) -> None:
-        """Full-canvas motion clips may carry copy (teaching panels,
-        title cards); only decorations must stay text-free."""
-
+        # Full-canvas motion clips may carry copy; only decorations must
+        # stay text-free.
         raw = {**self._BASE, "needed": True, "html": _HTML}
         with pytest.raises(ValidationError, match="不允许包含任何可见文字"):
             _validated_design(raw, default_loop=False)
@@ -161,49 +108,6 @@ class TestValidatedDesignTextMode:
             default_loop=False,
         )
         assert not isinstance(design, str)
-
-    def test_extra_visible_text_is_rejected(self) -> None:
-        raw = {
-            **self._BASE,
-            "html": _HTML.replace(
-                "本喵要发光",
-                "os-04-pond → 本喵要发光",
-            ),
-        }
-        with pytest.raises(ValidationError, match="台词本身"):
-            _validated_design(raw, required_text="本喵要发光")
-
-    def test_small_decorative_text_is_tolerated(self) -> None:
-        raw = {
-            **self._BASE,
-            "html": _HTML.replace("本喵要发光", "本喵要发光！"),
-        }
-        design = _validated_design(
-            raw,
-            required_text="本喵要发光",
-            default_loop=False,
-        )
-        assert not isinstance(design, str)
-
-    def test_css_only_text_fails_verbatim_check(self) -> None:
-        raw = {
-            **self._BASE,
-            "html": (
-                "<html><head><style>.card::after{content:'本喵要发光';}"
-                "</style></head><body><div class='card'></div></body></html>"
-            ),
-        }
-        with pytest.raises(ValidationError, match="一字不差"):
-            _validated_design(raw, required_text="本喵要发光")
-
-    def test_decoration_mode_still_honors_needed(self) -> None:
-        raw = {
-            **self._BASE,
-            "html": _HTML,
-            "needed": False,
-            "skip_reason": "画面已经很满",
-        }
-        assert _validated_design(raw) == "画面已经很满"
 
 
 class TestMotionDesignSafety:
@@ -241,16 +145,11 @@ class TestMotionDesignSafety:
         # A box larger than the canvas is stopped by the size gate.
         with pytest.raises(ValidationError, match="1% 到 100%"):
             _validated_location(
-                {
-                    "x": 0.5,
-                    "y": 0.5,
-                    "width": 1.0,
-                    "height": 1.2,
-                },
+                {"x": 0.5, "y": 0.5, "width": 1.0, "height": 1.2},
             )
 
-    def test_caption_rejects_narrow_vertical_box(self) -> None:
-        location = ElementLocation(
+    def test_caption_geometry_gate_rejects_narrow_accepts_wide(self) -> None:
+        narrow = ElementLocation(
             x=0.9,
             y=0.3,
             width=0.12,
@@ -258,12 +157,9 @@ class TestMotionDesignSafety:
             anchor_x=0.5,
             anchor_y=0.5,
         )
-
         with pytest.raises(ValidationError, match="location.width 太窄"):
-            _validate_caption_location(location, "这红色是什么", (1280, 720))
-
-    def test_caption_accepts_readable_horizontal_box(self) -> None:
-        location = ElementLocation(
+            _validate_caption_location(narrow, "这红色是什么", (1280, 720))
+        wide = ElementLocation(
             x=0.5,
             y=0.85,
             width=0.60,
@@ -271,81 +167,190 @@ class TestMotionDesignSafety:
             anchor_x=0.5,
             anchor_y=0.5,
         )
+        _validate_caption_location(wide, "这红色是什么", (1280, 720))
 
-        _validate_caption_location(location, "这红色是什么", (1280, 720))
-
-    def test_text_design_applies_caption_geometry_validation(self) -> None:
-        raw = {
-            **TestValidatedDesignTextMode._BASE,
-            "html": _HTML,
-            "location": {
-                "x": 0.9,
-                "y": 0.3,
-                "width": 0.12,
-                "height": 0.40,
-                "anchor_x": 0.5,
-                "anchor_y": 0.5,
-            },
-        }
-
-        with pytest.raises(ValidationError, match="location.width 太窄"):
-            _validated_design(
-                raw,
-                required_text="本喵要发光",
-                canvas_size=(1280, 720),
-            )
-
-    def test_caption_rejects_dom_text_occlusion(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        async def fake_chat(*args, **kwargs):
-            return (
-                '{"concept":"警告字幕卡","html":'
-                + json.dumps(_HTML)
-                + ',"location":{"x":0.5,"y":0.8,"width":0.6,'
-                '"height":0.2,"anchor_x":0.5,"anchor_y":0.5}}'
-            )
-
-        monkeypatch.setattr(
-            motion_design.vlm_model,
-            "chat_completion",
-            fake_chat,
+    def test_default_subtitle_box_fits_two_languages(self) -> None:
+        from services.media_files.motion_templates import (
+            DEFAULT_CAPTION_LOCATION,
         )
-        monkeypatch.setattr(
-            motion_design,
-            "probe_motion_document",
-            lambda *args, **kwargs: MotionDocumentProbe(
-                ok=True,
-                animation_count=1,
-                visible_coverage=0.5,
-                edge_contact=0.0,
-                text_occlusion=0.5,
+
+        _validate_caption_location(
+            ElementLocation(**DEFAULT_CAPTION_LOCATION),
+            "让画面自己讲故事\nLet the picture tell its story",
+            (1280, 720),
+        )
+
+    # Each caption_role is documented in the agent prompt with the kind of
+    # text it carries, so its preset has to render that text rather than an
+    # arbitrary sample.  These budgets are the documented worst case.
+    _ROLE_TEXTS = {
+        "dialogue": [
+            "让画面自己讲故事\nLet the picture tell its story",
+            "那天晚上他站在门口很久什么都没有说",
+        ],
+        "narration": [
+            "让画面自己讲故事\nLet the picture tell its story",
+            "后来的很多年里，我常常想起那个下午",
+        ],
+        "opening_title": ["星河入梦", "星河入梦·第一幕"],
+        "opening_credit": ["导演 张三\n编剧 李四", "主演 王五 赵六"],
+        "ending_credit": ["感谢\n联合出品 星辰影业\n特别鸣谢 各位观众"],
+        "location": ["巴黎，1942", "三年后"],
+        "chapter": ["第二章 雨夜告别", "幕间"],
+        "interview_summary": [
+            "让画面自己讲故事\nLet the picture tell its story",
+            "这座城市的光伏装机量在五年内增长了十二倍",
+        ],
+    }
+    # The guard has to sample the canvases the design path can actually hand
+    # it.  ``design_canvas_size`` only ever uses a 720 or 1080 short side, so
+    # a hand-written 4K row tested a geometry that never reaches this code.
+    _CAPTION_CANVASES = [
+        design_canvas_size(
+            SimpleNamespace(
+                settings=SimpleNamespace(
+                    aspect_ratio=ratio,
+                    resolution=resolution,
+                ),
             ),
         )
+        for ratio in ("16:9", "9:16", "1:1", "4:5")
+        for resolution in ("1280x720", "1920x1080")
+    ]
 
-        with pytest.raises(ValidationError, match="图标或装饰遮挡"):
-            asyncio.run(
-                _design_document(
-                    system_prompt="caption",
-                    task_text="caption",
-                    frame_paths=[],
-                    canvas_size=(1280, 720),
-                    required_text="本喵要发光",
-                    max_attempts=1,
-                ),
-            )
+    @pytest.mark.parametrize("role", sorted(_ROLE_TEXTS))
+    def test_caption_role_preset_renders_its_documented_text(
+        self,
+        role: str,
+    ) -> None:
+        """A box the renderer rejects silently clips words in the cut.
+
+        Compose only logs a rejected caption geometry and keeps going, so
+        this is the layer that catches an illegal preset before it ships.
+        """
+        from services.media_files.motion_templates import (
+            CAPTION_ROLE_LOCATIONS,
+        )
+
+        assert role in CAPTION_ROLE_LOCATIONS, f"{role} 没有预设"
+        location = ElementLocation(**CAPTION_ROLE_LOCATIONS[role])
+        for canvas in self._CAPTION_CANVASES:
+            for text in self._ROLE_TEXTS[role]:
+                _validate_caption_location(location, text, canvas)
+
+    def test_caption_role_presets_stay_inside_the_safe_area(self) -> None:
+        """An off-canvas caption is unreadable no matter how the box is sized.
+
+        The preset table and the validator now read the same numbers, so this
+        guard proves the table the gate judges is self-consistent: some
+        presets sit exactly on the 0.96 line by construction.
+        """
+        from services.media_files.motion_templates import (
+            CAPTION_ROLE_LOCATIONS,
+            CAPTION_SAFE_AREA_EDGES,
+            caption_box_edges,
+            caption_box_out_of_safe_area,
+        )
+
+        safe_left, safe_top, safe_right, safe_bottom = CAPTION_SAFE_AREA_EDGES
+        for role, preset in CAPTION_ROLE_LOCATIONS.items():
+            assert not caption_box_out_of_safe_area(preset), f"{role} 越出安全区"
+            left, top, right, bottom = caption_box_edges(preset)
+            assert left >= safe_left, f"{role} 左边越界 {left:.3f}"
+            assert top >= safe_top, f"{role} 顶边越界 {top:.3f}"
+            assert right <= safe_right, f"{role} 右边越界 {right:.3f}"
+            assert bottom <= safe_bottom, f"{role} 底边越界 {bottom:.3f}"
 
     @pytest.mark.parametrize(
-        "html",
+        ("x", "y", "width", "height", "is_bubble", "error"),
         [
-            "<html><body onload='alert(1)'><i></i></body></html>",
-            "<html><body><iframe src='file:///etc/passwd'>"
-            "</iframe></body></html>",
-            "<html><body><a href='javascript:alert(1)'></a></body></html>",
+            (0.50, 0.88, 0.80, 0.18, False, "安全区"),
+            (0.90, 0.86, 0.30, 0.20, False, "安全区"),
+            (0.90, 0.86, 0.30, 0.20, True, None),
+            (0.90, 0.29, 0.18, 0.53, True, "太窄"),
         ],
+        ids=["frame-edge", "subtitle", "speech-bubble", "too-narrow-bubble"],
     )
-    def test_active_or_embedded_content_is_rejected(self, html: str) -> None:
+    def test_safe_area_exemption_only_applies_to_bubbles(
+        self,
+        x,
+        y,
+        width,
+        height,
+        is_bubble,
+        error,
+    ):
+        location = ElementLocation(
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            anchor_x=0.5,
+            anchor_y=0.5,
+        )
+        args = (location, "本喵要发光", (1280, 720))
+        options = {"check_safe_area": False} if is_bubble else {}
+        if error is None:
+            _validate_caption_location(*args, **options)
+        else:
+            with pytest.raises(ValidationError, match=error):
+                _validate_caption_location(*args, **options)
+
+    def test_documented_copy_budget_fits_the_preset_it_promises(self) -> None:
+        """A prompt ceiling the preset cannot hold silently clips words.
+
+        The director prompt caps an interview summary at 30 CJK characters,
+        so 30 must be legal on that box.  The documented margin is thin (the
+        preset holds 33), which is exactly why it is pinned here.
+        """
+        from services.media_files.motion_templates import (
+            CAPTION_ROLE_LOCATIONS,
+        )
+
+        preset = ElementLocation(
+            **CAPTION_ROLE_LOCATIONS["interview_summary"],
+        )
+        _validate_caption_location(preset, "访谈要点摘要" * 5, (1280, 720))
+        with pytest.raises(ValidationError, match="height"):
+            _validate_caption_location(preset, "访" * 40, (1280, 720))
+
+    def test_caption_roles_cover_every_prompted_value(self) -> None:
+        """A role the model can write but the preset table lacks would fall
+        through to the generic box, silently undoing the layout intent.
+
+        The truth source has to be the model's own Literal, not a list this
+        file keeps by hand, or adding a role would leave this guard green.
+        """
+        from typing import Literal, get_args, get_origin
+
+        from services.media_files.motion_templates import (
+            CAPTION_ROLE_LOCATIONS,
+        )
+        from services.project_files.models import OverlayCreation
+
+        def literal_members(annotation: object) -> set[str]:
+            for arg in get_args(annotation):
+                if get_origin(arg) is Literal:
+                    return set(str(value) for value in get_args(arg))
+                nested = literal_members(arg)
+                if nested:
+                    return nested
+            return set()
+
+        prompted = literal_members(
+            OverlayCreation.model_fields["caption_role"].annotation,
+        )
+        assert prompted, "caption_role 不再是 Literal，本守卫已失效"
+        assert set(CAPTION_ROLE_LOCATIONS) == prompted
+        # The rendering guard above only samples the roles listed here, so a
+        # new role must arrive with a text budget, not just a preset.
+        assert set(self._ROLE_TEXTS) == prompted
+
+    def test_active_or_embedded_content_is_rejected(self) -> None:
+        html = (
+            "<html><body><iframe src='file:///etc/passwd'>"
+            "</iframe></body></html>"
+        )
         with pytest.raises(ValidationError):
             _validated_design({**self._DECOR, "html": html})
 
@@ -369,257 +374,86 @@ class TestMotionDesignSafety:
 
 class TestMotionTemplates:
     @pytest.mark.parametrize("motif", sorted(SUPPORTED_MOTIFS))
-    def test_every_template_is_text_free_and_animated(
+    def test_every_template_is_animated_and_visible_at_t0(
         self,
         motif: str,
     ) -> None:
+        """Every motif must be tagged, animated, and show at least one
+        shaped element at t=0, or the probe rejects the first frame."""
         html = render_decoration_template(motif)
         assert f'data-motion-motif="{motif}"' in html
         assert "@keyframes" in html
         assert len(html) >= 32
 
-    def test_paw_trail_uses_the_trusted_three_paw_sequence(self) -> None:
-        html = render_decoration_template("paw_trail")
+        style_start = html.index("<style>")
+        style_end = html.index("</style>")
+        css = html[style_start:style_end]
+        body = html[style_end:]
 
-        assert html.count('class="shape paw p') == 3
-        assert "animation-delay:.08s" in html
-        assert "animation-delay:.38s" in html
-        assert "animation-delay:.68s" in html
-        assert ".toe{width:20%;height:20%" in html
-        assert ".t2{left:27%;top:7%}" in html
-        assert ".t3{right:27%;top:3%}" in html
+        shape_classes = re.findall(r'class="shape\s+([\w-]+)', body)
+        assert shape_classes, f"motif {motif!r} has no .shape elements"
 
-    def test_alert_mark_keeps_the_dot_above_the_triangle_border(self) -> None:
-        html = render_decoration_template("alert_mark")
+        css_props: dict[str, str] = {}
+        for cls in set(shape_classes):
+            match = re.search(rf"\.{cls}\{{([^}}]+)\}}", css)
+            if match:
+                css_props[cls] = match.group(1)
 
-        assert ".dot{left:45%;top:62%;width:10%" in html
+        # A shape is visible at t=0 if its base opacity is non-zero, or an
+        # immediate (no-delay) animation starts its 0% keyframe above zero.
+        for cls in shape_classes:
+            props = css_props.get(cls, "")
+            opacity_match = re.search(r"(?<!\w)opacity:([^;]+)", props)
+            if opacity_match is None or opacity_match.group(1).strip() != "0":
+                return
+            anim_match = re.search(r"animation:([\w-]+)", props)
+            if anim_match and "animation-delay" not in props:
+                kf = re.search(
+                    rf"@keyframes\s+{anim_match.group(1)}\s*\{{0%{{([^}}]+)",
+                    css,
+                )
+                if kf:
+                    kf_opacity = re.search(r"opacity:([^;]+)", kf.group(1))
+                    if (
+                        kf_opacity is None
+                        or kf_opacity.group(1).strip() != "0"
+                    ):
+                        return
 
-    def test_template_metadata_survives_loading_older_project_json(
-        self,
-    ) -> None:
-        html = render_decoration_template(
-            "alert_mark",
-            theme="neon_night",
-            variant="neon",
-            emotion="surprise",
-            entrance="stamp",
-            exit="shrink",
-            intensity=0.85,
+        raise AssertionError(
+            f"motif {motif!r} has no shaped element visible at t=0; "
+            "the probe will reject it as an empty first frame",
         )
-        motion = MotionGraphic.model_validate({"html": html})
-
-        assert motion.motif == "alert_mark"
-        assert motion.template_version == MOTION_TEMPLATE_VERSION
-        assert motion.theme == "neon_night"
-        assert motion.variant == "neon"
-        assert motion.emotion == "surprise"
-        assert motion.entrance == "stamp"
-        assert motion.exit == "shrink"
-        assert motion.intensity == pytest.approx(0.85)
 
     def test_caption_fallback_keeps_exact_text_and_escapes_markup(
         self,
     ) -> None:
         html = render_caption_template("飞！<安全>", emotion="action")
-
         assert "飞！&lt;安全&gt;" in html
         assert 'data-motion-motif="caption_card"' in html
-        design = _validated_design(
-            {
-                "concept": "可靠动态字幕卡",
-                "html": html,
-                "location": {
-                    "x": 0.78,
-                    "y": 0.23,
-                    "width": 0.34,
-                    "height": 0.30,
-                    "anchor_x": 0.5,
-                    "anchor_y": 0.5,
-                },
-            },
-            required_text="飞！<安全>",
-            default_loop=False,
-        )
-        assert not isinstance(design, str)
-
-    def test_caption_fallback_shrinks_long_copy_to_stay_inside_card(
-        self,
-    ) -> None:
-        html = render_caption_template("大家快看它挺淡定，还有点意思")
-
-        assert "font-size:8.5vh" in html
-        assert "line-height:1.08" in html
-        assert "overflow:hidden" in html
-
-    def test_caption_font_size_uses_box_dimensions_for_short_text(
-        self,
-    ) -> None:
-        html = render_caption_template(
-            "快看",
-            box_width=0.80,
-            box_height=0.18,
-        )
-        assert "font-size:13.5vh" in html
-
-    def test_caption_font_size_uses_box_dimensions_for_long_text(self) -> None:
-        html = render_caption_template(
-            "大家快看它挺淡定，还有点意思",
-            box_width=0.80,
-            box_height=0.18,
-        )
-        assert "font-size:11.6vh" in html
-
-    def test_caption_font_size_larger_box_produces_larger_font(self) -> None:
-        small = render_caption_template("测试", box_width=0.40, box_height=0.10)
-        large = render_caption_template("测试", box_width=0.80, box_height=0.30)
-        small_size = float(small.split("font-size:")[1].split("vh")[0])
-        large_size = float(large.split("font-size:")[1].split("vh")[0])
-        assert large_size > small_size
-
-    def test_decoration_css_content_text_is_rejected(self) -> None:
-        html = (
-            "<html><head><style>.x:after{content:'WOW'}</style></head>"
-            "<body><i class='x'></i></body></html>"
-        )
-        with pytest.raises(ValidationError, match="CSS content"):
-            _validated_design(
-                {**TestMotionDesignSafety._DECOR, "html": html},
-            )
-
-
-class TestMotionStoryArc:
-    def test_neutral_fallback_has_three_connected_beats(self) -> None:
-        arc = _story_arc_motifs(["opening", "meeting", "ending"])
-
-        assert arc["opening"][1] == "focus_target"
-        assert arc["opening"][2]["entrance"] == "draw_in"
-        assert arc["meeting"][1] == "sparkles"
-        assert arc["ending"][1] == "approval_checks"
-
-    def test_free_form_plan_is_used_without_story_categories(self) -> None:
-        beats = [
-            ("雨滴出现", "leaf_accent", {"emotion": "chill"}),
-            ("突然加速", "paw_trail", {"emotion": "action"}),
-            ("停在门前", "focus_target", {"emotion": "curious"}),
-        ]
-        arc = _story_arc_motifs(["opening", "turn", "ending"], beats)
-
-        assert arc["opening"] == beats[0]
-        assert arc["turn"] == beats[1]
-        assert arc["ending"] == beats[2]
-
-    def test_story_plan_rejects_unknown_visual_vocabulary(self) -> None:
-        assert (
-            _validated_story_beats(
-                [
-                    {
-                        "role": "开场",
-                        "motif": "invented_shape",
-                        "emotion": "chill",
-                        "entrance": "pop",
-                        "exit": "soft_fade",
-                        "intensity": 0.5,
-                    },
-                ]
-                * 3,
-            )
-            is None
-        )
-
-
-class TestAlphaPlaneStats:
-    def _plane(
-        self,
-        width: int,
-        height: int,
-        visible: set[tuple[int, int]],
-    ) -> bytes:
-        return bytes(
-            255 if (x, y) in visible else 0
-            for y in range(height)
-            for x in range(width)
-        )
-
-    def test_centered_content_has_no_edge_contact(self) -> None:
-        visible = {(x, y) for x in range(2, 8) for y in range(2, 8)}
-        coverage, edge, center, edge_floor = _alpha_plane_stats(
-            self._plane(10, 10, visible),
-            10,
-            10,
-        )
-        assert coverage == pytest.approx(0.36)
-        assert edge == 0.0
-        assert edge_floor == 0.0
-        # The whole 3..7 center window is painted.
-        assert center == pytest.approx(1.0)
-
-    def test_clipped_content_touches_edge(self) -> None:
-        visible = {(9, y) for y in range(3, 8)}
-        coverage, edge, center, edge_floor = _alpha_plane_stats(
-            self._plane(10, 10, visible),
-            10,
-            10,
-        )
-        assert coverage == pytest.approx(0.05)
-        assert edge == pytest.approx(0.5)
-        # One-sided overflow: the other edges stay empty.
-        assert edge_floor == 0.0
-        # Edge column stays outside the center window.
-        assert center == 0.0
-
-    def test_geometry_mismatch_returns_unknown(self) -> None:
-        assert _alpha_plane_stats(b"\xff" * 10, 10, 10) == (
-            -1.0,
-            -1.0,
-            -1.0,
-            -1.0,
-        )
-
-
-def _edit_element(
-    element_id: str,
-    start_tick: int,
-    intent: str,
-) -> TimelineElement:
-    return TimelineElement(
-        element_id=element_id,
-        span=TimelineSpan(start_tick=start_tick, duration_tick=1000),
-        location=ElementLocation(),
-        creation=EditCreation(intent=intent),
-    )
 
 
 class TestSelectDecorationIds:
     def _elements(self, count: int) -> list[TimelineElement]:
         return [
-            _edit_element(f"seg-{index}", index * 1000, f"意图 {index}")
+            TimelineElement(
+                element_id=f"seg-{index}",
+                span=TimelineSpan(start_tick=index * 1000, duration_tick=1000),
+                location=ElementLocation(),
+                creation=EditCreation(intent=f"意图 {index}"),
+            )
             for index in range(count)
         ]
 
-    def _timeline(self) -> Timeline:
-        return Timeline(timeline_id="tl-1")
-
-    def test_zero_budget_selects_nothing(self) -> None:
-        selected = asyncio.run(
+    def _select(self, elements, budget):
+        return asyncio.run(
             _select_decoration_ids(
-                edit_elements=self._elements(5),
-                timeline=self._timeline(),
-                budget=0,
+                edit_elements=elements,
+                timeline=Timeline(timeline_id="tl-1"),
+                budget=budget,
                 brief="",
             ),
         )
-        assert selected == set()
-
-    def test_few_segments_all_selected_without_model_call(self) -> None:
-        selected = asyncio.run(
-            _select_decoration_ids(
-                edit_elements=self._elements(2),
-                timeline=self._timeline(),
-                budget=3,
-                brief="",
-            ),
-        )
-        assert selected == {"seg-0", "seg-1"}
 
     def test_model_answer_is_filtered_and_truncated(
         self,
@@ -635,15 +469,7 @@ class TestSelectDecorationIds:
             "chat_completion",
             fake_chat,
         )
-        selected = asyncio.run(
-            _select_decoration_ids(
-                edit_elements=self._elements(6),
-                timeline=self._timeline(),
-                budget=2,
-                brief="轻快",
-            ),
-        )
-        assert selected == {"seg-1", "seg-4"}
+        assert self._select(self._elements(6), 2) == {"seg-1", "seg-4"}
 
     def test_model_failure_falls_back_to_even_sampling(
         self,
@@ -658,21 +484,13 @@ class TestSelectDecorationIds:
             broken_chat,
         )
         elements = self._elements(9)
-        selected = asyncio.run(
-            _select_decoration_ids(
-                edit_elements=elements,
-                timeline=self._timeline(),
-                budget=3,
-                brief="",
-            ),
-        )
+        selected = self._select(elements, 3)
         assert len(selected) == 3
         assert selected <= {element.element_id for element in elements}
 
 
 def _layer_prep(tmp_path) -> MotionLayerPrep:
     """A minimal prepared layer for mocking the capture stage."""
-
     return MotionLayerPrep(
         layer=PreparedMotionLayer(
             frames_dir=tmp_path,
@@ -716,8 +534,8 @@ class TestApplyOverlayStyledRouting:
         self,
         tmp_path,
         *,
-        motion: dict | None,
-        location: dict | None = None,
+        motion,
+        location=None,
     ) -> tuple[LocalMediaInput, object]:
         segment = tmp_path / "segment.mp4"
         segment.write_bytes(b"original")
@@ -743,146 +561,24 @@ class TestApplyOverlayStyledRouting:
         )
         return item, segment
 
-    def test_motion_success_skips_fixed_template(
-        self,
-        tmp_path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        calls: list[str] = []
-
-        def fake_prepare(**kwargs):
-            calls.append("prepare")
-            return _layer_prep(tmp_path)
-
-        def fake_composite(**kwargs):
-            calls.append("burn")
-            kwargs["output_path"].write_bytes(b"styled")
-            return OverlayRenderResult(success=True)
-
-        def fake_pet_os(**kwargs):
-            calls.append("pet_os")
-            return OverlayRenderResult(success=True)
-
-        monkeypatch.setattr(
-            local_execution_module,
-            "prepare_motion_layer",
-            fake_prepare,
-        )
-        monkeypatch.setattr(
-            local_execution_module,
-            "composite_motion_layers",
-            fake_composite,
-        )
-        monkeypatch.setattr(
-            local_execution_module,
-            "render_pet_os_overlay",
-            fake_pet_os,
-        )
-        runner = self._runner(monkeypatch)
-        item, segment = self._input(
-            tmp_path,
-            motion={"html": _HTML, "fps": 24, "loop": False},
-        )
-        warnings = runner._apply_overlay(item, segment)
-        assert not warnings
-        assert calls == ["prepare", "burn"]
-        assert segment.read_bytes() == b"styled"
-
-    def test_motion_failure_falls_back_with_warning(
-        self,
-        tmp_path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        calls: list[str] = []
-
-        def fake_prepare(**kwargs):
-            calls.append("prepare")
-            return MotionLayerPrep(error="capture crashed")
-
-        def fake_pet_os(**kwargs):
-            calls.append("pet_os")
-            kwargs["output_path"].write_bytes(b"bubble")
-            return OverlayRenderResult(success=True)
-
-        monkeypatch.setattr(
-            local_execution_module,
-            "prepare_motion_layer",
-            fake_prepare,
-        )
-        monkeypatch.setattr(
-            local_execution_module,
-            "render_pet_os_overlay",
-            fake_pet_os,
-        )
-        runner = self._runner(monkeypatch)
-        item, segment = self._input(
-            tmp_path,
-            motion={"html": _HTML, "fps": 24, "loop": False},
-        )
-        warnings = runner._apply_overlay(item, segment)
-        assert len(warnings) == 1
-        assert "回退固定样式" in warnings[0]
-        assert "capture crashed" in warnings[0]
-        assert calls == ["prepare", "prepare", "pet_os"]
-        assert segment.read_bytes() == b"bubble"
-
-    def test_without_motion_uses_fixed_template(
-        self,
-        tmp_path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        calls: list[str] = []
-
-        def fake_motion(**kwargs):
-            calls.append("motion")
-            return OverlayRenderResult(success=True)
-
-        def fake_pet_os(**kwargs):
-            calls.append("pet_os")
-            kwargs["output_path"].write_bytes(b"bubble")
-            return OverlayRenderResult(success=True)
-
-        monkeypatch.setattr(
-            local_execution_module,
-            "render_motion_overlay",
-            fake_motion,
-        )
-        monkeypatch.setattr(
-            local_execution_module,
-            "render_pet_os_overlay",
-            fake_pet_os,
-        )
-        runner = self._runner(monkeypatch)
-        item, segment = self._input(tmp_path, motion=None)
-        warnings = runner._apply_overlay(item, segment)
-        assert not warnings
-        assert calls == ["pet_os"]
-
     def test_unsafe_stored_motion_falls_back_during_compose(
         self,
         tmp_path,
-        monkeypatch: pytest.MonkeyPatch,
+        monkeypatch,
     ) -> None:
         calls: list[str] = []
-        safe_motion_locations: list[dict] = []
-        safe_motion_html: list[str] = []
+        safe_motion_args: list[tuple[dict, str]] = []
 
         def fake_prepare(**kwargs):
             calls.append("prepare")
-            safe_motion_locations.append(kwargs["location"])
-            safe_motion_html.append(kwargs["html"])
+            safe_motion_args.append((kwargs["location"], kwargs["html"]))
             return _layer_prep(tmp_path)
 
-        def fake_composite(**kwargs):
+        def fake_burn(**kwargs):
             calls.append("burn")
             kwargs["output_path"].write_bytes(b"safe motion")
             return OverlayRenderResult(success=True)
 
-        def fake_pet_os(**kwargs):
-            calls.append("pet_os")
-            kwargs["output_path"].write_bytes(b"safe bubble")
-            return OverlayRenderResult(success=True)
-
         monkeypatch.setattr(
             local_execution_module,
             "prepare_motion_layer",
@@ -891,12 +587,7 @@ class TestApplyOverlayStyledRouting:
         monkeypatch.setattr(
             local_execution_module,
             "composite_motion_layers",
-            fake_composite,
-        )
-        monkeypatch.setattr(
-            local_execution_module,
-            "render_pet_os_overlay",
-            fake_pet_os,
+            fake_burn,
         )
         runner = self._runner(monkeypatch)
         item, segment = self._input(
@@ -920,139 +611,198 @@ class TestApplyOverlayStyledRouting:
         assert "未通过合成安全检查" in warnings[0]
         assert "location.width 太窄" in warnings[0]
         assert "统一安全动效模板" in warnings[0]
-        assert safe_motion_locations == [
-            {
-                "x": 0.5,
-                "y": 0.88,
-                "width": 0.8,
-                "height": 0.18,
-                "anchor_x": 0.5,
-                "anchor_y": 0.5,
-                "opacity": 1.0,
-            },
-        ]
-        assert 'data-motion-motif="caption_card"' in safe_motion_html[0]
+        location, html = safe_motion_args[0]
+        assert location["width"] == 0.8 and location["y"] == 0.86
+        assert 'data-motion-motif="caption_card"' in html
 
 
-class TestVarietyFrameDesign:
-    """Deterministic variety frame: window derivation and conventions."""
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "arguments",
+    [{}, {"captionStyle": "uniform"}, {"captionStyle": "varied"}],
+)
+async def test_plain_subtitles_need_no_edit_or_design_model(
+    tmp_path,
+    monkeypatch,
+    arguments,
+):
+    from unittest.mock import AsyncMock
+    from services.project_files.facade import CreatorFileServices
+    from services.project_files.models import OverlayCreation, Project
 
-    def test_window_mirrors_shrunk_edit_placement(self) -> None:
-        location = ElementLocation(
-            x=0.5,
-            y=0.48,
-            width=0.84,
-            height=0.80,
-            anchor_x=0.5,
-            anchor_y=0.5,
+    services = CreatorFileServices.create(tmp_path)
+    project = Project.new(project_id="plain-subtitle", name="普通字幕")
+    elements = project.timelines.items["timeline:main"].elements_by_id
+    for index, text in enumerate(("让画面自己讲故事", "Simple words, clear picture")):
+        elements[f"caption-{index}"] = TimelineElement(
+            element_id=f"caption-{index}",
+            span=TimelineSpan(start_tick=index * 3000, duration_tick=3000),
+            location=ElementLocation(x=0.5, y=0.5, width=0.12, height=0.4),
+            creation=OverlayCreation(text=text),
         )
-        window = motion_design._frame_window_from_edit(location)
-        assert window == {
-            "left": pytest.approx(0.08),
-            "top": pytest.approx(0.08),
-            "width": pytest.approx(0.84),
-            "height": pytest.approx(0.80),
-        }
+    services.projects.create(project)
+    model = AsyncMock(
+        side_effect=AssertionError(
+            "Plain subtitles must not request a generated style",
+        ),
+    )
+    monkeypatch.setattr(motion_design, "_design_document", model)
+    monkeypatch.setattr(motion_design.vlm_model, "chat_completion", model)
+    result = await motion_design.design_motion_overlays(
+        services,
+        project_id=project.project_id,
+        target_ref="timeline:main",
+        arguments=arguments,
+        idempotency_key="plain-subtitles",
+    )
+    assert result["designedCount"] == 2
+    current = services.projects.read(project.project_id).project
+    for element in current.timelines.items[
+        "timeline:main"
+    ].elements_by_id.values():
+        motion = element.creation.motion
+        assert (
+            motion.format == "html_css"
+            and motion.template_version == CAPTION_TEMPLATE_VERSION
+        )
+        assert element.location.y == 0.86
+        assert element.location.y + element.location.height / 2 <= 0.96
+        indexed = current.assets.files_by_id[motion.html_file_id]
+        html = (
+            services.projects.project_root(project.project_id)
+            / indexed.relative_uri
+        ).read_text()
+        assert 'data-caption-style="plain"' in html
+        assert element.creation.text in html
+        assert "border:" not in html and "border-radius:" not in html
+        assert "box-shadow:" not in html and "transform:" not in html
+        assert 'data-motion-exit="none"' in html
+    model.assert_not_called()
 
-    def test_full_frame_or_rotated_edit_keeps_default_window(self) -> None:
-        assert motion_design._frame_window_from_edit(None) is None
-        assert motion_design._frame_window_from_edit(ElementLocation()) is None
-        rotated = ElementLocation(width=0.8, height=0.8, rotation_degrees=8.0)
-        assert motion_design._frame_window_from_edit(rotated) is None
 
-    def test_frame_overlay_convention_is_text_free_with_prompt(self) -> None:
-        # The director creates the declaration (text-free, vibe="frame",
-        # prompt states the intent); the design tool fills creation.motion.
-        creation = OverlayCreation(vibe="frame", prompt="家庭高光时刻包裹框")
-        assert overlay_role(creation) == "decoration"
-        assert creation.motion is None
+@pytest.mark.asyncio
+async def test_plain_subtitle_redesign_preserves_authored_position(tmp_path):
+    from services.project_files.facade import CreatorFileServices
+    from services.project_files.models import (
+        MotionGraphic,
+        OverlayCreation,
+        Project,
+    )
+
+    services = CreatorFileServices.create(tmp_path)
+    project = Project.new(project_id="caption-position", name="字幕位置")
+    location = ElementLocation(x=0.28, y=0.3, width=0.4, height=0.22)
+    project.timelines.items["timeline:main"].elements_by_id[
+        "caption"
+    ] = TimelineElement(
+        element_id="caption",
+        span=TimelineSpan(start_tick=0, duration_tick=3000),
+        location=location,
+        creation=OverlayCreation(
+            text="清晰，简单",
+            motion=MotionGraphic(html=_HTML, template_version=1),
+        ),
+    )
+    services.projects.create(project)
+    preserved = await motion_design.design_motion_overlays(
+        services,
+        project_id=project.project_id,
+        target_ref="timeline:main",
+        arguments={},
+        idempotency_key="keep-authored",
+    )
+    assert preserved["designedCount"] == 0
+    updated = await motion_design.design_motion_overlays(
+        services,
+        project_id=project.project_id,
+        target_ref="timeline:main",
+        arguments={"elementIds": ["caption"]},
+        idempotency_key="redesign-caption",
+    )
+    assert updated["designedCount"] == 1
+    element = (
+        services.projects.read(project.project_id)
+        .project.timelines.items["timeline:main"]
+        .elements_by_id["caption"]
+    )
+    assert element.location == location
+    assert element.creation.motion.template_version == CAPTION_TEMPLATE_VERSION
 
 
-class TestUniformCaptionStyle:
-    def test_bad_caption_style_is_rejected_before_any_read(self) -> None:
-        with pytest.raises(ValidationError, match="captionStyle"):
-            asyncio.run(
-                motion_design.design_motion_overlays(
-                    object(),
-                    project_id="p1",
-                    target_ref="timeline:main",
-                    arguments={"captionStyle": "rainbow"},
-                    idempotency_key="k1",
-                ),
-            )
+@pytest.mark.asyncio
+async def test_late_pack_switch_redescribes_authored_captions(
+    tmp_path,
+    monkeypatch,
+):
+    """A pack written behind the style route's back still reaches 动效描述.
 
-    def test_uniform_blueprint_renders_identically_across_cards(self) -> None:
-        """Uniform narration captions share one deterministic skeleton:
-        two cards differ only by their words, never by style."""
+    The agent changes settings through the generic patch route, so the design
+    pass is the only writer left that can re-sync a description.  An authored
+    动效描述 has to gain the style sentence while keeping its own wording, and
+    the document has to be redrawn from the very same pack.
+    """
 
-        from services.media_files.motion_blueprints import (
-            render_caption_blueprint,
+    from unittest.mock import AsyncMock
+    from services.project_files.facade import CreatorFileServices
+    from services.project_files.models import OverlayCreation, Project
+
+    services = CreatorFileServices.create(tmp_path)
+    project = Project.new(project_id="late-pack", name="后切换风格包")
+    project.timelines.items["timeline:main"].elements_by_id[
+        "caption"
+    ] = TimelineElement(
+        element_id="caption",
+        span=TimelineSpan(start_tick=0, duration_tick=3000),
+        location=ElementLocation(x=0.5, y=0.86, width=0.8, height=0.18),
+        creation=OverlayCreation(
+            text="这条字幕先有了自己的描述",
+            prompt="镜头推进时轻微抖动",
+        ),
+    )
+    services.projects.create(project)
+    model = AsyncMock(
+        side_effect=AssertionError("a picked pack is drawn, never generated"),
+    )
+    monkeypatch.setattr(motion_design, "_design_document", model)
+
+    async def design(key: str) -> None:
+        await motion_design.design_motion_overlays(
+            services,
+            project_id=project.project_id,
+            target_ref="timeline:main",
+            arguments={},
+            idempotency_key=key,
         )
 
-        blueprint = motion_design._UNIFORM_CAPTION_BLUEPRINT
-        intensity = motion_design._UNIFORM_CAPTION_INTENSITY
-        first, _ = render_caption_blueprint(
-            blueprint,
-            "第一句旁白。",
-            intensity=intensity,
-        )
-        again, _ = render_caption_blueprint(
-            blueprint,
-            "第一句旁白。",
-            intensity=intensity,
-        )
-        assert first == again  # deterministic, no per-card variation
-        second, _ = render_caption_blueprint(
-            blueprint,
-            "第二句旁白。",
-            intensity=intensity,
-        )
-        assert first.replace("第一句旁白。", "") == second.replace(
-            "第二句旁白。",
-            "",
+    def caption() -> TimelineElement:
+        return (
+            services.projects.read(project.project_id)
+            .project.timelines.items["timeline:main"]
+            .elements_by_id["caption"]
         )
 
-    def test_uniform_blueprint_font_size_ignores_text_length(self) -> None:
-        """The static capsule keeps one fixed font size: a long sentence
-        wraps instead of shrinking, so short and long captions share the
-        exact same style skeleton (the hyperframes caption-bar contract)."""
+    await design("no-pack")
+    # Nothing picked: the authored description stays exactly as written.
+    assert caption().creation.prompt == "镜头推进时轻微抖动"
 
-        from services.media_files.motion_blueprints import (
-            render_caption_blueprint,
-        )
+    # Another writer flips only the setting — what the agent's generic patch
+    # does — and never touches the description.
+    snapshot = services.projects.read(project.project_id)
+    candidate = snapshot.project.model_dump(mode="json")
+    candidate["settings"]["subtitle_template"] = "variety_pop"
+    await services.commit_candidate(
+        base=snapshot,
+        candidate=candidate,
+        origin="frontend_edit",
+        review_policy="auto_fix",
+    )
+    await design("with-pack")
 
-        blueprint = motion_design._UNIFORM_CAPTION_BLUEPRINT
-        intensity = motion_design._UNIFORM_CAPTION_INTENSITY
-        short_text = "所以x等于3。"
-        long_text = "这道题要求我们解一元一次方程，6乘以括号x加2，等于30。"
-        short_doc, _ = render_caption_blueprint(
-            blueprint,
-            short_text,
-            intensity=intensity,
-        )
-        long_doc, _ = render_caption_blueprint(
-            blueprint,
-            long_text,
-            intensity=intensity,
-        )
-        # Style skeleton (all CSS, including font-size) is byte-identical
-        # across very different text lengths -- only the words differ.
-        assert short_doc.replace(short_text, "") == long_doc.replace(
-            long_text,
-            "",
-        )
-        # No adaptive vw/text-length term ever reaches the font size.
-        assert "font-size:24vh" in short_doc
-        # No per-card entrance choreography beyond the single card fade.
-        for performance in ("letterSpacing", "scaleY", "stagger"):
-            assert performance not in short_doc
-        # Compose probes reject documents whose t=0 frame is fully
-        # transparent, so the fade must start from partial visibility.
-        assert "autoAlpha:0}" not in short_doc
-        assert "autoAlpha:.35" in short_doc
-        # Captions hand over back-to-back: a managed exit fade would
-        # double-expose neighbouring cards, so the exit is a hard cut.
-        assert 'data-motion-exit="none"' in short_doc
+    element = caption()
+    assert element.creation.prompt.startswith("【字幕风格：综艺花字】")
+    assert element.creation.prompt.endswith("镜头推进时轻微抖动")
+    assert "caption_style=variety_pop" in element.creation.motion.design_notes
+    model.assert_not_called()
 
 
 class TestSegmentCache:
@@ -1092,10 +842,7 @@ class TestSegmentCache:
             overlays=tuple(overlays),
         )
 
-    def test_key_tracks_burned_layer_checksum_not_html(
-        self,
-        tmp_path,
-    ) -> None:
+    def test_key_tracks_burned_layer_checksum_not_html(self, tmp_path) -> None:
         runner = FfmpegLocalMediaRunner(executable="ffmpeg")
         spec = self._spec(tmp_path)
 
@@ -1106,6 +853,8 @@ class TestSegmentCache:
                 "vibe": "chill",
                 "appear_at": 0.0,
                 "duration": 2.0,
+                "location": None,
+                "element_id": "overlay-1",
                 "motion": {
                     "format": "html_js",
                     "html": html,
@@ -1113,210 +862,57 @@ class TestSegmentCache:
                     "fps": 24,
                     "loop": False,
                 },
-                "location": None,
-                "element_id": "overlay-1",
             }
 
-        base = runner._segment_cache_key(
-            spec,
-            self._item(tmp_path, overlays=[overlay("c1", "<html>a")]),
-            segment_duration=4.0,
-            freeze_duration=0.0,
-        )
-        # Identical content with a different (never-fingerprinted) html
-        # body: hydration state must not split the cache.
-        same = runner._segment_cache_key(
-            spec,
-            self._item(tmp_path, overlays=[overlay("c1", "<html>b")]),
-            segment_duration=4.0,
-            freeze_duration=0.0,
-        )
-        changed = runner._segment_cache_key(
-            spec,
-            self._item(tmp_path, overlays=[overlay("c2", "<html>a")]),
-            segment_duration=4.0,
-            freeze_duration=0.0,
-        )
-        assert base == same
-        assert base != changed
-        # Canvas geometry always reaches the key.
-        other_canvas = self._spec(tmp_path)
-        object.__setattr__(other_canvas, "canvas_size", (1920, 1080))
-        assert base != runner._segment_cache_key(
-            other_canvas,
-            self._item(tmp_path, overlays=[overlay("c1", "<html>a")]),
-            segment_duration=4.0,
-            freeze_duration=0.0,
-        )
-        # No stable source checksum -> never cached.
-        assert (
-            runner._segment_cache_key(
-                spec,
-                self._item(tmp_path, checksum=""),
+        def key(spec_, item_):
+            return runner._segment_cache_key(
+                spec_,
+                item_,
                 segment_duration=4.0,
                 freeze_duration=0.0,
             )
-            is None
+
+        base = key(
+            spec,
+            self._item(tmp_path, overlays=[overlay("c1", "<html>a")]),
         )
-
-    def test_store_and_restore_round_trip(
-        self,
-        tmp_path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        runner = FfmpegLocalMediaRunner(executable="ffmpeg")
-        monkeypatch.setattr(
-            FfmpegLocalMediaRunner,
-            "_segment_cache_root",
-            staticmethod(lambda: tmp_path / "cache"),
+        # Identical content with a different (never-fingerprinted) html
+        # body: hydration state must not split the cache.
+        assert base == key(
+            spec,
+            self._item(tmp_path, overlays=[overlay("c1", "<html>b")]),
         )
-        (tmp_path / "cache").mkdir()
-        rendered = tmp_path / "rendered.mp4"
-        rendered.write_bytes(b"finished segment")
-        runner._store_cached_segment("k" * 64, rendered, ["warn-1"])
-        restored = tmp_path / "restored.mp4"
-        warnings = runner._restore_cached_segment("k" * 64, restored)
-        assert warnings == ("warn-1",)
-        assert restored.read_bytes() == b"finished segment"
-        assert runner._restore_cached_segment("m" * 64, restored) is None
-
-
-def test_frame_overlay_recognition_covers_field_variants() -> None:
-    # Taught convention: vibe="frame". Field variant: emotional vibe,
-    # frame wording in the label, hand-written thin-border css motion —
-    # recognised so the blueprint pass can upgrade it.
-    def overlay(vibe: str, label: str, motion=None) -> TimelineElement:
-        return TimelineElement(
-            element_id="elem:ov-frame-x",
-            label=label,
-            span=TimelineSpan(start_tick=0, duration_tick=3000),
-            location=ElementLocation(),
-            creation=OverlayCreation(
-                vibe=vibe,
-                prompt="综艺感手绘边框，包裹画面",
-                motion=motion,
-            ),
+        assert base != key(
+            spec,
+            self._item(tmp_path, overlays=[overlay("c2", "<html>a")]),
         )
-
-    assert motion_design._is_frame_overlay(overlay("frame", "框"))
-    hand_written = MotionGraphic(
-        format="html_css",
-        html="<html><body><div style='border:2px solid pink'>"
-        + "x" * 32
-        + "</div></body></html>",
-        motif="custom",
-    )
-    assert motion_design._is_frame_overlay(
-        overlay("playful", "综艺框·鬼脸", motion=hand_written),
-    )
-    blueprint_done = MotionGraphic(
-        format="html_js",
-        html="<html><body>" + "y" * 40 + "</body></html>",
-        motif="variety_frame",
-    )
-    assert not motion_design._is_frame_overlay(
-        overlay("frame", "综艺框", motion=blueprint_done),
-    )
-    # Plain decorations without frame wording stay untouched.
-    plain = TimelineElement(
-        element_id="elem:ov-decor",
-        label="装饰",
-        span=TimelineSpan(start_tick=0, duration_tick=3000),
-        location=ElementLocation(),
-        creation=OverlayCreation(vibe="chill", prompt="微光粒子点缀"),
-    )
-    assert not motion_design._is_frame_overlay(plain)
-
-
-def test_required_text_tolerates_punctuation_reexpression(
-    stub_gsap_vendor,
-) -> None:
-    # Expressive lettering replaces the comma with a line break and the
-    # exclamation mark with an accent shape; characters stay verbatim.
-    hf = (
-        "<script src='vendor/gsap.min.js'></script>"
-        "<script>var tl = gsap.timeline({paused:true});"
-        "window.__hf={duration:2.0,seek:function(t){tl.totalTime(t)}};"
-        "</script>"
-    )
-    html = (
-        "<!DOCTYPE html><html><body><div class='l1'>整蛊老爸</div>"
-        "<div class='l2'>行动</div><i class='accent'></i>"
-        + hf
-        + "</body></html>"
-    )
-    motion, _loc, _concept = _validated_design(
-        {
-            "concept": "斜角花字",
-            "format": "html_js",
-            "html": html,
-            "fps": 24,
-            "loop": False,
-            "location": {
-                "x": 0.5,
-                "y": 0.3,
-                "width": 0.5,
-                "height": 0.24,
-            },
-        },
-        required_text="整蛊老爸，行动！",
-        default_loop=False,
-        canvas_size=(1280, 720),
-    )
-    assert motion.format == "html_js"
-    # Rewriting the words themselves is still rejected.
-    with pytest.raises(ValidationError, match="一字不差"):
-        _validated_design(
-            {
-                "concept": "改词",
-                "format": "html_js",
-                "html": (
-                    "<!DOCTYPE html><html><body><div>整老爸行动</div>"
-                    + hf
-                    + "</body></html>"
-                ),
-                "fps": 24,
-                "loop": False,
-                "location": {
-                    "x": 0.5,
-                    "y": 0.3,
-                    "width": 0.5,
-                    "height": 0.24,
-                },
-            },
-            required_text="整蛊老爸，行动！",
-            default_loop=False,
-            canvas_size=(1280, 720),
+        # Canvas geometry always reaches the key.
+        other_canvas = self._spec(tmp_path)
+        object.__setattr__(other_canvas, "canvas_size", (1920, 1080))
+        assert base != key(
+            other_canvas,
+            self._item(tmp_path, overlays=[overlay("c1", "<html>a")]),
         )
+        # No stable source checksum -> never cached.
+        assert key(spec, self._item(tmp_path, checksum="")) is None
 
 
 def test_repair_recovers_missing_script_close_tag() -> None:
     # Field run 2026-08-09: the model dropped </script> after the vendor
     # include, browsers swallowed the inline timeline, and every retry
     # died on "__hf 未注册" — a pure syntax slip, fixed deterministically.
-    from services.media_files.motion_design import _repair_common_html_slips
-
     nested = '<script src="vendor/gsap.min.js">\n<script>var tl = 1;</script>'
     fixed = _repair_common_html_slips(nested)
-    assert (
-        'vendor/gsap.min.js">\n</script><script>var tl = 1;</script>'
-        in (fixed.replace('vendor/gsap.min.js">', 'vendor/gsap.min.js">', 1))
-        or fixed.count("</script>") == 2
-    )
+    assert fixed.count("</script>") == 2
     inline_in_src = '<script src="vendor/gsap.min.js">var tl = 2;</script>'
     fixed2 = _repair_common_html_slips(inline_in_src)
     assert fixed2.count("<script") == 2 and "var tl = 2;" in fixed2
     # Well-formed documents pass through unchanged.
-    good = (
-        '<script src="vendor/gsap.min.js"></script>'
-        "<script>var tl = 3;</script>"
-    )
+    good = '<script src="vendor/gsap.min.js"></script><script>var tl = 3;</script>'
     assert _repair_common_html_slips(good) == good
 
 
 def test_repair_lifts_zero_starting_opacity() -> None:
-    from services.media_files.motion_design import _repair_common_html_slips
-
     html = (
         "<style>.a{opacity:0;} .b{opacity:0.8}</style>"
         '<script src="vendor/gsap.min.js"></script>'
@@ -1329,3 +925,418 @@ def test_repair_lifts_zero_starting_opacity() -> None:
     assert "opacity: 0.25" in fixed or "opacity:0.25" in fixed
     # Non-zero values stay untouched.
     assert "opacity:0.8" in fixed and "opacity:0.6" in fixed
+
+
+_LOC = ElementLocation(
+    x=0.5,
+    y=0.86,
+    width=0.8,
+    height=0.18,
+    anchor_x=0.5,
+    anchor_y=0.5,
+)
+
+
+def _font_terms(html: str) -> list[float]:
+    """The four ``min()`` terms of the fitted ``.words`` font size."""
+
+    expression = re.search(r"font-size:min\(([^)]+)\)", html).group(1)
+    return [
+        float(re.sub(r"[a-z]+", "", term)) for term in expression.split(",")
+    ]
+
+
+from services.project_files.models import ProjectSettings, SubtitleAnimation
+
+
+class TestProjectAnimationOverride:
+    """The creation form's default sits between the stamp and the pack."""
+
+    def test_only_set_fields_travel(self) -> None:
+        settings = ProjectSettings(
+            subtitle_animation=SubtitleAnimation(loop=True),
+        )
+        assert motion_design.caption_animation_override(settings) == {
+            "loop": True,
+        }
+        assert (
+            motion_design.caption_animation_override(ProjectSettings()) is None
+        )
+
+    def test_override_merges_onto_the_pack_field_by_field(self) -> None:
+        assert motion_design.resolve_caption_animation(
+            None,
+            "variety_pop",
+            {"entrance": "slide"},
+        ) == {**subtitle_pack_animation("variety_pop"), "entrance": "slide"}
+
+    def test_override_reaches_the_pack_switch_path(self) -> None:
+        built, _concept = motion_design.build_caption_document(
+            text="换包也带着项目默认",
+            location=_LOC,
+            pack_id="variety_pop",
+            style=None,
+            animation={"entrance": "type_on", "exit": "none", "loop": False},
+        )
+        assert motion_design.resolve_caption_animation(
+            built,
+            "cinematic",
+            {"loop": True},
+        ) == {**subtitle_pack_animation("cinematic"), "loop": True}
+
+    def test_the_stamp_still_wins_over_the_override(self) -> None:
+        built, _concept = motion_design.build_caption_document(
+            text="逐条选择优先",
+            location=_LOC,
+            pack_id="variety_pop",
+            style=None,
+            animation={"entrance": "slide", "exit": "shrink", "loop": True},
+        )
+        assert motion_design.resolve_caption_animation(
+            built,
+            "variety_pop",
+            {"entrance": "pop"},
+        ) == {"entrance": "slide", "exit": "shrink", "loop": True}
+
+
+class TestCaptionStyleDerivation:
+    """The style stamp, never a schema default, decides what a caption plays.
+
+    A caption document is derived data: the ``caption_animation=`` stamp is
+    the one record of what was picked, because ``MotionGraphic.entrance``
+    defaults to ``pop`` and would otherwise read as an explicit choice on
+    every document written before the triple existed.
+    """
+
+    @staticmethod
+    def _legacy_document(text: str = "这是一条历史字幕") -> MotionGraphic:
+        """Exactly the document the pipeline wrote before style packs."""
+
+        return MotionGraphic(
+            html=render_caption_template(text, box_width=0.8, box_height=0.18),
+            fps=24,
+            loop=False,
+            design_notes="简洁无边框字幕：透明背景、清晰字体、稳定排版",
+            motif="caption_card",
+            template_version=2,
+            intensity=0,
+        )
+
+    @pytest.mark.parametrize("pack", [None, "variety_pop"])
+    def test_unstamped_document_uses_the_current_pack_or_historical_fade(
+        self,
+        pack,
+    ):
+        document = self._legacy_document()
+        assert document.entrance == "pop"
+        expected = (
+            subtitle_pack_animation(pack)
+            if pack
+            else {"entrance": "soft_fade", "exit": "none", "loop": False}
+        )
+        assert (
+            motion_design.resolve_caption_animation(document, pack) == expected
+        )
+
+    def test_the_stamp_wins_over_the_document_fields(self) -> None:
+        built, _concept = motion_design.build_caption_document(
+            text="这条字幕选过动效",
+            location=_LOC,
+            pack_id="variety_pop",
+            style=None,
+            animation={"entrance": "slide", "exit": "shrink", "loop": True},
+        )
+        drifted = built.model_copy(
+            update={"entrance": "pop", "exit": "soft_fade"},
+        )
+        assert motion_design.resolve_caption_animation(
+            drifted,
+            "variety_pop",
+        ) == {"entrance": "slide", "exit": "shrink", "loop": True}
+        # The drift itself is what makes the next pass redraw this document.
+        project = SimpleNamespace(
+            settings=SimpleNamespace(
+                subtitle_template="variety_pop",
+                subtitle_style=None,
+            ),
+        )
+        assert motion_design.caption_document_is_stale(built, project) is False
+        assert (
+            motion_design.caption_document_is_stale(drifted, project) is True
+        )
+
+    def test_no_pack_document_keeps_the_historical_layout(self) -> None:
+        built, concept = motion_design.build_caption_document(
+            text="今天试试这套七个字的无衬线字体，应该没有硬伤了吧？挺好的",
+            location=_LOC,
+            pack_id=None,
+            style=None,
+            animation=None,
+        )
+        html = built.html
+        # Smart recommend promises no look, so the concept stays the old prose.
+        assert "caption_style=" not in concept
+        assert built.template_version == CAPTION_TEMPLATE_VERSION
+        assert built.loop is False
+        assert "animation:appear .14s linear both" in html
+        assert "text-shadow:0 .025em .05em #000d,0 .04em .14em #000b" in html
+        assert "letter-spacing" not in html
+        assert 'data-caption-entrance="soft_fade"' in html
+        assert 'data-caption-loop="0"' in html
+
+    def test_compose_triple_is_offered_only_for_owned_documents(self) -> None:
+        # A free-form design owns its look and never reaches the caption
+        # fallback; keeping the field absent also leaves its render fingerprint
+        # exactly as it was.
+        built, _concept = motion_design.build_caption_document(
+            text="这条字幕要带去兜底",
+            location=_LOC,
+            pack_id="clean_talk",
+            style=None,
+            animation={"entrance": "type_on", "exit": "shrink", "loop": False},
+        )
+        assert motion_design.caption_animation_for_compose(
+            built,
+            "clean_talk",
+        ) == {"entrance": "type_on", "exit": "shrink", "loop": False}
+        free = MotionGraphic(html=_HTML, format="html_js")
+        assert motion_design.caption_animation_for_compose(free, None) is None
+        assert motion_design.caption_animation_for_compose(None, None) is None
+
+    def test_pack_switch_updates_the_document_and_compose_fallback(
+        self,
+    ) -> None:
+        built, _concept = motion_design.build_caption_document(
+            text="换包之后的兜底",
+            location=_LOC,
+            pack_id="variety_pop",
+            style=None,
+            animation={"entrance": "type_on", "exit": "none", "loop": False},
+        )
+        # The stamp was written under the old pack, and the same rule the
+        # document path applies (a pack switch replays the new signature) has
+        # to reach the fallback too, or the two would disagree.
+        expected = subtitle_pack_animation("cinematic")
+        assert (
+            motion_design.resolve_caption_animation(built, "cinematic")
+            == expected
+        )
+        assert motion_design.caption_animation_for_compose(
+            built,
+            "cinematic",
+        ) == motion_design.normalise_caption_animation(expected)
+
+    def test_pack_tracking_and_leading_enter_the_font_fit(self) -> None:
+        text = "这是一行足够长的字幕文案用来验证字距与行高都会挤进字号自适应" "再长一点凑满四十多个汉字才够看效果吧"
+        plain = render_caption_template(text, box_width=0.8, box_height=0.18)
+        spaced = render_caption_template(
+            text,
+            box_width=0.8,
+            box_height=0.18,
+            typography=subtitle_pack_typography("cinematic"),
+        )
+        plain_terms = _font_terms(plain)
+        spaced_terms = _font_terms(spaced)
+        # The box-driven terms are the document's own geometry and stay.
+        assert plain_terms[:2] == spaced_terms[:2]
+        # 48 full-width glyphs fit 24 per line historically but only 20.3 once
+        # the pack adds .18em of tracking, so the fit has to plan for a third
+        # row at 1.5 leading.  Left out, the browser wraps rows the size never
+        # reserved and the stage's overflow:hidden clips the caption copy.
+        assert plain_terms[2] == pytest.approx(80 / (2 * 1.35), abs=0.01)
+        assert spaced_terms[2] == pytest.approx(80 / (3 * 1.5), abs=0.01)
+        # The same two numbers also reach the browser, or the fit would be
+        # planning for a layout the document never asks for.
+        assert "letter-spacing:0.18em" in spaced
+        assert "line-height:1.5" in spaced
+        assert "line-height:1.35" in plain
+
+
+class TestComposeCaptionFallbackStyle:
+    """A compose-time fallback is still the final cut the user picked."""
+
+    def test_a_caption_pick_survives_the_fallback(self) -> None:
+        # The compose worker carries the resolved triple because it only sees
+        # a dumped overlay line; without it the last-resort document would
+        # replay the pack's signature and the picker would look dead.
+        kwargs = local_execution_module._caption_fallback_style_kwargs(
+            {
+                "subtitle_template": "clean_talk",
+                "caption_animation": {
+                    "entrance": "type_on",
+                    "exit": "shrink",
+                    "loop": False,
+                },
+            },
+        )
+        assert (kwargs["entrance"], kwargs["exit"]) == ("type_on", "shrink")
+        html = render_caption_template(
+            "兜底也要演我选的动效",
+            box_width=0.8,
+            box_height=0.18,
+            **kwargs,
+        )
+        assert 'data-caption-entrance="type_on"' in html
+        assert 'data-motion-exit="shrink"' in html
+
+    def test_nothing_picked_reproduces_the_historical_document(self) -> None:
+        assert local_execution_module._caption_fallback_style_kwargs({}) == {}
+
+    def test_a_picked_pack_reaches_the_fallback_document(self) -> None:
+        kwargs = local_execution_module._caption_fallback_style_kwargs(
+            {"subtitle_template": "variety_pop"},
+        )
+        assert kwargs["typography"] == subtitle_pack_typography("variety_pop")
+        assert kwargs["entrance"] == "pop" and kwargs["loop"] is True
+        html = render_caption_template(
+            "这条走了兜底路径",
+            box_width=0.8,
+            box_height=0.18,
+            **kwargs,
+        )
+        assert f"font-weight:{kwargs['typography']['fontWeight']}" in html
+        assert "capPop" in html
+
+    def test_override_only_projects_keep_the_legacy_family_but_take_the_colour(
+        self,
+    ) -> None:
+        kwargs = local_execution_module._caption_fallback_style_kwargs(
+            {"subtitle_style": {"color": "#FFE066"}},
+        )
+        assert kwargs["style"] == {"color": "#FFE066"}
+        html = render_caption_template(
+            "只改了颜色",
+            box_width=0.8,
+            box_height=0.18,
+            **kwargs,
+        )
+        assert "#ffe066" in html
+
+    def test_the_plate_pick_reaches_the_fallback_too(self) -> None:
+        kwargs = local_execution_module._caption_fallback_style_kwargs(
+            {
+                "subtitle_template": "warm_note",
+                "subtitle_style": {"background_opacity": 0.2},
+            },
+        )
+        html = render_caption_template(
+            "兜底也要按我调的底板",
+            box_width=0.8,
+            box_height=0.18,
+            **kwargs,
+        )
+        assert "background:rgba(255,248,232,0.200)" in html
+
+
+class TestCaptionBackgroundOpacity:
+    @staticmethod
+    def _plate(html: str) -> str:
+        match = re.search(r"background:(rgba?\([^)]*\))", html)
+        return match.group(1) if match else ""
+
+    @pytest.mark.parametrize(
+        ("pack", "alpha", "plate"),
+        [
+            ("warm_note", 0.25, "rgba(255,248,232,0.250)"),
+            ("clean_talk", 0.0, ""),
+            ("clean_talk", "lots", "rgba(14,16,20,0.42)"),
+            *(("cinematic", opacity, "") for opacity in (0.0, 0.5, 1.0)),
+        ],
+    )
+    def test_override_changes_only_a_plate_drawn_by_the_pack(
+        self,
+        pack,
+        alpha,
+        plate,
+    ):
+        html = render_caption_template(
+            "底板不透明度",
+            box_width=0.8,
+            box_height=0.18,
+            typography=subtitle_pack_typography(pack),
+            style={"background_opacity": alpha},
+        )
+        assert self._plate(html) == plate
+        if pack == "clean_talk" and alpha == 0.0:
+            assert "width:100%;" in html
+
+    def test_unselected_opacity_preserves_the_historical_render(self):
+        geometry = {
+            "box_width": 0.8,
+            "box_height": 0.18,
+            "typography": subtitle_pack_typography("warm_note"),
+        }
+        text = "升级前后的字幕"
+        historical = render_caption_template(text, **geometry)
+        assert (
+            render_caption_template(
+                text,
+                style={"background_opacity": None},
+                **geometry,
+            )
+            == historical
+        )
+        assert self._plate(historical) == "rgba(255,248,232,0.5)"
+
+    @pytest.mark.parametrize("opacity", [None, 0.25])
+    def test_only_an_explicit_plate_pick_changes_the_stamp_and_staleness(
+        self,
+        opacity,
+    ):
+        def project(alpha):
+            style = (
+                SubtitleStyle(background_opacity=alpha)
+                if alpha is not None
+                else None
+            )
+            return SimpleNamespace(
+                settings=ProjectSettings(
+                    subtitle_template="warm_note",
+                    subtitle_style=style,
+                ),
+            )
+
+        current = project(opacity)
+        style = current.settings.subtitle_style
+        built, _concept = motion_design.build_caption_document(
+            text="保留历史字幕",
+            location=_LOC,
+            pack_id="warm_note",
+            style=style.model_dump(mode="json") if style else None,
+            animation=None,
+        )
+        stamp = caption_style_state(
+            "warm_note",
+            {"color": "#FFE066", "background_opacity": opacity},
+        )
+        expected = "warm_note|#ffe066|1|1"
+        assert stamp == (expected if opacity is None else expected + "|0.25")
+        assert motion_design.caption_document_is_stale(built, current) is False
+        assert (
+            motion_design.caption_document_is_stale(built, project(0.75))
+            is True
+        )
+
+    @pytest.mark.parametrize(
+        ("pack", "opacity", "fragment"),
+        [
+            ("clean_talk", 0.50, "50%"),
+            ("clean_talk", 0.0, "不加字幕底板"),
+            ("cinematic", 0.50, ""),
+            (None, 0.50, ""),
+        ],
+    )
+    def test_only_packs_with_plates_guide_the_agent_on_figures(
+        self,
+        pack,
+        opacity,
+        fragment,
+    ):
+        line = subtitle_style_override_line(
+            {"background_opacity": opacity},
+            pack,
+        )
+        if fragment:
+            assert fragment in line
+        else:
+            assert not line

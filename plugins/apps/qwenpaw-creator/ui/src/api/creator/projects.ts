@@ -10,14 +10,19 @@ import type {
   ProjectServerSyncStatus,
   ProjectSnapshotEnvelope,
   ProjectSnapshotPollResult,
+  R2VReferenceOrderResponse,
+  SubtitleStyle,
+  SubtitleStyleUpdateRequest,
 } from "@/contracts/creator";
 import {
   CreatorHttpError,
   creatorFetch,
   creatorRequest,
+  invalidateCreatorListReads,
   jsonBody,
   newClientId,
 } from "./client";
+import { sha256Bytes } from "@/lib/sha256";
 import i18n from "@/i18n";
 
 function syncStatus(
@@ -162,21 +167,66 @@ export function listProjects(
   );
 }
 
+function projectAdded<T>(result: T): T {
+  invalidateCreatorListReads("/projects");
+  return result;
+}
+
 export function createProject(
   request: ProjectCreateRequest,
 ): Promise<ProjectCreateResponse> {
-  return creatorRequest("/projects", {
+  return creatorRequest<ProjectCreateResponse>("/projects", {
     method: "POST",
     headers: { "Idempotency-Key": request.clientRequestId },
     body: jsonBody(request),
-  });
+  }).then(projectAdded);
 }
 
-export function deleteProject(projectId: string): Promise<void> {
-  return creatorRequest(`/projects/${encodeURIComponent(projectId)}`, {
+export function deleteProject(
+  projectId: string,
+  cascade = true,
+): Promise<void> {
+  const params = cascade ? "" : "?cascade=false";
+  return creatorRequest(`/projects/${encodeURIComponent(projectId)}${params}`, {
     method: "DELETE",
     headers: { "Idempotency-Key": newClientId("delete-project") },
   });
+}
+
+export function copyProject(
+  projectId: string,
+  clientRequestId = newClientId("copy-project"),
+): Promise<{ projectId: string }> {
+  return creatorRequest<{ projectId: string }>(
+    `/projects/${encodeURIComponent(projectId)}/copy`,
+    { method: "POST", headers: { "Idempotency-Key": clientRequestId } },
+  ).then(projectAdded);
+}
+
+export interface RecreateSourceFile {
+  name: string;
+  mediaKind: string;
+  assetId: string;
+  versionId: string;
+}
+
+export interface RecreateParams {
+  projectId: string;
+  name: string;
+  description: string;
+  scenario: string;
+  contentType: string | null;
+  resolution: string;
+  aspectRatio: string;
+  sourceUrls: string[];
+  templateId: string | null;
+  sourceFiles: RecreateSourceFile[];
+}
+
+export function getRecreateParams(projectId: string): Promise<RecreateParams> {
+  return creatorRequest(
+    `/projects/${encodeURIComponent(projectId)}/recreate-params`,
+  );
 }
 
 /** OSS-hosted inspiration examples shown under the home composer. */
@@ -219,11 +269,15 @@ function sortJson(value: unknown): unknown {
 }
 
 async function sha256(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return `sha256:${Array.from(new Uint8Array(digest))
+  const bytes = new TextEncoder().encode(value);
+  // `crypto.subtle` only exists in secure contexts (HTTPS / localhost); an
+  // HTTP LAN deployment must fall back to the pure-JS digest or every CAS
+  // edit dies with "Cannot read properties of undefined (reading 'digest')".
+  const subtle = globalThis.crypto?.subtle;
+  const digest = subtle
+    ? new Uint8Array(await subtle.digest("SHA-256", bytes))
+    : sha256Bytes(bytes);
+  return `sha256:${Array.from(digest)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")}`;
 }
@@ -245,4 +299,91 @@ export function patchProject(
     headers: { "Idempotency-Key": request.clientCommandId },
     body: jsonBody(request),
   });
+}
+
+/** Authoritative [Image N] reference order for one r2v Element. */
+export function getR2VReferenceOrder(
+  projectId: string,
+  elementId: string,
+  stage: "video" | "storyboard" = "video",
+): Promise<R2VReferenceOrderResponse> {
+  return creatorRequest(
+    `/projects/${encodeURIComponent(projectId)}/elements/${encodeURIComponent(
+      elementId,
+    )}/r2v-references${stage === "storyboard" ? "?stage=storyboard" : ""}`,
+  );
+}
+
+export interface SubtitleToggleResult {
+  ok: boolean;
+  generation: number;
+  toggled: number;
+  enabled: boolean;
+}
+
+/** Batch enable or disable all subtitle overlay elements. */
+export function toggleSubtitles(
+  projectId: string,
+  enabled: boolean,
+): Promise<SubtitleToggleResult> {
+  return creatorRequest(
+    `/projects/${encodeURIComponent(projectId)}/subtitles/toggle`,
+    {
+      method: "PATCH",
+      body: jsonBody({ enabled }),
+    },
+  );
+}
+
+export interface SubtitleStyleUpdateResult {
+  ok: boolean;
+  generation: number;
+  subtitleTemplate: string | null;
+  subtitleStyle: SubtitleStyle | null;
+  /**
+   * The canonical style sentence the renderer drew from ("" = smart
+   * recommend).  Show this text rather than keeping a second copy of the
+   * wording in the frontend: it is what the burned-in captions look like.
+   */
+  styleLine: string;
+  syncedPrompts: number;
+  redrawnDocuments: number;
+  /**
+   * Captions whose look belongs to an independent design (a 花字 blueprint, a
+   * free-form document or authored css): the route refuses to promise a pack
+   * it cannot render there, so the UI has to say that instead of reporting a
+   * silent success.
+   */
+  skippedNonTemplate: number;
+}
+
+/**
+ * Switch the subtitle style pack and keep every layer of it in step.
+ *
+ * Only keys that are actually set are sent, so an untouched control cannot
+ * silently reset the project.
+ */
+export function setSubtitleStyle(
+  projectId: string,
+  request: SubtitleStyleUpdateRequest,
+): Promise<SubtitleStyleUpdateResult> {
+  const body: Record<string, unknown> = {};
+  if ("subtitleTemplate" in request) {
+    body.subtitleTemplate = request.subtitleTemplate ?? null;
+  }
+  if ("subtitleStyle" in request) {
+    body.subtitleStyle = request.subtitleStyle ?? null;
+  }
+  if (request.animation) body.animation = request.animation;
+  if (request.elementIds) body.elementIds = request.elementIds;
+  if (request.syncPrompts !== undefined) {
+    body.syncPrompts = request.syncPrompts;
+  }
+  return creatorRequest(
+    `/projects/${encodeURIComponent(projectId)}/subtitles/style`,
+    {
+      method: "PATCH",
+      body: jsonBody(body),
+    },
+  );
 }

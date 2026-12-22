@@ -1,19 +1,39 @@
 # -*- coding: utf-8 -*-
 """Tests for cross-model fallback boundaries."""
 
+# pylint: disable=protected-access
+
 from __future__ import annotations
 
 import asyncio
 from typing import Any, AsyncGenerator, cast
 
 import pytest
+from agentscope.message import (
+    Msg,
+    TextBlock,
+    ThinkingBlock,
+    ToolCallBlock,
+    ToolResultBlock,
+    ToolResultState,
+)
 from agentscope.model import ChatModelBase
 from agentscope.model._model_response import ChatResponse, StructuredResponse
 from agentscope.model._model_usage import ChatUsage
 
+from qwenpaw.agents import model_factory
+from qwenpaw.config.config import ModelSlotConfig
+from qwenpaw.providers.capping_formatter import (
+    _CappingAnthropicFormatter,
+    _CappingOpenAIFormatter,
+)
 from qwenpaw.providers.fallback_chat_model import (
     FallbackChatModel,
     install_fallback_notice_sink,
+)
+from qwenpaw.providers.model_selection import (
+    current_model_slot,
+    runtime_model_context,
 )
 from qwenpaw.providers.rate_limiter import _limiters
 from qwenpaw.providers.retry_chat_model import (
@@ -67,11 +87,29 @@ class _FakeFormatter:
         self.supported_input_media_types = media_types
 
 
+class FormattingFakeModel(FakeModel):
+    """Fake model that records the payload produced by its formatter."""
+
+    def __init__(self, name: str, behavior: Any, formatter: Any) -> None:
+        super().__init__(name, behavior)
+        self.formatter = formatter
+        self.formatted_messages: list[dict[str, Any]] = []
+
+    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
+        self.formatted_messages = await self.formatter.format(
+            kwargs["messages"],
+        )
+        if isinstance(self.behavior, Exception):
+            raise self.behavior
+        return self.behavior()
+
+
 class HttpError(Exception):
     """Exception carrying an HTTP status."""
 
-    def __init__(self, status_code: int) -> None:
-        super().__init__(f"HTTP {status_code}")
+    def __init__(self, status_code: int, message: str | None = None) -> None:
+        super().__init__(message or f"HTTP {status_code}")
         self.status_code = status_code
 
 
@@ -102,6 +140,42 @@ def _response(text: str) -> ChatResponse:
     )
 
 
+def test_excluding_models_copies_nested_chain_and_preserves_policies():
+    primary = FakeModel("A", lambda: _response("ok"), provider_id="p")
+    memory = FakeModel("M", lambda: _response("ok"), provider_id="p")
+    other = FakeModel("B", lambda: _response("ok"), provider_id="p")
+    nested = FallbackChatModel([memory, other], fallback_on_any_error=True)
+    original = FallbackChatModel([primary, memory, nested])
+
+    filtered = original.without_models({("p", "M")})
+
+    assert filtered._models[0] is primary
+    assert filtered._fallback_on_any_error is False
+    assert filtered._models[1] is other
+    assert original._models == [primary, memory, nested]
+    assert nested._models == [memory, other]
+    assert original.without_models({("p", name) for name in "AMB"}) is None
+    assert original.without_models({("p", name) for name in "AM"}) is other
+
+
+@pytest.mark.parametrize("fallback_on_any_error", [False, True])
+def test_excluding_models_retains_multi_candidate_policy(
+    fallback_on_any_error,
+):
+    models = [
+        FakeModel(name, HttpError(401), provider_id="p") for name in "MAB"
+    ]
+    original = FallbackChatModel(
+        models,
+        fallback_on_any_error=fallback_on_any_error,
+    )
+
+    filtered = original.without_models({("p", "M")})
+
+    assert filtered._models == models[1:]
+    assert filtered._fallback_on_any_error is fallback_on_any_error
+
+
 async def test_falls_back_on_transient_error_before_output() -> None:
     primary = FakeModel("primary", HttpError(503))
     fallback = FakeModel("fallback", lambda: _stream(_response("ok")))
@@ -123,6 +197,23 @@ async def test_falls_back_on_transient_error_before_output() -> None:
             "reason_kind": "transient",
         },
     ]
+
+
+async def test_forced_fallback_handles_runtime_auth_failure() -> None:
+    """A dedicated memory model may fall back on any pre-output failure."""
+    memory_model = FakeModel("memory", HttpError(401))
+    main_model = FakeModel("main", lambda: _stream(_response("ok")))
+    model = FallbackChatModel(
+        [memory_model, main_model],
+        fallback_on_any_error=True,
+    )
+
+    response = await model(messages=[], tools=[])
+    chunks = [chunk async for chunk in response]
+
+    assert chunks[0].content[0]["text"] == "ok"
+    assert memory_model.calls == 1
+    assert main_model.calls == 1
 
 
 async def test_stream_idle_timeout_falls_back_after_retries() -> None:
@@ -206,6 +297,68 @@ async def test_falls_back_when_primary_model_is_not_found() -> None:
             "reason_kind": "model_not_found",
         },
     ]
+
+
+async def test_falls_back_when_primary_quota_returns_http_400() -> None:
+    primary = FakeModel(
+        "primary",
+        HttpError(400, "quota exceeded"),
+        provider_id="primary-provider",
+    )
+    fallback = FakeModel(
+        "fallback",
+        lambda: _response("fallback-ok"),
+        provider_id="fallback-provider",
+    )
+    model = FallbackChatModel([primary, fallback])
+
+    response = await model(messages=[], tools=[])
+
+    assert response.content[0]["text"] == "fallback-ok"
+    assert primary.calls == 1
+    assert fallback.calls == 1
+    assert response.metadata["qwenpaw_model_fallbacks"] == [
+        {
+            "type": "model_fallback",
+            "from_provider_id": "primary-provider",
+            "from_model_id": "primary",
+            "to_provider_id": "fallback-provider",
+            "to_model_id": "fallback",
+            "reason_kind": "quota_exceeded",
+        },
+    ]
+
+
+async def test_quota_400_falls_back_without_retrying_primary() -> None:
+    _limiters.clear()
+    try:
+        primary = FakeModel("primary", HttpError(400, "quota exceeded"))
+        retried_primary = RetryChatModel(
+            primary,
+            retry_config=RetryConfig(
+                enabled=True,
+                max_retries=3,
+                backoff_base=0.1,
+                backoff_cap=0.1,
+            ),
+            rate_limit_config=RateLimitConfig(
+                max_concurrent=1,
+                max_qpm=0,
+                pause_seconds=1.0,
+                jitter_range=0.0,
+                acquire_timeout=10.0,
+            ),
+        )
+        fallback = FakeModel("fallback", lambda: _response("fallback-ok"))
+        model = FallbackChatModel([retried_primary, fallback])
+
+        response = await model(messages=[], tools=[])
+
+        assert response.content[0]["text"] == "fallback-ok"
+        assert primary.calls == 1
+        assert fallback.calls == 1
+    finally:
+        _limiters.clear()
 
 
 @pytest.mark.parametrize(
@@ -548,15 +701,31 @@ async def test_usage_and_model_key_follow_actual_fallback(
     )
     model = FallbackChatModel([wrapped_primary, wrapped_fallback])
 
-    response = await model(messages=[], tools=[])
-    _ = [chunk async for chunk in response]
+    primary_slot = ModelSlotConfig(
+        provider_id="primary-provider",
+        model="primary",
+    )
+    fallback_slot = ModelSlotConfig(
+        provider_id="fallback-provider",
+        model="fallback",
+    )
+    with runtime_model_context(model):
+        assert current_model_slot() == primary_slot
+        response = await model(messages=[], tools=[])
+        assert model.model_key == "fallback-provider:fallback"
+        async for chunk in response:
+            assert current_model_slot() == fallback_slot
+            assert chunk.metadata["qwenpaw_actual_model"]["provider_id"] == (
+                fallback_slot.provider_id
+            )
+        assert current_model_slot() == primary_slot
     usage = TokenRecordingModelWrapper.pop_usage_for_session(
         "fallback-session",
     )
 
     # Usage is attributed per slot by TokenRecordingModelWrapper; the
     # wrapper's own identity resets to the primary once the stream ends.
-    assert model.model_key == "primary"
+    assert model.model_key == "primary-provider:primary"
     assert usage is not None
     assert usage["provider_id"] == "fallback-provider"
     assert usage["model_name"] == "fallback"
@@ -826,3 +995,170 @@ def test_fallback_formatter_assignment_reaches_provider_model() -> None:
     assert model.formatter is replacement
     # The idle fallback keeps its own formatter until it serves a request.
     assert fallback.formatter is not replacement
+
+
+def _wrapped_formatting_model(
+    model: FormattingFakeModel,
+    provider_id: str,
+) -> RetryChatModel:
+    """Build the same provider wrapper chain used by model_factory."""
+    return RetryChatModel(
+        TokenRecordingModelWrapper(provider_id, model),
+        retry_config=RetryConfig(enabled=False),
+    )
+
+
+async def test_fallback_propagates_thinking_omissions() -> None:
+    """Every OpenAI-compatible fallback formats with the same omissions."""
+    formatter_class = model_factory._create_file_block_support_formatter(
+        _CappingOpenAIFormatter,
+    )
+    primary = FormattingFakeModel(
+        "primary",
+        HttpError(503),
+        formatter_class(relay_reasoning_content=True),
+    )
+    fallback = FormattingFakeModel(
+        "fallback",
+        lambda: _response("ok"),
+        formatter_class(relay_reasoning_content=True),
+    )
+    model = FallbackChatModel(
+        [
+            _wrapped_formatting_model(primary, "primary-provider"),
+            _wrapped_formatting_model(fallback, "fallback-provider"),
+        ],
+    )
+    thought = ThinkingBlock(thinking="already consumed")
+    messages = [
+        Msg(
+            name="assistant",
+            role="assistant",
+            content=[thought, TextBlock(text="continue")],
+        ),
+    ]
+
+    assert model.set_thinking_omit_ids({thought.id}) is True
+    response = await model(messages=messages, tools=[])
+
+    assert response.content[0]["text"] == "ok"
+    assert "reasoning_content" not in primary.formatted_messages[0]
+    assert "reasoning_content" not in fallback.formatted_messages[0]
+
+
+async def test_deepseek_fallback_preserves_exact_reasoning() -> None:
+    """Omission capability follows the actual serving fallback provider."""
+    primary_class = model_factory._create_file_block_support_formatter(
+        _CappingOpenAIFormatter,
+        provider_id="openai-compatible",
+    )
+    deepseek_class = model_factory._create_file_block_support_formatter(
+        _CappingOpenAIFormatter,
+        provider_id="deepseek",
+        model_id="deepseek-reasoner",
+    )
+    primary = FormattingFakeModel(
+        "primary",
+        HttpError(503),
+        primary_class(relay_reasoning_content=True),
+    )
+    fallback = FormattingFakeModel(
+        "deepseek-reasoner",
+        lambda: _response("ok"),
+        deepseek_class(relay_reasoning_content=True),
+    )
+    model = FallbackChatModel(
+        [
+            _wrapped_formatting_model(primary, "primary-provider"),
+            _wrapped_formatting_model(fallback, "deepseek"),
+        ],
+    )
+    thought = ThinkingBlock(thinking="must be replayed to DeepSeek")
+    messages = [
+        Msg(
+            name="assistant",
+            role="assistant",
+            content=[
+                thought,
+                ToolCallBlock(id="call_1", name="tool", input="{}"),
+                ToolResultBlock(
+                    id="call_1",
+                    name="tool",
+                    output=[TextBlock(text="result")],
+                    state=ToolResultState.SUCCESS,
+                ),
+                TextBlock(text="done"),
+            ],
+        ),
+    ]
+
+    assert model.set_thinking_omit_ids({thought.id}) is True
+    await model(
+        messages=messages,
+        tools=[{"type": "function", "function": {"name": "tool"}}],
+    )
+
+    primary_assistants = [
+        item
+        for item in primary.formatted_messages
+        if item.get("role") == "assistant"
+    ]
+    fallback_assistants = [
+        item
+        for item in fallback.formatted_messages
+        if item.get("role") == "assistant"
+    ]
+    assert "reasoning_content" not in primary_assistants[0]
+    assert fallback_assistants[0]["reasoning_content"] == (
+        "must be replayed to DeepSeek"
+    )
+    assert fallback.formatter._qwenpaw_omit_thinking_ids == set()
+
+
+async def test_anthropic_fallback_preserves_native_thinking() -> None:
+    """An Anthropic fallback keeps signed thinking despite outer omissions."""
+    if model_factory.AnthropicChatFormatter is None:
+        pytest.skip("AnthropicChatFormatter not available")
+    openai_class = model_factory._create_file_block_support_formatter(
+        _CappingOpenAIFormatter,
+    )
+    anthropic_class = model_factory._create_file_block_support_formatter(
+        _CappingAnthropicFormatter,
+    )
+    primary = FormattingFakeModel(
+        "primary",
+        HttpError(503),
+        openai_class(relay_reasoning_content=True),
+    )
+    fallback = FormattingFakeModel(
+        "fallback",
+        lambda: _response("ok"),
+        anthropic_class(),
+    )
+    model = FallbackChatModel(
+        [
+            _wrapped_formatting_model(primary, "primary-provider"),
+            _wrapped_formatting_model(fallback, "anthropic"),
+        ],
+    )
+    thought = ThinkingBlock(
+        thinking="signed native reasoning",
+        signature="signature-abc",
+    )
+    messages = [
+        Msg(
+            name="assistant",
+            role="assistant",
+            content=[thought, TextBlock(text="continue")],
+        ),
+    ]
+
+    assert model.set_thinking_omit_ids({thought.id}) is True
+    await model(messages=messages, tools=[])
+
+    native_thinking = fallback.formatted_messages[0]["content"][0]
+    assert native_thinking == {
+        "type": "thinking",
+        "thinking": "signed native reasoning",
+        "signature": "signature-abc",
+    }

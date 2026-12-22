@@ -14,8 +14,9 @@ import sys
 import webbrowser
 from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import quote
 
-from qwenpaw.config.utils import read_last_api
+from qwenpaw.config import utils as config_utils
 from qwenpaw.utils.io_utils import write_json_atomic
 
 try:
@@ -59,6 +60,9 @@ LOCAL_BRIDGE_CONFIG_JS = "bridge_config.js"
 LOCAL_INITIAL_RECONNECT_BACKOFF_SECONDS = 5
 LOCAL_MAX_RECONNECT_BACKOFF_SECONDS = 60
 INSTALL_MODE_STATE_FILENAME = "chrome-extension-install.json"
+EXTENSION_MANIFEST_FILENAME = "manifest.json"
+WINDOWS_MAINTENANCE_BACKUP_SUFFIX = ".qwenpaw-maintenance"
+WINDOWS_MAINTENANCE_STUB_MARKER = "QWENPAW_INSTALL_MAINTENANCE"
 NATIVE_HOST_REPAIR_INSTRUCTION = (
     "Re-run Setup from the Chrome plugin detail page, then reload the Chrome "
     "extension."
@@ -157,6 +161,23 @@ def _extension_source_dir() -> Path:
     )
 
 
+def _read_extension_version(extension_dir: Path) -> str | None:
+    """Read an extension manifest version, returning None when unavailable."""
+    manifest_path = extension_dir / EXTENSION_MANIFEST_FILENAME
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    version = manifest.get("version") if isinstance(manifest, dict) else None
+    normalized = str(version or "").strip()
+    return normalized or None
+
+
+def _extension_asset_version() -> str | None:
+    """Return the version bundled with this Chrome plugin."""
+    return _read_extension_version(_extension_source_dir())
+
+
 def _native_host_source_path() -> Path:
     plugin_root = _plugin_root()
     return _first_existing_path(
@@ -221,6 +242,42 @@ def native_host_launcher_path(
     return qwenpaw_home / "bin" / name
 
 
+def recover_windows_native_host_launcher(
+    *,
+    home: Path | None = None,
+    platform: str | None = None,
+) -> bool:
+    """Recover a launcher left gated by an interrupted Windows installer."""
+    platform = platform or sys.platform
+    if platform != "win32":
+        return False
+
+    qwenpaw_home = _qwenpaw_home(home or Path.home())
+    launcher = native_host_launcher_path(qwenpaw_home, platform=platform)
+    backup = launcher.with_name(
+        launcher.name + WINDOWS_MAINTENANCE_BACKUP_SUFFIX,
+    )
+    if not backup.is_file():
+        return False
+
+    is_gate = False
+    if launcher.is_file():
+        try:
+            is_gate = (
+                WINDOWS_MAINTENANCE_STUB_MARKER.encode("ascii")
+                in launcher.read_bytes()
+            )
+        except OSError:
+            return False
+    if launcher.exists() and not is_gate:
+        backup.unlink()
+        return False
+
+    launcher.unlink(missing_ok=True)
+    backup.replace(launcher)
+    return True
+
+
 class _NoopNativeHostRegistry:
     def set_value(self, key_path: str, value: str) -> None:
         del key_path, value
@@ -277,17 +334,46 @@ class InstallModeError(ValueError):
     """Raised when the requested extension install mode cannot be used."""
 
 
+def _bridge_base_path(recorded: str | None) -> str:
+    """Only older cores or records need the environment as a fallback."""
+    base_path = recorded
+    if base_path is None:
+        base_path = os.environ.get("QWENPAW_BASE_PATH", "").strip()
+    if base_path in {"", "/"}:
+        return ""
+    try:
+        from qwenpaw.app.base_path import normalize_base_path
+    except ModuleNotFoundError as exc:
+        if exc.name != "qwenpaw.app.base_path":
+            raise
+        raise BridgeEndpointUnavailable(
+            "Upgrade QwenPaw to use Chrome Native Messaging with "
+            "QWENPAW_BASE_PATH, or unset QWENPAW_BASE_PATH to use the root.",
+        ) from exc
+    return quote(normalize_base_path(base_path), safe="/")
+
+
 def require_bridge_endpoint() -> str:
     """Derive a loopback-only bridge endpoint from the running server bind."""
+    # This plugin also runs on cores that only publish a (host, port) pair.
+    read_endpoint = getattr(
+        config_utils,
+        "read_last_api_record",
+        config_utils.read_last_api,
+    )
     try:
-        api_info = read_last_api()
+        api_info = read_endpoint()
     except Exception:
         api_info = None
+    base_path = _bridge_base_path(getattr(api_info, "base_path", None))
 
     if not api_info:
-        return DEFAULT_WS_URL
+        return (
+            f"{DEFAULT_WS_URL.removesuffix('/api/ws/chrome')}"
+            f"{base_path}/api/ws/chrome"
+        )
 
-    host, port = api_info
+    host, port = api_info[:2]
     host = "127.0.0.1" if host in {"", "0.0.0.0"} else str(host)
     raw_host = (
         host[1:-1] if host.startswith("[") and host.endswith("]") else host
@@ -304,7 +390,7 @@ def require_bridge_endpoint() -> str:
             )
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    return f"ws://{host}:{port}/api/ws/chrome"
+    return f"ws://{host}:{port}{base_path}/api/ws/chrome"
 
 
 def _copy_extension(qwenpaw_home: Path) -> Path:
@@ -565,7 +651,14 @@ def _uninstall(
         install_mode_state_path.unlink()
     host = native_host_launcher_path(qwenpaw_home, platform=platform)
     host_impl = qwenpaw_home / "bin" / "qwenpaw-nm-host.py"
-    for path in (host, host_impl):
+    host_paths = [host, host_impl]
+    if platform == "win32":
+        host_paths.append(
+            host.with_name(
+                host.name + WINDOWS_MAINTENANCE_BACKUP_SUFFIX,
+            ),
+        )
+    for path in host_paths:
         if path.exists():
             path.unlink()
     shutil.rmtree(qwenpaw_home / "chrome-extension", ignore_errors=True)
@@ -653,6 +746,8 @@ def extension_install_status(
     native_host_registry = _native_host_registry(platform, registry)
     qwenpaw_home = _qwenpaw_home(home)
     extension_dir = qwenpaw_home / "chrome-extension" / "qwenpaw-chrome"
+    extension_version = _read_extension_version(extension_dir)
+    extension_asset_version = _extension_asset_version()
     manifest_path = native_manifest_path(home, platform=platform)
     host_path = native_host_launcher_path(qwenpaw_home, platform=platform)
     config_path = qwenpaw_home / "nm-bridge.json"
@@ -694,6 +789,11 @@ def extension_install_status(
     unpacked_installed = (extension_dir / "manifest.json").exists() and (
         native_host_configured
     )
+    extension_update_required = bool(
+        unpacked_installed
+        and extension_asset_version
+        and extension_version != extension_asset_version,
+    )
     install_state = _read_install_mode_state_data(qwenpaw_home)
     install_mode = _read_install_mode_state(qwenpaw_home)
     cws_installed = native_host_configured and (
@@ -724,6 +824,9 @@ def extension_install_status(
         ),
         "extension_id": EXTENSION_ID,
         "extension_dir": str(extension_dir),
+        "extension_version": extension_version,
+        "extension_asset_version": extension_asset_version,
+        "extension_update_required": extension_update_required,
         "native_manifest_path": str(manifest_path),
         "native_host_path": str(host_path),
         "config_path": str(config_path),

@@ -41,6 +41,19 @@ class CasConflictError(ConflictError):
     code = "CAS_CONFLICT"
 
 
+class SourceAssetInUseError(ConflictError):
+    """One source asset version is still referenced by timeline content.
+
+    ``details["timelineReferences"]`` holds one structured record per
+    reference (timeline/element names, ref kind, whether a force delete can
+    detach it) so the caller can name the shot instead of parsing internal
+    ids out of the English message.
+    """
+
+    code = "ASSET_IN_USE"
+    retryable = False
+
+
 class PermissionDeniedError(CreatorError):
     status_code = 403
     code = "PERMISSION_DENIED"
@@ -59,3 +72,11 @@ class BadRequestError(CreatorError):
 class StorageIntegrityError(CreatorError):
     status_code = 503
     code = "STORAGE_INTEGRITY_ERROR"
+
+
+class RuntimeBusyError(CreatorError):
+    """A short Runtime transition could not acquire its coordination lock."""
+
+    status_code = 503
+    code = "RUNTIME_LOCK_TIMEOUT"
+    retryable = True

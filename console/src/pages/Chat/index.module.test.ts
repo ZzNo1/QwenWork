@@ -6,6 +6,10 @@ const stylesSource = readFileSync(
   join(process.cwd(), "src/pages/Chat/index.module.less"),
   "utf8",
 );
+const chatSource = readFileSync(
+  join(process.cwd(), "src/pages/Chat/index.tsx"),
+  "utf8",
+);
 
 describe("Chat message markdown layout styles", () => {
   it("wraps long lines for assistant markdown fallback content", () => {
@@ -38,9 +42,30 @@ describe("Chat message markdown layout styles", () => {
     expect(rule).toContain(".x-markdown p");
     expect(rule).toContain(".x-markdown li");
     expect(rule).toMatch(/white-space:\s*pre-wrap/);
+    expect(rule).toMatch(/\.x-markdown li[\s\S]*white-space:\s*normal/);
     expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
     expect(rule).toMatch(/overflow-x:\s*auto/);
     expect(rule).toMatch(/max-width:\s*100%/);
+  });
+
+  it("does not preserve structural whitespace between nested list items", () => {
+    const marker = '[class*="bubble-start"] .x-markdown li';
+    const markerIndex = stylesSource.indexOf(marker);
+    const rule = stylesSource.slice(
+      markerIndex,
+      stylesSource.indexOf("}", markerIndex) + 1,
+    );
+
+    expect(markerIndex).toBeGreaterThanOrEqual(0);
+    expect(rule).toContain(".x-markdown li");
+    expect(rule).toMatch(/white-space:\s*normal/);
+    expect(rule).not.toMatch(/white-space:\s*pre-wrap/);
+  });
+
+  it("keeps inline commands from inflating rows in scrollable tables", () => {
+    expect(stylesSource).toMatch(
+      /\.x-markdown \[data-chat-scroll-table\] :is\(th, td\) code:not\(pre code\) \{\s*white-space: pre;\s*\}/,
+    );
   });
 });
 
@@ -64,5 +89,121 @@ describe("Chat attachment preview styles", () => {
     expect(rule).toMatch(/@media\s*\(max-width:\s*600px\)/);
     expect(rule).toMatch(/column-gap:\s*8px/);
     expect(rule).toMatch(/padding-inline:\s*6px/);
+  });
+});
+
+describe("Chat composer responsive layout styles", () => {
+  it("keeps controls single-line until the responsive solver wraps them", () => {
+    const rootStart = stylesSource.indexOf(".chatPageRoot {");
+    const rootRule = stylesSource.slice(
+      rootStart,
+      stylesSource.indexOf(".filesPreviewOpen,", rootStart),
+    );
+
+    expect(rootStart).toBeGreaterThanOrEqual(0);
+    expect(rootRule).toMatch(
+      /\[class\$="-sender-content-bottom"\][\s\S]*?flex-wrap:\s*wrap/,
+    );
+    expect(rootRule).toMatch(
+      /\[class\$="-sender-actions-list"\][\s\S]*?flex:\s*1 0 max-content/,
+    );
+    expect(rootRule).toContain("container-type: inline-size");
+    expect(stylesSource).toContain(".composerResponsiveItem");
+  });
+});
+
+describe("Chat mobile layout styles", () => {
+  it("keeps a fluid wide-mode gutter across desktop and mobile widths", () => {
+    const wideModeStart = stylesSource.indexOf(
+      "/* Wide mode follows the available chat width",
+    );
+    const wideModeRule = stylesSource.slice(
+      wideModeStart,
+      stylesSource.indexOf("/* Custom scrollbar */", wideModeStart),
+    );
+
+    expect(wideModeStart).toBeGreaterThanOrEqual(0);
+    expect(wideModeRule).toContain("--chat-wide-gutter: clamp(20px, 2%, 32px)");
+    expect(wideModeRule).toContain("padding-inline: var(--chat-wide-gutter)");
+    expect(wideModeRule).toContain("max-width: none !important");
+
+    const mobileStart = stylesSource.indexOf(
+      "/* Preserve the wide-mode gutter through the mobile breakpoint",
+    );
+    const mobileRule = stylesSource.slice(
+      mobileStart,
+      stylesSource.indexOf("[class*=", mobileStart),
+    );
+    expect(mobileStart).toBeGreaterThanOrEqual(0);
+    expect(mobileRule).toContain(".chatMessagesArea.wideMode :global");
+    expect(mobileRule).toContain("padding-inline: var(--chat-wide-gutter)");
+  });
+
+  it("releases the vendor chat minimum width on narrow viewports", () => {
+    const mobileStart = stylesSource.indexOf(
+      "/* The vendor chat layout keeps a 300px minimum width",
+    );
+    const mobileRule = stylesSource.slice(mobileStart);
+
+    expect(mobileStart).toBeGreaterThanOrEqual(0);
+    expect(mobileRule).toContain("@media (max-width: 768px)");
+    expect(mobileRule).toContain(".qwenpaw-chat-anywhere-layout");
+    expect(mobileRule).toMatch(/min-width:\s*0\s*!important/);
+    expect(mobileRule).toContain("safe-area-inset-bottom");
+  });
+
+  it("does not retain the legacy desktop history panel", () => {
+    expect(stylesSource).not.toContain(".historyPanel {");
+    expect(stylesSource).not.toContain(".historyPanelMask {");
+  });
+
+  it("does not retain the right-side history drawer", () => {
+    expect(chatSource).not.toContain("ChatSessionDrawer");
+    expect(chatSource).not.toContain("historyPanelOpen");
+    expect(chatSource).not.toContain("OPEN_SESSION_HISTORY_DRAWER_EVENT");
+    expect(chatSource).not.toContain("SESSION_HISTORY_DRAWER_STORAGE_KEY");
+  });
+
+  it("allows the mobile composer toolbar to fit in one row", () => {
+    const composerStart = stylesSource.indexOf(
+      "/* Mobile composer: keep the input row dominant",
+    );
+    const composerRule = stylesSource.slice(
+      composerStart,
+      stylesSource.indexOf("@media (max-width: 480px)", composerStart),
+    );
+
+    expect(composerStart).toBeGreaterThanOrEqual(0);
+    expect(composerRule).not.toContain(
+      "grid-template-columns: minmax(0, 1fr);",
+    );
+    expect(composerRule).toContain("min-height: 44px");
+    expect(composerRule).toContain("flex-wrap: nowrap");
+    expect(composerRule).toContain("overflow-x: auto");
+    expect(composerRule).toContain("overflow: visible");
+  });
+
+  it("keeps the submit action at its default size on mobile", () => {
+    const composerStart = stylesSource.indexOf(
+      "/* Mobile composer: keep the input row dominant",
+    );
+    const composerRule = stylesSource.slice(
+      composerStart,
+      stylesSource.indexOf("@media (max-width: 480px)", composerStart),
+    );
+
+    expect(composerRule).not.toContain('[data-qwenpaw-composer-submit="true"]');
+    expect(composerRule).not.toContain('[class$="-sender-actions-btn"]');
+  });
+
+  it("keeps the context control visible on narrow phones", () => {
+    const narrowStart = stylesSource.indexOf("@media (max-width: 480px)");
+    const narrowRule = stylesSource.slice(
+      narrowStart,
+      stylesSource.indexOf(".suggestionLabel", narrowStart),
+    );
+
+    expect(narrowStart).toBeGreaterThanOrEqual(0);
+    expect(narrowRule).not.toContain(".senderContextAffix");
   });
 });

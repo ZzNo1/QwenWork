@@ -5,8 +5,10 @@ in DingTalk; same for QQ, etc. If that term is new, see [Introduction](./intro).
 
 Two ways to configure channels:
 
-- **Console** (recommended) — In the [Console](./console) under **Control → Channels**, click a channel card, enable it and fill in credentials in the drawer. Changes take effect when you save.
+- **Console** (recommended) — In the [Console](./console) under **Settings → Channels**, click a channel card, enable it and fill in credentials in the drawer. Changes take effect when you save.
 - **Edit `agent.json` directly** — Agent workspace config at `~/.qwenpaw/workspaces/{agent_id}/agent.json`, set `enabled: true` and fill in that platform's credentials. Saving triggers a reload without restarting the app.
+
+A channel card can appear before its plugin is installed. If the configuration drawer says **Plugin not installed**, install and enable the corresponding plugin first. Entering credentials or editing the config file does not install it. After saving, send a test message from the platform to verify delivery and replies.
 
 Below is how to get credentials and fill config for each channel.
 
@@ -59,9 +61,9 @@ You can configure it either in the Console frontend or by editing the agent work
 
 **Method 1**: Configure in the Console frontend
 
-Go to "Control→Channels", find **DingTalk**, click it, and enter the **Client ID** and **Client Secret** you just obtained.
+Go to "Settings → Channels", find **DingTalk**, click it, and enter the **Client ID** and **Client Secret** you just obtained.
 
-![console](https://img.alicdn.com/imgextra/i3/O1CN01h4fEUa244rSp3WR0T_!!6000000007338-2-tps-3822-2070.png)
+![DingTalk channel configuration form](https://img.alicdn.com/imgextra/i1/O1CN01QhS70nm8LfB3FPfU_!!6000000004040-2-tps-1600-1000.png)
 
 **Method 2**: Edit agent workspace `agent.json`
 
@@ -77,6 +79,7 @@ In your agent's `agent.json` (e.g., `~/.qwenpaw/workspaces/default/agent.json`),
   "card_template_id": "",
   "card_template_key": "content",
   "robot_code": "",
+  "share_session_in_group": false,
   "show_tool_calls": true,
   "show_tool_results": true,
   "show_thinking": true,
@@ -87,15 +90,17 @@ In your agent's `agent.json` (e.g., `~/.qwenpaw/workspaces/default/agent.json`),
 
 **DingTalk-specific fields:**
 
-| Field               | Type   | Default         | Description                                                                                                      |
-| ------------------- | ------ | --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `client_id`         | string | `""` (required) | DingTalk app Client ID (AppKey)                                                                                  |
-| `client_secret`     | string | `""` (required) | DingTalk app Client Secret (AppSecret)                                                                           |
-| `message_type`      | string | `"markdown"`    | Message mode: `"markdown"` (default) or `"card"` (AI interactive card)                                           |
-| `card_template_id`  | string | `""`            | DingTalk AI Card template ID (required when `message_type` is `card`)                                            |
-| `card_template_key` | string | `"content"`     | AI Card variable key; must exactly match your template variable name                                             |
-| `robot_code`        | string | `""`            | Robot code (recommended explicit config for group card delivery scenarios; falls back to `client_id` when empty) |
-| `media_dir`         | string | `null`          | Media file download directory (leave empty to not save)                                                          |
+| Field                    | Type   | Default         | Description                                                                                                                |
+| ------------------------ | ------ | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `client_id`              | string | `""` (required) | DingTalk app Client ID (AppKey)                                                                                            |
+| `client_secret`          | string | `""` (required) | DingTalk app Client Secret (AppSecret)                                                                                     |
+| `message_type`           | string | `"markdown"`    | Message mode: `"markdown"` (default) or `"card"` (AI interactive card)                                                     |
+| `card_template_id`       | string | `""`            | DingTalk AI Card template ID (required when `message_type` is `card`)                                                      |
+| `card_template_key`      | string | `"content"`     | AI Card variable key; must exactly match your template variable name                                                       |
+| `robot_code`             | string | `""`            | Robot code (recommended explicit config for group card delivery scenarios; falls back to `client_id` when empty)           |
+| `card_auto_layout`       | bool   | `false`         | If `true`, DingTalk renders AI Cards in widescreen on desktop (only for `card` messages)                                   |
+| `share_session_in_group` | bool   | `false`         | If `true`, all group members share one conversation context; if `false` (default), each member gets an independent context |
+| `media_dir`              | string | `null`          | Media file download directory (leave empty to not save)                                                                    |
 
 > **Tips:**
 >
@@ -233,20 +238,23 @@ Find `channels.feishu` in your agent's `agent.json` (e.g., `~/.qwenpaw/workspace
   "bot_prefix": "[BOT]",
   "app_id": "cli_xxxxx",
   "app_secret": "your App Secret",
-  "domain": "feishu"
+  "domain": "feishu",
+  "share_session_in_group": false
 }
 ```
 
 **Feishu-specific fields:**
 
-| Field                | Type   | Default         | Description                                    |
-| -------------------- | ------ | --------------- | ---------------------------------------------- |
-| `app_id`             | string | `""` (required) | Feishu App ID                                  |
-| `app_secret`         | string | `""` (required) | Feishu App Secret                              |
-| `domain`             | string | `"feishu"`      | `"feishu"` (China) or `"lark"` (International) |
-| `encrypt_key`        | string | `""`            | Event encryption key (optional)                |
-| `verification_token` | string | `""`            | Event verification token (optional)            |
-| `media_dir`          | string | `null`          | Directory for received media files             |
+| Field                    | Type   | Default         | Description                                                                                                                                 |
+| ------------------------ | ------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app_id`                 | string | `""` (required) | Feishu App ID                                                                                                                               |
+| `app_secret`             | string | `""` (required) | Feishu App Secret                                                                                                                           |
+| `domain`                 | string | `"feishu"`      | `"feishu"` (China) or `"lark"` (International)                                                                                              |
+| `encrypt_key`            | string | `""`            | Event encryption key (optional)                                                                                                             |
+| `verification_token`     | string | `""`            | Event verification token (optional)                                                                                                         |
+| `share_session_in_group` | bool   | `false`         | If `true`, all members in a group share one session; if `false`, each member gets an independent session                                    |
+| `ignore_mention_all`     | bool   | `false`         | Ignore group messages that mention everyone without directly mentioning the bot. Available under **Channels → Feishu → Advanced Settings**. |
+| `media_dir`              | string | `null`          | Directory for received media files                                                                                                          |
 
 > **Tip:** Other fields (encrypt_key, verification_token, media_dir) are optional; with WebSocket mode you can omit them (defaults apply).
 
@@ -255,7 +263,7 @@ Find `channels.feishu` in your agent's `agent.json` (e.g., `~/.qwenpaw/workspace
 If your environment uses a SOCKS proxy, also install `python-socks` (for example, `pip install python-socks`), otherwise you may see: `python-socks is required to use a SOCKS proxy`.
 
 > **Note:** You can also fill in **App ID** and **App Secret** in the Console UI, but you must restart the qwenpaw service before continuing with the long-connection configuration.
-> ![console](https://img.alicdn.com/imgextra/i4/O1CN01OXdwjN1KVS8Nsc1he_!!6000000001169-2-tps-3822-2070.png)
+> ![Feishu channel configuration form](https://img.alicdn.com/imgextra/i2/O1CN01I0r1qKzD1EJ3FPfU_!!6000000003063-2-tps-1600-1000.png)
 
 ### Recommended bot permissions
 
@@ -324,9 +332,9 @@ The app polls the local iMessage database for new messages and sends replies on 
 
 4. Set the iMessage database path. The default is `~/Library/Messages/chat.db`; use this unless you've moved the database. You can configure it in either of these ways:
 
-   - In **Console → Channels**, click the **iMessage** card, turn **Enable** on, enter the path in **DB Path**, and click **Save**.
+   - In **Settings → Channels**, click the **iMessage** card, turn **Enable** on, enter the path in **DB Path**, and click **Save**.
 
-     ![console](https://img.alicdn.com/imgextra/i3/O1CN01LXTm20287qVYjicfn_!!6000000007886-2-tps-3822-2070.png)
+     ![iMessage channel configuration form](https://img.alicdn.com/imgextra/i1/O1CN01oRXz0tHV0vB3FPfU_!!6000000005165-2-tps-1600-1000.png)
 
    - Or edit the agent workspace `agent.json` (usually at `~/.qwenpaw/workspaces/default/agent.json`):
 
@@ -396,9 +404,9 @@ You can configure via the Console UI or by editing the agent workspace `agent.js
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **Discord**, and enter the **Bot Token** you obtained.
+Go to **Settings → Channels**, click **Discord**, and enter the **Bot Token** you obtained.
 
-![console](https://img.alicdn.com/imgextra/i1/O1CN01VjFNXn1oUTlVH6Bmt_!!6000000005228-2-tps-3822-2070.png)
+![Discord channel configuration form](https://img.alicdn.com/imgextra/i3/O1CN01vavSbKAqIgL3FPfU_!!6000000004610-2-tps-1600-1000.png)
 
 **Method 2:** Edit agent workspace `agent.json`
 
@@ -488,7 +496,7 @@ In your agent's `agent.json` (e.g., `~/.qwenpaw/workspaces/default/agent.json`),
 
 You can also fill them in the Console UI.
 
-![console](https://img.alicdn.com/imgextra/i1/O1CN01QPxQ9S1sxZNvpV4ZW_!!6000000005833-2-tps-3822-2070.png)
+![QQ channel configuration form](https://img.alicdn.com/imgextra/i3/O1CN01sPoAAArYGGK3FPfU_!!6000000007179-2-tps-1600-1000.png)
 
 ---
 
@@ -612,7 +620,7 @@ You can bind the bot by filling in the Bot ID and Secret in the Console or `agen
 
 **Method 1:** Fill in the Console
 
-![console](https://img.alicdn.com/imgextra/i1/O1CN01A4916J1RB1mXpeVqK_!!6000000002072-2-tps-3822-2070.png)
+![WeCom channel configuration form](https://img.alicdn.com/imgextra/i1/O1CN01z6iC75mVP4E3FPfU_!!6000000005074-2-tps-1600-1000.png)
 
 **Method 2:** Fill in `agent.json` (e.g., `~/.qwenpaw/workspaces/default/agent.json`)
 
@@ -627,18 +635,20 @@ Find `wecom` and fill in the corresponding information, for example:
   "bot_id": "your bot_id",
   "secret": "your secret",
   "media_dir": "~/.qwenpaw/media",
-  "max_reconnect_attempts": -1
+  "max_reconnect_attempts": -1,
+  "share_session_in_group": true
 }
 ```
 
 **WeCom-specific fields:**
 
-| Field                    | Type   | Default            | Description                                          |
-| ------------------------ | ------ | ------------------ | ---------------------------------------------------- |
-| `bot_id`                 | string | `""` (required)    | WeCom bot ID                                         |
-| `secret`                 | string | `""` (required)    | WeCom bot secret                                     |
-| `media_dir`              | string | `~/.qwenpaw/media` | Media files (images, files, etc.) download directory |
-| `max_reconnect_attempts` | int    | `-1`               | WebSocket max reconnect attempts (`-1` = unlimited)  |
+| Field                    | Type   | Default            | Description                                                                                              |
+| ------------------------ | ------ | ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `bot_id`                 | string | `""` (required)    | WeCom bot ID                                                                                             |
+| `secret`                 | string | `""` (required)    | WeCom bot secret                                                                                         |
+| `media_dir`              | string | `~/.qwenpaw/media` | Media files (images, files, etc.) download directory                                                     |
+| `max_reconnect_attempts` | int    | `-1`               | WebSocket max reconnect attempts (`-1` = unlimited)                                                      |
+| `share_session_in_group` | bool   | `true`             | If `true`, all members in a group share one session; if `false`, each member gets an independent session |
 
 ### Start chatting with the bot in WeCom
 
@@ -654,7 +664,7 @@ The WeChat iLink Bot channel lets you run an AI bot via a **personal WeChat acco
 
 ### How it works
 
-- **Authentication**: On first use, scan a QR code to authorize. The token is automatically persisted to a local file (default `~/.qwenpaw/wechat_bot_token`), so you won't need to scan again on subsequent starts.
+- **Authentication** saves the token to the agent's `agent.json` when you scan through the Console. If both the configured token and the token file are empty, the channel requests a QR code on startup and saves the resulting token to the file.
 - **Receiving messages**: Uses HTTP long-polling (`getupdates`) to continuously fetch new messages. Supports text, images, voice (ASR transcription), files, and videos.
 - **Sending messages**: Replies via `sendmessage`. Currently only text is supported (iLink API limitation).
 
@@ -673,7 +683,7 @@ You can also configure directly in the agent workspace `agent.json` (e.g., `~/.q
 "wechat": {
   "enabled": true,
   "bot_token": "your_bot_token",
-  "bot_token_file": "~/.qwenpaw/wechat_bot_token",
+  "bot_token_file": "",
   "base_url": "",
   "media_dir": "~/.qwenpaw/media",
   "dm_policy": "open",
@@ -683,19 +693,21 @@ You can also configure directly in the agent workspace `agent.json` (e.g., `~/.q
 
 **WeChat Personal-specific fields:**
 
-| Field            | Type   | Default                       | Description                                                                           |
-| ---------------- | ------ | ----------------------------- | ------------------------------------------------------------------------------------- |
-| `bot_token`      | string | `""`                          | Bearer token obtained after QR code login; leave empty to trigger QR login on startup |
-| `bot_token_file` | string | `~/.qwenpaw/wechat_bot_token` | Path to persist the token for future runs                                             |
-| `base_url`       | string | official default              | iLink API base URL; leave empty to use the official default                           |
-| `media_dir`      | string | `~/.qwenpaw/media`            | Directory to save received images and files                                           |
+| Field            | Type   | Default                               | Description                                                                           |
+| ---------------- | ------ | ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `bot_token`      | string | `""`                                  | Bearer token obtained after QR code authorization. The channel uses this value first. |
+| `bot_token_file` | string | `<workspace>/wechat/wechat_bot_token` | File the channel reads when no token is configured and writes after startup QR login. |
+| `base_url`       | string | official default                      | iLink API base URL; leave empty to use the official default                           |
+| `media_dir`      | string | `~/.qwenpaw/media`                    | Directory to save received images and files                                           |
+
+Each agent stores its reply cache in `wechat/wechat_context_tokens.json` in its workspace. If you relied on the old `wechat_bot_token` in the QwenPaw data root, scan again or set `bot_token_file` to the old file's full path for the corresponding agent. Incoming messages rebuild the reply cache.
 
 ### Configure via environment variables
 
 ```bash
 WECHAT_CHANNEL_ENABLED=1
 WECHAT_BOT_TOKEN=your_bot_token
-WECHAT_BOT_TOKEN_FILE=~/.qwenpaw/wechat_bot_token
+WECHAT_BOT_TOKEN_FILE=
 WECHAT_MEDIA_DIR=~/.qwenpaw/media
 WECHAT_DM_POLICY=open
 WECHAT_GROUP_POLICY=open
@@ -722,9 +734,9 @@ You can configure via the Console UI or by editing the agent workspace `agent.js
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **Telegram**, and enter the **Bot Token** you obtained.
+Go to **Settings → Channels**, click **Telegram**, and enter the **Bot Token** you obtained.
 
-![console](https://img.alicdn.com/imgextra/i2/O1CN01Ue1bBr1DxCp8WkyzP_!!6000000000282-2-tps-3822-2070.png)
+![Telegram channel configuration form](https://img.alicdn.com/imgextra/i4/O1CN01UeAXENQy1gJ3FPfU_!!6000000004078-2-tps-1600-1000.png)
 
 **Method 2:** Edit agent workspace `agent.json`
 
@@ -882,7 +894,7 @@ The Matrix channel connects QwenPaw to any Matrix homeserver using the [matrix-n
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **Matrix**, enable it, and fill in:
+Go to **Settings → Channels**, click **Matrix**, enable it, and fill in:
 
 - **Homeserver URL** — e.g. `https://matrix.org`
 - **User ID** — e.g. `@mybot:matrix.org`
@@ -923,6 +935,10 @@ Invite the bot to a room or send it a direct message from any Matrix client (e.g
 - Matrix supports multimodal messages (text, images, videos, audio, and files). Attachments are received via `mxc://` media URLs and uploaded to the homeserver, then sent as native Matrix media messages (`m.image`, `m.video`, `m.audio`, `m.file`).
 - Only rooms the bot has already joined are monitored. Invite the bot to a room before sending messages.
 - For self-hosted homeservers, set `homeserver` to your server's base URL (e.g. `https://matrix.example.com`).
+- Password authentication reuses the saved session on restart after validating it with the homeserver. A changed server, login identity, device, or password requires a new login; an expired session falls back to password login.
+- With encryption enabled, startup checks the device keys on the homeserver and restores missing keys using the existing local crypto store. Temporary startup key-query failures are retried up to three times, with a ten-second timeout per query. Once connected, an independent health probe runs every minute; sync and send paths keep their normal key maintenance. Channel health reports missing or conflicting keys and failed startup. Keep the instance’s `channel_state/matrix` directory when restarting so the bot retains its encryption identity and sessions.
+- Legacy global Matrix state is copied automatically when its user and device match the authenticated identity, leaving the original files unchanged. A mismatch starts with independent workspace state instead. A device can run in only one Agent at a time, but stopping its Channel releases the lock; use different `device_id` values for independent devices.
+- Matrix installs matrix-nio 0.26 and its E2EE dependencies, including vodozemac, by default, so no separate E2EE installation is required. The `encryption` setting remains disabled by default. If the runtime lacks a required backend, the channel logs an error and preserves the existing `encryption=False` fallback; repair the dependencies to re-enable encryption.
 - Group rooms share one session by default to preserve the previous behavior. Set `share_session_in_group` to `false` to give each member an independent conversation context. Direct messages keep their existing room-based session identity.
 
 ---
@@ -1031,7 +1047,7 @@ cloudflared tunnel --url http://localhost:8088
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **Voice**, enable it, and fill in:
+Go to **Settings → Channels**, click **Voice**, enable it, and fill in:
 
 - **Twilio Account SID**: From Twilio Dashboard
 - **Twilio Auth Token**: From Twilio Dashboard
@@ -1134,7 +1150,7 @@ qwenpaw init --defaults
 qwenpaw app
 ```
 
-Open **http://127.0.0.1:8088/** → **Settings → Models**: configure a model provider and API key. Then go to **Control → Channels → SIP**: enable it, fill in your DashScope API Key, and click **Save**. All other fields can be left at their defaults — when `sip_server` is empty, QwenPaw automatically starts a built-in registrar, uses `aliyun` for STT/TTS, and picks a default voice.
+Open **http://127.0.0.1:8088/** → **Settings → Models**: configure a model provider and API key. Then go to **Settings → Channels → SIP**: enable it, fill in your DashScope API Key, and click **Save**. All other fields can be left at their defaults — when `sip_server` is empty, QwenPaw automatically starts a built-in registrar, uses `aliyun` for STT/TTS, and picks a default voice.
 
 QwenPaw will restart the SIP channel automatically. You'll see in the terminal:
 
@@ -1184,7 +1200,7 @@ qwenpaw init --defaults
 qwenpaw app
 ```
 
-Open **http://127.0.0.1:8088/** → **Settings → Models**: configure a model provider and API key. Then go to **Control → Channels → SIP**: enable it, set SIP Mode to **Production (LiveKit)**, and fill in these 4 fields:
+Open **http://127.0.0.1:8088/** → **Settings → Models**: configure a model provider and API key. Then go to **Settings → Channels → SIP**: enable it, set SIP Mode to **Production (LiveKit)**, and fill in these 4 fields:
 
 - **LiveKit URL** (e.g., `wss://<your-project>.livekit.cloud`)
 - **LiveKit API Key**
@@ -1240,7 +1256,7 @@ Dev mode uses `pyVoIP` — a pure-Python SIP library.
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **SIP**, select **Dev (pyVoIP)** mode. Leave `sip_server` empty to use the built-in registrar, or fill in your external SIP server address. Click **Save**.
+Go to **Settings → Channels**, click **SIP**, select **Dev (pyVoIP)** mode. Leave `sip_server` empty to use the built-in registrar, or fill in your external SIP server address. Click **Save**.
 
 **Method 2:** Edit agent workspace `agent.json`
 
@@ -1457,13 +1473,13 @@ Configure via the Console UI or by editing `agent.json` directly.
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **Azure Bot**, and fill in:
+Go to **Settings → Channels**, click **Azure Bot**, and fill in:
 
 - **App ID**: Application (client) ID from Step 1
 - **App Password**: Client Secret Value from Step 1
 - **Tenant ID**: Directory (tenant) ID from Step 1
 
-![Console Azure Bot configuration](https://img.alicdn.com/imgextra/i1/O1CN01k7dvrw1rBBwztyPTz_!!6000000005592-2-tps-1549-880.png)
+![Azure Bot channel configuration form](https://img.alicdn.com/imgextra/i3/O1CN01I5s7Flo7xiE3FPfU_!!6000000005417-2-tps-1600-1000.png)
 
 **Method 2:** Edit `agent.json`
 
@@ -1595,7 +1611,7 @@ You can configure via the Console UI or by editing the agent workspace `agent.js
 
 **Method 1:** Configure in the Console
 
-Go to **Control → Channels**, click **Slack**, and enter the **Bot Token** and **App Token** you obtained.
+Go to **Settings → Channels**, click **Slack**, and enter the **Bot Token** and **App Token** you obtained.
 
 **Method 2:** Edit agent workspace `agent.json`
 
@@ -1631,23 +1647,23 @@ Find `channels.slack` in your agent's `agent.json` (e.g., `~/.qwenpaw/workspaces
 
 ### Config overview
 
-| Channel    | Config key | Main fields                                                                                                |
-| ---------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
-| DingTalk   | dingtalk   | client_id, client_secret, message_type, card_template_id, card_template_key, robot_code                    |
-| Feishu     | feishu     | app_id, app_secret, domain; optional encrypt_key, verification_token, media_dir                            |
-| iMessage   | imessage   | db_path, poll_sec (macOS only)                                                                             |
-| Discord    | discord    | bot_token; optional http_proxy, http_proxy_auth                                                            |
-| QQ         | qq         | app_id, client_secret, markdown_enabled, max_reconnect_attempts                                            |
-| Telegram   | telegram   | bot_token; optional http_proxy, http_proxy_auth                                                            |
-| Mattermost | mattermost | url, bot_token; optional show_typing, thread_follow_without_mention                                        |
-| Matrix     | matrix     | homeserver, user_id, access_token                                                                          |
-| Slack      | slack      | bot_token, app_token; optional proxy, streaming_enabled                                                    |
-| WeCom      | wecom      | bot_id, secret; optional media_dir, max_reconnect_attempts                                                 |
-| WeChat     | wechat     | bot_token (or QR login); optional bot_token_file, base_url, media_dir                                      |
-| XiaoYi     | xiaoyi     | ak, sk, agent_id; optional ws_url                                                                          |
-| Yuanbao    | yuanbao    | app_id, app_secret; optional api_domain, media_dir                                                         |
-| Voice      | voice      | twilio_account_sid, twilio_auth_token, phone_number, phone_number_sid; optional tts_provider, stt_provider |
-| Azure Bot  | azure_bot  | app_id, app_password, tenant_id; optional http_port, media_dir, share_session_in_group                     |
+| Channel    | Config key | Main fields                                                                                                              |
+| ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| DingTalk   | dingtalk   | client_id, client_secret, message_type, card_template_id, card_template_key, robot_code; optional share_session_in_group |
+| Feishu     | feishu     | app_id, app_secret, domain; optional encrypt_key, verification_token, media_dir, share_session_in_group                  |
+| iMessage   | imessage   | db_path, poll_sec (macOS only)                                                                                           |
+| Discord    | discord    | bot_token; optional http_proxy, http_proxy_auth                                                                          |
+| QQ         | qq         | app_id, client_secret, markdown_enabled, max_reconnect_attempts                                                          |
+| Telegram   | telegram   | bot_token; optional http_proxy, http_proxy_auth                                                                          |
+| Mattermost | mattermost | url, bot_token; optional show_typing, thread_follow_without_mention                                                      |
+| Matrix     | matrix     | homeserver, user_id, access_token                                                                                        |
+| Slack      | slack      | bot_token, app_token; optional proxy, streaming_enabled                                                                  |
+| WeCom      | wecom      | bot_id, secret; optional media_dir, max_reconnect_attempts, share_session_in_group                                       |
+| WeChat     | wechat     | bot_token (or QR login); optional bot_token_file, base_url, media_dir                                                    |
+| XiaoYi     | xiaoyi     | ak, sk, agent_id; optional ws_url                                                                                        |
+| Yuanbao    | yuanbao    | app_id, app_secret; optional api_domain, media_dir                                                                       |
+| Voice      | voice      | twilio_account_sid, twilio_auth_token, phone_number, phone_number_sid; optional tts_provider, stt_provider               |
+| Azure Bot  | azure_bot  | app_id, app_password, tenant_id; optional http_port, media_dir, share_session_in_group                                   |
 
 All channels also support the common access control fields (`dm_policy`, `group_policy`, `allow_from`, `deny_message`, `require_mention`) documented in the common fields section below.
 

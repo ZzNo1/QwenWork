@@ -6,37 +6,18 @@ from dotenv import load_dotenv
 
 # Load .env file from project root before reading any env vars
 _env_path = Path(__file__).resolve().parent.parent.parent / ".env"
-if _env_path.exists():
+if not os.environ.get("QWENPAW_RUNTIME_ID") and _env_path.exists():
     load_dotenv(_env_path)
 
 
-def _get_env(key: str, default: str = "") -> str:
-    """Look up an env var with automatic COPAW_ legacy fallback.
-
-    Primary key is always used as-is.  When the primary key starts with
-    ``QWENPAW_``, the corresponding ``COPAW_`` variant is transparently
-    checked as a fallback so that existing deployments keep working.
-    """
-    if key in os.environ:
-        return os.environ[key]
-    if key.startswith("QWENPAW_"):
-        legacy_key = "COPAW_" + key[len("QWENPAW_") :]
-        if legacy_key in os.environ:
-            return os.environ[legacy_key]
-    return default
-
-
 class EnvVarLoader:
-    """Utility to load and parse environment variables with type safety
-    and defaults.  Pass QWENPAW_* keys; COPAW_* legacy variants are
-    checked automatically as a fallback inside _get_env.
-    """
+    """Load and parse environment variables with type-safe defaults."""
 
     @staticmethod
     def get_bool(env_var: str, default: bool = False) -> bool:
         """Get a boolean environment variable,
         interpreting common truthy values."""
-        val = _get_env(env_var, str(default)).lower()
+        val = os.getenv(env_var, str(default)).lower()
         return val in ("true", "1", "yes")
 
     @staticmethod
@@ -50,7 +31,7 @@ class EnvVarLoader:
         """Get a float environment variable with optional bounds
         and infinity handling."""
         try:
-            value = float(_get_env(env_var, str(default)))
+            value = float(os.getenv(env_var, str(default)))
             if min_value is not None and value < min_value:
                 return min_value
             if max_value is not None and value > max_value:
@@ -72,7 +53,7 @@ class EnvVarLoader:
     ) -> int:
         """Get an integer environment variable with optional bounds."""
         try:
-            value = int(_get_env(env_var, str(default)))
+            value = int(os.getenv(env_var, str(default)))
             if min_value is not None and value < min_value:
                 return min_value
             if max_value is not None and value > max_value:
@@ -84,7 +65,7 @@ class EnvVarLoader:
     @staticmethod
     def get_str(env_var: str, default: str = "") -> str:
         """Get a string environment variable with a default fallback."""
-        return _get_env(env_var, default)
+        return os.getenv(env_var, default)
 
 
 CUSTOM_AGENT_STARTUP_CONCURRENCY_ENV = (
@@ -98,19 +79,50 @@ CUSTOM_AGENT_STARTUP_CONCURRENCY = EnvVarLoader.get_int(
 )
 
 
+def _normalize_resolved_path(path: Path) -> Path:
+    """Strip Windows verbatim prefixes so resolved paths stay standard."""
+    if os.name != "nt":
+        return path
+    raw = str(path)
+    if raw[:8].casefold() == "\\\\?\\unc\\":
+        return Path(f"\\\\{raw[8:]}")
+    if raw.startswith("\\\\?\\"):
+        rest = raw[4:]
+        if (
+            len(rest) >= 3
+            and rest[0].isalpha()
+            and rest[1] == ":"
+            and rest[2] in ("\\", "/")
+        ):
+            return Path(rest)
+    return path
+
+
 # WORKING_DIR priority:
-# 1. QWENPAW_WORKING_DIR / COPAW_WORKING_DIR env var is set → use it
+# 1. QWENPAW_WORKING_DIR env var is set → use it
 # 2. ~/.copaw exists (legacy installation) → use it as-is
 # 3. Default → ~/.qwenpaw
-_explicit_working_dir = _get_env("QWENPAW_WORKING_DIR")
+_explicit_working_dir = EnvVarLoader.get_str("QWENPAW_WORKING_DIR")
 if _explicit_working_dir:
-    WORKING_DIR = Path(_explicit_working_dir).expanduser().resolve()
+    WORKING_DIR = _normalize_resolved_path(
+        Path(_explicit_working_dir).expanduser().resolve(),
+    )
 else:
     _legacy_copaw_dir = Path("~/.copaw").expanduser()
     if _legacy_copaw_dir.exists():
-        WORKING_DIR = _legacy_copaw_dir.resolve()
+        WORKING_DIR = _normalize_resolved_path(_legacy_copaw_dir.resolve())
     else:
-        WORKING_DIR = Path("~/.qwenpaw").expanduser().resolve()
+        WORKING_DIR = _normalize_resolved_path(
+            Path("~/.qwenpaw").expanduser().resolve(),
+        )
+# Load user-level .env (e.g. ~/.qwenpaw/.env) after WORKING_DIR is resolved.
+# Repo root .env was loaded at the top of this module; it takes precedence
+# over the user-level file because load_dotenv(..., override=False) keeps
+# existing values.
+_user_env_path = WORKING_DIR / ".env"
+if not os.environ.get("QWENPAW_RUNTIME_ID") and _user_env_path.exists():
+    load_dotenv(_user_env_path)
+
 SECRET_DIR = (
     Path(
         EnvVarLoader.get_str(
@@ -130,28 +142,27 @@ PROJECT_NAME = "QwenPaw"
 # Message metadata tags shared across agent middleware and memory managers.
 QWENPAW_MESSAGE_TAG_KEY = "qwenpaw_tag"
 QWENPAW_CLIENT_MESSAGE_ID_KEY = "qwenpaw_client_message_id"
+QWENPAW_USER_CONTENT_KEY = "qwenpaw_original_user_content"
 SCROLL_MEMORY_MESSAGE_TAG = "scroll_memory"
 AUTO_MEMORY_SEARCH_BLOCK_IDS_KEY = "auto_memory_search_block_ids"
 EXTERNAL_USER_QUERY_MESSAGE_TAG = "external_user_query"
 AUTO_CONTINUE_MESSAGE_TAG = "auto_continue"
 LOOP_CONTINUATION_MESSAGE_TAG = "loop_continuation"
 RUBRIC_EVALUATION_MESSAGE_TAG = "rubric_evaluation"
+TASK_NOTIFICATION_MESSAGE_TAG = "task_notification"
 # User-role messages the runtime injects to keep a turn going. They are NOT
 # new requests: the scroll active-turn anchor (live scan + SQL floor) must
 # skip them, or the anchor jumps to the stub and the REAL request becomes
 # evictable/searchable again (the #5746 failure mode, loop-session flavor).
+# Background-task completion notices are injected the same way: the model
+# must act on them, but they are not user transcript.
 SYNTHETIC_USER_MESSAGE_TAGS = frozenset(
     {
         AUTO_CONTINUE_MESSAGE_TAG,
         LOOP_CONTINUATION_MESSAGE_TAG,
         RUBRIC_EVALUATION_MESSAGE_TAG,
+        TASK_NOTIFICATION_MESSAGE_TAG,
     },
-)
-AUTO_MEMORY_SEARCH_TEXT = (
-    "I'll check memory for relevant context before answering."
-)
-AUTO_MEMORY_SEARCH_THINKING_PREFIX = (
-    "I should search long-term memory before answering."
 )
 
 # Subdirectory name inside each agent's workspace that holds cloned / imported
@@ -251,7 +262,7 @@ LOG_LEVEL_ENV = "QWENPAW_LOG_LEVEL"
 
 # Fixed desktop backend port. When set, get_stable_port() uses this port
 # instead of auto-assigning.
-QWENPAW_DESKTOP_PORT = _get_env("QWENPAW_DESKTOP_PORT")
+QWENPAW_DESKTOP_PORT = EnvVarLoader.get_str("QWENPAW_DESKTOP_PORT")
 
 # Env to indicate running inside a container (e.g. Docker). Set to 1/true/yes.
 RUNNING_IN_CONTAINER = EnvVarLoader.get_bool(
@@ -388,7 +399,8 @@ LLM_ACQUIRE_TIMEOUT = EnvVarLoader.get_float(
     min_value=10.0,
 )
 
-# Maximum upstream wait (seconds) for the first content-bearing stream chunk.
+# Maximum upstream wait (seconds) for startup and the first content chunk.
+# Queueing for a rate-limit slot uses LLM_ACQUIRE_TIMEOUT separately.
 # Set to 0 to disable the first-content timeout.
 LLM_STREAM_FIRST_CONTENT_TIMEOUT = EnvVarLoader.get_float(
     "QWENPAW_LLM_STREAM_FIRST_CONTENT_TIMEOUT",
@@ -408,7 +420,10 @@ LLM_STREAM_IDLE_TIMEOUT = EnvVarLoader.get_float(
 try:
     TOOL_GUARD_APPROVAL_TIMEOUT_SECONDS = max(
         float(
-            _get_env("QWENPAW_TOOL_GUARD_APPROVAL_TIMEOUT_SECONDS", "300"),
+            EnvVarLoader.get_str(
+                "QWENPAW_TOOL_GUARD_APPROVAL_TIMEOUT_SECONDS",
+                "300",
+            ),
         ),
         1.0,
     )
@@ -422,12 +437,38 @@ except (TypeError, ValueError):
 try:
     TOOL_GUARD_APPROVAL_HEARTBEAT_INTERVAL = max(
         float(
-            _get_env("QWENPAW_TOOL_GUARD_APPROVAL_HEARTBEAT_INTERVAL", "15"),
+            EnvVarLoader.get_str(
+                "QWENPAW_TOOL_GUARD_APPROVAL_HEARTBEAT_INTERVAL",
+                "15",
+            ),
         ),
         5.0,
     )
 except (TypeError, ValueError):
     TOOL_GUARD_APPROVAL_HEARTBEAT_INTERVAL = 15.0
+
+# Tool result snapshot emission gate (geometric byte interval).
+# Each TOOL_RESULT_*_DELTA snapshot re-serializes everything the tool has
+# produced so far, so emitting one per delta makes the bytes retained for
+# reconnect replay quadratic in the delta count. A snapshot is emitted once
+# the accumulated output reaches max(MIN_BYTES, last_emitted * GROWTH),
+# which pins the amplification near GROWTH regardless of output size or of
+# how long the tool runs. Raising GROWTH trades refresh cadence for bytes.
+TOOL_RESULT_SNAPSHOT_MIN_BYTES_ENV = "QWENPAW_TOOL_RESULT_SNAPSHOT_MIN_BYTES"
+DEFAULT_TOOL_RESULT_SNAPSHOT_MIN_BYTES = 1024
+TOOL_RESULT_SNAPSHOT_MIN_BYTES = EnvVarLoader.get_int(
+    TOOL_RESULT_SNAPSHOT_MIN_BYTES_ENV,
+    default=DEFAULT_TOOL_RESULT_SNAPSHOT_MIN_BYTES,
+    min_value=1,
+)
+
+TOOL_RESULT_SNAPSHOT_GROWTH_ENV = "QWENPAW_TOOL_RESULT_SNAPSHOT_GROWTH"
+DEFAULT_TOOL_RESULT_SNAPSHOT_GROWTH = 2
+TOOL_RESULT_SNAPSHOT_GROWTH = EnvVarLoader.get_int(
+    TOOL_RESULT_SNAPSHOT_GROWTH_ENV,
+    default=DEFAULT_TOOL_RESULT_SNAPSHOT_GROWTH,
+    min_value=1,
+)
 
 # TTL for learned model capability cache entries (seconds).
 # 0 disables expiry. Stale entries from transient upstream failures
@@ -436,7 +477,10 @@ except (TypeError, ValueError):
 try:
     CAPABILITY_CACHE_TTL_SECONDS = max(
         float(
-            _get_env("QWENPAW_CAPABILITY_CACHE_TTL_SECONDS", "1800"),
+            EnvVarLoader.get_str(
+                "QWENPAW_CAPABILITY_CACHE_TTL_SECONDS",
+                "1800",
+            ),
         ),
         0.0,
     )

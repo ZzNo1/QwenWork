@@ -85,12 +85,13 @@ describe("agentApi", () => {
       max_cache_size: 10000,
       max_input_length: 8192,
       max_batch_size: 10,
+      health_check_timeout: 45,
     };
     await agentApi.testEmbedding(config);
     expect(request).toHaveBeenCalledWith("/workspace/embedding/test", {
       method: "POST",
       body: JSON.stringify(config),
-      timeout: 30 * 1000,
+      timeout: 95 * 1000,
     });
   });
 
@@ -132,6 +133,23 @@ describe("agentApi", () => {
     expect(request).toHaveBeenCalledWith("/workspace/transcription-provider", {
       method: "PUT",
       body: JSON.stringify({ provider_id: "openai" }),
+    });
+  });
+
+  it("getTranscriptionModel calls GET /workspace/transcription-model", async () => {
+    vi.mocked(request).mockResolvedValue({ transcription_model: "whisper-1" });
+    const result = await agentApi.getTranscriptionModel();
+    expect(request).toHaveBeenCalledWith("/workspace/transcription-model");
+    expect(result).toEqual({ transcription_model: "whisper-1" });
+  });
+
+  it("updateTranscriptionModel sends PUT with transcription_model", async () => {
+    await agentApi.updateTranscriptionModel("FunAudioLLM/SenseVoiceSmall");
+    expect(request).toHaveBeenCalledWith("/workspace/transcription-model", {
+      method: "PUT",
+      body: JSON.stringify({
+        transcription_model: "FunAudioLLM/SenseVoiceSmall",
+      }),
     });
   });
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Modal,
@@ -8,6 +8,7 @@ import {
   Button,
   message,
   AutoComplete,
+  Tooltip,
 } from "antd";
 import { Brain } from "lucide-react";
 import {
@@ -41,14 +42,21 @@ import {
   getHostProviderApiKey,
   getRealApiKey,
   getTtsCapabilities,
+  getVideoCapabilities,
 } from "@/api/creator";
-import type { HostProviderInfo, TtsCapabilities } from "@/api/creator";
+import type {
+  HostProviderInfo,
+  TtsCapabilities,
+  VideoModelCapabilities,
+} from "@/api/creator";
 import type {
   GroundingConfig,
   ModelConfigData,
   ModelConfigItem,
 } from "@/contracts/creator";
+import i18n from "@/i18n";
 import ModelSetupGuide from "@/components/onboarding/ModelSetupGuide";
+import SkillsConfigPane from "@/components/creator/SkillsConfigPane";
 
 export const LLM_PROTOCOLS = [
   "Anthropic Claude",
@@ -67,6 +75,7 @@ export const LLM_PROTOCOLS = [
   "百度千帆",
   "Volcano Engine（火山引擎）",
   "小米 MiMo",
+  "OpenCode",
   "自定义",
 ];
 export const VLM_PROTOCOLS = [
@@ -86,6 +95,7 @@ export const VLM_PROTOCOLS = [
   "百度千帆",
   "Volcano Engine（火山引擎）",
   "小米 MiMo",
+  "OpenCode",
   "自定义",
 ];
 export const ASR_PROTOCOLS = [
@@ -93,14 +103,40 @@ export const ASR_PROTOCOLS = [
   "DashScope Qwen3-ASR",
   "OpenAI Whisper",
 ];
-export const TTS_PROTOCOLS = ["DashScope（百炼）"];
+export const TTS_PROTOCOLS = ["DashScope（百炼）", "Aliyun Token Plan"];
 export const S2V_PROTOCOLS = ["DashScope（百炼）"];
 export const EMBEDDING_PROTOCOLS = ["DashScope（百炼）"];
-export const IMAGE_PROTOCOLS = ["OpenAI 协议", "DashScope（百炼）"];
+export const IMAGE_PROTOCOLS = [
+  "OpenAI 协议",
+  "DashScope（百炼）",
+  "Google Gemini",
+  "Volcano Engine（火山引擎）",
+  "Black Forest Labs（FLUX）",
+  "Ideogram",
+  "MiniMax（国内站）",
+  "MiniMax（国际站）",
+  "Aliyun Token Plan",
+];
+// Kling and Vidu appear twice on purpose: they are served both as
+// Bailian-hosted models on the DashScope protocol and through their own
+// official APIs, and the protocol choice is what selects the channel.
 export const VIDEO_PROTOCOLS = [
   "DashScope（百炼）",
+  "AgentScope（网关）",
   "Volcano Engine（火山引擎）",
+  "Google Gemini（Veo）",
+  "MiniMax（海螺）",
+  "MiniMax H3（SGLang 自部署）",
+  "Kling（可灵官方）",
+  "Vidu（官方）",
+  "Aliyun Token Plan",
 ];
+
+// Self-hosted SGLang serves without authentication unless started with
+// --api-key, so the API key is optional for these video protocols.
+export const KEY_OPTIONAL_VIDEO_PROTOCOLS = new Set([
+  "MiniMax H3（SGLang 自部署）",
+]);
 
 // Display-only labels for the protocol dropdowns: the stored protocol
 // strings double as backend match keys (substring checks in the host),
@@ -109,6 +145,7 @@ export const VIDEO_PROTOCOLS = [
 export const PROTOCOL_LABEL_KEYS: Record<string, string> = {
   "Anthropic Claude": "modelConfig.protocols.anthropicClaude",
   "DashScope（百炼）": "modelConfig.protocols.dashscope",
+  "AgentScope（网关）": "modelConfig.protocols.agentscopeGateway",
   "Aliyun Token Plan": "modelConfig.protocols.aliyunTokenPlan",
   "Aliyun Coding Plan": "modelConfig.protocols.aliyunCodingPlan",
   DeepSeek: "modelConfig.protocols.deepseek",
@@ -122,7 +159,17 @@ export const PROTOCOL_LABEL_KEYS: Record<string, string> = {
   "ModelScope（魔搭）": "modelConfig.protocols.modelscope",
   百度千帆: "modelConfig.protocols.qianfan",
   "Volcano Engine（火山引擎）": "modelConfig.protocols.volcengine",
+  "Black Forest Labs（FLUX）": "modelConfig.protocols.bfl",
+  Ideogram: "modelConfig.protocols.ideogram",
+  "MiniMax（国内站）": "modelConfig.protocols.minimaxImageCn",
+  "MiniMax（国际站）": "modelConfig.protocols.minimaxImageIntl",
+  "Google Gemini（Veo）": "modelConfig.protocols.googleGeminiVeo",
+  "MiniMax（海螺）": "modelConfig.protocols.minimaxHailuo",
+  "MiniMax H3（SGLang 自部署）": "modelConfig.protocols.minimaxH3Sglang",
+  "Kling（可灵官方）": "modelConfig.protocols.klingOfficial",
+  "Vidu（官方）": "modelConfig.protocols.viduOfficial",
   "小米 MiMo": "modelConfig.protocols.xiaomiMimo",
+  OpenCode: "modelConfig.protocols.opencode",
   自定义: "modelConfig.protocols.custom",
   "DashScope Fun-ASR": "modelConfig.protocols.dashscopeFunAsr",
   "DashScope Qwen3-ASR": "modelConfig.protocols.dashscopeQwen3Asr",
@@ -148,10 +195,66 @@ const LLM_PROTOCOL_FALLBACK_BASE_URLS: Record<string, string> = {
   "ModelScope（魔搭）": "https://api-inference.modelscope.cn/v1",
   "Volcano Engine（火山引擎）": "https://ark.cn-beijing.volces.com/api/v3",
   "小米 MiMo": "https://token-plan-cn.xiaomimimo.com/v1",
+  OpenCode: "https://opencode.ai/zen/v1",
+};
+
+// Documented model rosters for LLM protocols whose host provider entry
+// carries no models: the host only lists models for providers the operator
+// configured, so a fresh deployment would otherwise collapse the field to
+// free text with no hint of what the protocol actually serves. Token Plan's
+// roster is the plan's published text-generation list. The field stays an
+// AutoComplete, so anything unlisted can still be typed.
+const LLM_PROTOCOL_FALLBACK_MODELS: Record<string, string[]> = {
+  // The host only lists models the operator configured; a fresh DashScope
+  // entry often carries a single model (e.g. qwen3.8-flash). Merge the
+  // documented text roster so qwen4-max stays selectable and default.
+  "DashScope（百炼）": [
+    "qwen4-max",
+    "qwen3.8-max",
+    "qwen3.8-flash",
+    "qwen3.7-max",
+    "qwen3.7-plus",
+    "qwen3.6-plus",
+    "qwen3.6-flash",
+  ],
+  "Aliyun Token Plan": [
+    "qwen4-max",
+    "qwen3.8-max",
+    "qwen3.8-flash",
+    "qwen3.7-max",
+    "qwen3.7-plus",
+    "qwen3.6-plus",
+    "qwen3.6-flash",
+    "deepseek-v4.1-flash",
+    "deepseek-v4.1-flash-1017",
+    "deepseek-v4-pro",
+    "deepseek-v4-pro-0813",
+    "deepseek-v4-flash-0731",
+    "kimi-k2.7-code",
+    "kimi-k2.6",
+    "kimi-k2.5",
+    "glm-5.3",
+    "glm-5.2",
+    "glm-5.1",
+    "glm-5",
+    "MiniMax-M2.5",
+  ],
 };
 
 // Presets seed a default endpoint when the user picks a protocol/model;
 // the URL always stays editable for self-hosted or proxied deployments.
+// Text sections default to the flagship Qwen model whenever the protocol
+// speaks DashScope's API family (the AgentScope gateway does), so a fresh
+// LLM/VLM card starts from qwen4-max instead of an empty field.
+const TEXT_DEFAULT_MODEL = "qwen4-max";
+
+function textDefaultModel(protocol: string): string {
+  const lowered = (protocol || "").toLowerCase();
+  if (lowered.includes("dashscope") || lowered.includes("agentscope")) {
+    return TEXT_DEFAULT_MODEL;
+  }
+  return "";
+}
 interface ProtocolPreset {
   base_url: string;
   models: string[];
@@ -175,7 +278,48 @@ const PROTOCOL_TO_PROVIDER_ID: Record<string, string> = {
   百度千帆: "qianfan",
   "Volcano Engine（火山引擎）": "volcengine-cn",
   "小米 MiMo": "mimo-tokenplan",
+  OpenCode: "opencode",
 };
+
+// Mirrors the host opencode provider: Zen and Go are two endpoints of one
+// provider, and the catalog is the Zen-only free routes plus the Zen ∩ Go
+// intersection so every listed model works on both endpoints. `vision`
+// follows the host model catalog for the same model families.
+export const OPENCODE_BASE_URL_OPTIONS = [
+  { label: "OpenCode", value: "https://opencode.ai/zen/v1" },
+  { label: "OpenCode Go", value: "https://opencode.ai/zen/go/v1" },
+];
+
+export interface OpenCodeModelPreset {
+  id: string;
+  free?: boolean;
+  vision?: boolean;
+}
+
+export const OPENCODE_MODELS: OpenCodeModelPreset[] = [
+  { id: "mimo-v2.5-free", free: true, vision: true },
+  { id: "nemotron-3-ultra-free", free: true },
+  { id: "grok-4.6" },
+  { id: "grok-4.5" },
+  { id: "kimi-k3", vision: true },
+  { id: "kimi-k2.7-code", vision: true },
+  { id: "kimi-k2.6", vision: true },
+  { id: "kimi-k2.5", vision: true },
+  { id: "glm-5.3" },
+  { id: "glm-5.3-flash" },
+  { id: "glm-5.2" },
+  { id: "glm-5.1" },
+  { id: "glm-5" },
+  { id: "deepseek-v4-pro" },
+  { id: "deepseek-v4-flash" },
+  { id: "deepseek-v4-flash-vision-exp", vision: true },
+  { id: "qwen3.6-plus", vision: true },
+  { id: "qwen3.5-plus", vision: true },
+  { id: "minimax-m3", vision: true },
+  { id: "minimax-m2.7" },
+  { id: "minimax-m2.5" },
+  { id: "gpt-5.6-luna", vision: true },
+];
 
 const ASR_PRESETS: Record<string, ProtocolPreset> = {
   "DashScope Fun-ASR": {
@@ -199,7 +343,31 @@ const TTS_PRESETS: Record<string, ProtocolPreset> = {
     // this build cannot drive.
     models: [],
   },
+  "Aliyun Token Plan": {
+    base_url: "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1",
+    // Token Plan serves qwen-audio-3.0-tts-plus over the CosyVoice WebSocket
+    // endpoint; seed it so the section starts on the only plan TTS model.
+    models: ["qwen-audio-3.0-tts-plus"],
+  },
 };
+
+/** Speech models one protocol actually serves, keeping capability labels.
+ *
+ * The backend capability table lists every model this build can drive; a
+ * protocol preset with an explicit roster narrows that to what the gateway
+ * serves. Token Plan documents a single synthesis model, so offering the
+ * whole table there lets the user pick a model the plan answers "Model not
+ * exist" for.
+ */
+export function ttsModelsForProtocol(
+  models: { model: string; label: string }[],
+  protocol: string,
+): { value: string; label: string }[] {
+  const roster = TTS_PRESETS[protocol]?.models ?? [];
+  return models
+    .filter((item) => !roster.length || roster.includes(item.model))
+    .map((item) => ({ value: item.model, label: item.label }));
+}
 
 const S2V_PRESETS: Record<string, ProtocolPreset> = {
   "DashScope（百炼）": {
@@ -239,19 +407,177 @@ const IMAGE_PRESETS: Record<string, ProtocolPreset> = {
     base_url: "https://api.openai.com/v1",
     models: ["gpt-image-2"],
   },
+  "Google Gemini": {
+    base_url: "https://generativelanguage.googleapis.com/v1beta",
+    // Nano Banana family via generateContent. gemini-3-pro-image accepts
+    // up to 14 reference images (6 objects + 5 characters + 3 style);
+    // gemini-2.5-flash-image works best with at most 3 references.
+    models: [
+      "gemini-3-pro-image",
+      "gemini-3.1-flash-image",
+      "gemini-3.1-flash-lite-image",
+      "gemini-2.5-flash-image",
+    ],
+  },
+  "Volcano Engine（火山引擎）": {
+    base_url: "https://ark.cn-beijing.volces.com",
+    // Ark images/generations (synchronous). Seedream 5.0 pro accepts up
+    // to 10 reference images; 5.0 lite / 4.5 / 4.0 accept up to 14.
+    models: [
+      "doubao-seedream-5-0-pro-260628",
+      "doubao-seedream-5-0-lite-260128",
+      "doubao-seedream-4-5-251128",
+      "doubao-seedream-4-0-250828",
+    ],
+  },
+  "Black Forest Labs（FLUX）": {
+    base_url: "https://api.bfl.ai",
+    // FLUX.2 create-then-poll API; up to 8 reference images
+    // (input_image .. input_image_8).
+    models: [
+      "flux-2-pro",
+      "flux-2-max",
+      "flux-2-flex",
+      "flux-2-klein-9b",
+      "flux-2-klein-4b",
+    ],
+  },
+  Ideogram: {
+    base_url: "https://api.ideogram.ai",
+    // ideogram-v3 exposes aspect_ratio and one character reference; the
+    // v4 generate endpoint documents neither, so it is text-to-image only.
+    models: ["ideogram-v3", "ideogram-v4"],
+  },
+  "MiniMax（国内站）": {
+    // Same wire protocol as the international channel; only the host differs.
+    // MiniMax API keys are region-bound, so the base URL must match the site
+    // the key was issued on (platform.minimax.cn / minimaxi.com).
+    base_url: "https://api.minimax.cn",
+    models: ["image-01", "image-01-live"],
+  },
+  "MiniMax（国际站）": {
+    base_url: "https://api.minimax.io",
+    // Synchronous image_generation endpoint. image-01 accepts one character
+    // subject_reference image; image-01-live is a style model (text-to-image).
+    models: ["image-01", "image-01-live"],
+  },
+  "Aliyun Token Plan": {
+    base_url: "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1",
+    // qwen-image-3.0-pro leads: the reference/edit-capable model verified
+    // live on Token Plan; the wan2.7-image family is text-to-image first.
+    models: ["qwen-image-3.0-pro", "wan2.7-image-pro", "wan2.7-image"],
+  },
 };
 
 const VIDEO_PRESETS: Record<string, ProtocolPreset> = {
   "DashScope（百炼）": {
     base_url: "https://dashscope.aliyuncs.com/api/v1",
-    // Family base names: the backend derives the per-mode sibling
-    // (wan2.7 → wan2.7-t2v/-i2v/-r2v) at submission, so no mode suffix
-    // is configured here.
-    models: ["wan2.7", "happyhorse-1.1"],
+    // Wan3.0 keeps one All-in-One model ID; Wan2/HappyHorse family base names
+    // derive their per-mode sibling at submission. The kling/ and vidu/ entries
+    // are exact Bailian-hosted models.
+    // Bailian-hosted third-party models served by the same
+    // video-synthesis endpoint (kling v3: t2v/i2v/refer≤7; vidu:
+    // reference-to-video only, 1-7 images).
+    models: [
+      // 视频模型默认选 HappyWan（首个即默认），其余模型随后。
+      "happywan",
+      "happywan-prime",
+      "wan3.0-video",
+      "wan3.0-video-prime",
+      "wan2.7",
+      "happyhorse-1.1",
+      "kling/kling-v3-omni-video-generation",
+      "kling/kling-v3-video-generation",
+      "vidu/viduq3-mix_reference2video",
+      "vidu/viduq3_reference2video",
+      "vidu/viduq3-turbo_reference2video",
+      "vidu/viduq3-ad_reference2video",
+      "vidu/viduq3-drama_reference2video",
+      "vidu/viduq2-pro_reference2video",
+      "vidu/viduq2_reference2video",
+    ],
+  },
+  "AgentScope（网关）": {
+    // AgentScope model-proxy gateway: model IDs keep the DashScope wire
+    // format, but the key has no Bailian temp-upload identity, so local
+    // media must ride the gateway's POST {origin}/v1/media/uploads channel
+    // (provider-aware transport) instead of getPolicy + oss://.
+    base_url: "https://{GatewayOrigin}/v1",
+    models: [
+      "happywan",
+      "happywan-prime",
+      "wan3.0-video",
+      "wan3.0-video-prime",
+      "wan2.7",
+      "happyhorse-1.1",
+    ],
   },
   "Volcano Engine（火山引擎）": {
     base_url: "https://ark.cn-beijing.volces.com",
-    models: ["doubao-seedance-2.0-pro", "doubao-seedance-2.0-lite"],
+    // Seedance 2.5 (doubao-seedance-2-5-260628) adds omni reference
+    // (up to 30 images + 10 videos) and 4-30s output.
+    models: [
+      "doubao-seedance-2-5-260628",
+      "doubao-seedance-2-0-260128",
+      "doubao-seedance-2-0-fast-260128",
+      "doubao-seedance-2-0-mini-260615",
+    ],
+  },
+  "Google Gemini（Veo）": {
+    base_url: "https://generativelanguage.googleapis.com/v1beta",
+    // Veo 3.1 predictLongRunning: durations 4/6/8s (8s with references
+    // or 1080p/4k), up to 3 reference images; Lite has no references/4k.
+    models: [
+      "veo-3.1-generate-preview",
+      "veo-3.1-fast-generate-preview",
+      "veo-3.1-lite-generate-preview",
+    ],
+  },
+  "MiniMax（海螺）": {
+    base_url: "https://api.minimax.io",
+    // MiniMax-H3/H3-Max speak the v2 content API (480P/768P/2K, 4-15s,
+    // omni references). Hailuo: 768P at 6/10s, 1080P at 6s (Hailuo-02
+    // also has 512P); S2V-01 is the only subject
+    // reference model (1 character image). China endpoint:
+    // https://api.minimaxi.com
+    models: [
+      "MiniMax-H3",
+      "MiniMax-H3-Max",
+      "MiniMax-Hailuo-2.3",
+      "MiniMax-Hailuo-2.3-Fast",
+      "MiniMax-Hailuo-02",
+      "S2V-01",
+    ],
+  },
+  "MiniMax H3（SGLang 自部署）": {
+    base_url: "http://localhost:30010",
+    // One SGLang instance loads one checkpoint variant (`sglang serve
+    // --model-variant fl2va|ref2va`), so the model name records which
+    // variant the endpoint serves: FL2VA = t2v/i2v (port 30010 in the
+    // official examples), Ref2VA = omni-reference r2v (port 30011).
+    // Self-hosted H3-Base renders 768P only.
+    models: ["MiniMax-H3-FL2VA", "MiniMax-H3-Ref2VA"],
+    base_url_options: [
+      { label: "FL2VA (30010)", value: "http://localhost:30010" },
+      { label: "Ref2VA (30011)", value: "http://localhost:30011" },
+    ],
+  },
+  "Kling（可灵官方）": {
+    base_url: "https://api-singapore.klingai.com",
+    // Official channel (Bearer API Key). kling-3.0-omni serves reference
+    // generation (refer<=7, 3-15s, 720p/1080p/4k); kling-2.6 is t2v/i2v
+    // only (5s or 10s, 720p/1080p).
+    models: ["kling-3.0-omni", "kling-2.6"],
+  },
+  "Vidu（官方）": {
+    base_url: "https://api.vidu.com",
+    // Official Vidu channel (Token auth). Mode support is per exact model:
+    // e.g. q3-turbo supports t2v/i2v/r2v while q3-mix is r2v-only.
+    models: ["viduq3-mix", "viduq3-turbo", "viduq3", "viduq2-pro", "viduq2"],
+  },
+  "Aliyun Token Plan": {
+    base_url: "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1",
+    models: ["happyhorse-1.1", "wan3.0-video"],
   },
 };
 
@@ -268,7 +594,7 @@ type TabType = ModelType | "grounding";
 
 // Sections whose endpoint comes from a fixed protocol preset rather than
 // from user input.
-const PRESETS_BY_TYPE: Record<string, Record<string, ProtocolPreset>> = {
+export const PRESETS_BY_TYPE: Record<string, Record<string, ProtocolPreset>> = {
   asr: ASR_PRESETS,
   tts: TTS_PRESETS,
   s2v: S2V_PRESETS,
@@ -391,6 +717,7 @@ const DEFAULT_CONFIG: ModelConfigData = {
     sync_enabled: false,
     media_enabled: false,
     render_enabled: false,
+    operators: {},
   },
 };
 
@@ -449,6 +776,7 @@ type SettingsPane =
   | "media"
   | "mode"
   | "review"
+  | "skills"
   | "guide";
 
 const PANE_MODELS: Record<"lang" | "perception" | "media", TabType[]> = {
@@ -469,32 +797,74 @@ const PANE_OF_TYPE: Record<TabType, SettingsPane> = {
   s2v: "media",
 };
 
-// Mirror of backend models/video_capabilities.py (VIDEO_MODE_MATRIX and
-// video_backend_key): a configured family model derives its per-mode
-// siblings at submission time, so the card can show which capabilities the
-// chosen family covers. Keep in sync with the backend matrix. Note:
-// happyhorse-1.1 has no -video-edit sibling on Bailian (verified via the
-// zero-cost sync probe), so video_edit is not advertised for the family.
-const VIDEO_MODE_MATRIX: Record<string, string[]> = {
-  happyhorse: ["r2v", "t2v", "i2v"],
-  wan: ["r2v", "t2v", "i2v"],
-  seedance2: ["r2v"],
-};
+function videoCanReuseLlmKey(protocol: string): boolean {
+  return /dashscope|百炼|token plan/i.test(protocol);
+}
+
+/**
+ * Whether the text-model credential is valid for a video selection.
+ *
+ * The backend answers this as a capability so the panel cannot disagree
+ * with the runtime about which secret it is about to send where - the
+ * protocol regex alone read a custom Bailian endpoint as "no reuse" while
+ * the runtime resolved it to wan. The regex only serves a card that has no
+ * capability payload yet (an empty model name, or an older backend).
+ */
+function videoReuseSupported(
+  protocol: string,
+  supported: boolean | undefined,
+): boolean {
+  return supported ?? videoCanReuseLlmKey(protocol);
+}
+
+function connectionInputs(config: ModelConfigData, type: ModelType): string {
+  const item = config[type] as ModelConfigItem;
+  const itemInputs = [
+    item.protocol,
+    item.base_url,
+    item.model_name,
+    item.api_key,
+  ];
+
+  switch (type) {
+    case "vlm":
+      return config.vlm.use_llm
+        ? connectionInputs(config, "llm")
+        : JSON.stringify(itemInputs);
+    case "embedding":
+      return JSON.stringify([
+        itemInputs,
+        config.embedding.reuse_vlm_key
+          ? [connectionInputs(config, "vlm"), connectionInputs(config, "llm")]
+          : null,
+      ]);
+    case "image":
+    case "video":
+    case "asr":
+    case "tts":
+    case "s2v":
+      return JSON.stringify([
+        itemInputs,
+        type === "asr" ? config.asr.provider : null,
+        type === "tts" ? config.tts.voice : null,
+        config[type].reuse_llm_key ? connectionInputs(config, "llm") : null,
+      ]);
+    default:
+      return JSON.stringify(itemInputs);
+  }
+}
 
 const VIDEO_MODE_LABEL_KEYS: Record<string, string> = {
   r2v: "modelConfig.videoModeR2v",
   t2v: "modelConfig.videoModeT2v",
   i2v: "modelConfig.videoModeI2v",
   video_edit: "modelConfig.videoModeEdit",
+  video_extend: "modelConfig.videoModeExtend",
 };
 
-export function videoBackendKey(modelName: string): string {
-  const name = (modelName || "").toLocaleLowerCase();
-  if (name.includes("happyhorse")) return "happyhorse";
-  if (name.includes("seedance")) return "seedance2";
-  return "wan";
+function isWan3VideoModel(modelName: string): boolean {
+  return /^wan3\.0-video(?:-prime)?$/i.test((modelName || "").trim());
 }
-
 // Per-pane title/description plus one scenario hint reusing the onboarding
 // guide copy, so the settings center and the guide never diverge.
 const MODEL_PANE_META = {
@@ -589,6 +959,50 @@ function hasUsableApiKey(item: ModelConfigItem): boolean {
   return item.api_key !== undefined && item.api_key.length > 0;
 }
 
+function isFreeTierProtocol(
+  protocol: string,
+  hostProviders: HostProviderInfo[],
+): boolean {
+  const provider = hostProviders.find((p) => p.name === protocol);
+  if (!provider) return false;
+  if (provider.require_api_key === false) return true;
+  return provider.models.some((m) => m.is_free === true);
+}
+
+function hasFreeModels(
+  protocol: string,
+  hostProviders: HostProviderInfo[],
+): boolean {
+  const provider = hostProviders.find((p) => p.name === protocol);
+  if (!provider) return false;
+  return provider.models.some((m) => m.is_free === true);
+}
+
+export function modelSupportsImage(
+  providerId: string | undefined,
+  modelId: string,
+  hostProviders: HostProviderInfo[],
+): boolean | undefined {
+  // Host metadata wins: it may carry probed values fresher than the
+  // plugin's documentation-based catalog.
+  const provider = providerId
+    ? hostProviders.find((p) => p.id === providerId)
+    : undefined;
+  const hostModel = provider
+    ? [...provider.models, ...provider.extra_models].find(
+        (m) => m.id === modelId,
+      )
+    : undefined;
+  if (typeof hostModel?.supports_image === "boolean") {
+    return hostModel.supports_image;
+  }
+  if (providerId === "opencode") {
+    const preset = OPENCODE_MODELS.find((m) => m.id === modelId);
+    if (preset) return preset.vision === true;
+  }
+  return undefined;
+}
+
 function groundingValidationModel(config: ModelConfigData): ModelConfigItem {
   if (config.grounding.validation_source === "llm") return config.llm;
   if (config.grounding.validation_source === "vlm") {
@@ -609,6 +1023,21 @@ function groundingSearchModel(config: ModelConfigData): ModelConfigItem {
   };
 }
 
+function groundingConfigInputs(config: ModelConfigData): string {
+  const connection = (item: ModelConfigItem) => ({
+    model_name: item.model_name,
+    api_key: item.api_key,
+    base_url: item.base_url,
+    protocol: item.protocol,
+    custom_protocol: item.custom_protocol,
+  });
+  return JSON.stringify([
+    config.grounding,
+    connection(groundingValidationModel(config)),
+    connection(groundingSearchModel(config)),
+  ]);
+}
+
 /**
  * Check whether a model's protocol/host indicates DashScope/Qwen native
  * search capability. Mirrors the backend ``dashscope_native_search_unavailable_reason``
@@ -618,9 +1047,17 @@ export function supportsQwenNativeSearch(item: ModelConfigItem): boolean {
   const protocol = item.protocol.toLocaleLowerCase();
   if (protocol.includes("dashscope") || item.protocol.includes("百炼"))
     return true;
+  // Token Plan models carry the built-in web_search tool, invoked through
+  // the Responses API, so the plan is a native-search provider too.
+  if (protocol.includes("token plan") || protocol.includes("tokenplan"))
+    return true;
   try {
     const host = new URL(item.base_url).hostname.toLocaleLowerCase();
-    return host.includes("dashscope");
+    return (
+      host.includes("dashscope") ||
+      host === "token-plan" ||
+      host.startsWith("token-plan.")
+    );
   } catch {
     return false;
   }
@@ -794,6 +1231,8 @@ export default function ModelConfigModal({ open, onClose }: Props) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     llm: true,
   });
+  const latestConfig = useRef(config);
+  latestConfig.current = config;
   const [testing, setTesting] = useState<Record<string, boolean>>({});
   const [tested, setTested] = useState<Record<string, boolean>>({});
   const [testingLlmMultimodal, setTestingLlmMultimodal] = useState(false);
@@ -803,6 +1242,11 @@ export default function ModelConfigModal({ open, onClose }: Props) {
   const [hostProviders, setHostProviders] = useState<HostProviderInfo[]>([]);
   const [ttsCapabilities, setTtsCapabilities] =
     useState<TtsCapabilities | null>(null);
+  const [videoCapabilities, setVideoCapabilities] =
+    useState<VideoModelCapabilities | null>(null);
+  const [videoCapabilitiesLoading, setVideoCapabilitiesLoading] =
+    useState(false);
+  const [videoCapabilitiesError, setVideoCapabilitiesError] = useState(false);
   // What the user actually typed in a model-name dropdown. Filtering by the
   // field value would hide every other model once one is configured, so the
   // full catalog shows on open and narrows only while typing.
@@ -815,11 +1259,67 @@ export default function ModelConfigModal({ open, onClose }: Props) {
   );
 
   useEffect(() => {
-    getHostProviders().then(setHostProviders);
     getTtsCapabilities()
       .then(setTtsCapabilities)
       .catch(() => setTtsCapabilities(null));
   }, []);
+
+  useEffect(() => {
+    if (!open || !config.video.model_name.trim()) {
+      setVideoCapabilities(null);
+      setVideoCapabilitiesLoading(false);
+      setVideoCapabilitiesError(false);
+      return;
+    }
+    let active = true;
+    setVideoCapabilities(null);
+    setVideoCapabilitiesLoading(true);
+    setVideoCapabilitiesError(false);
+    const timer = window.setTimeout(() => {
+      getVideoCapabilities(config.video.model_name, config.video.protocol)
+        .then((value) => {
+          if (active) setVideoCapabilities(value);
+        })
+        .catch(() => {
+          if (active) {
+            setVideoCapabilities(null);
+            setVideoCapabilitiesError(true);
+          }
+        })
+        .finally(() => {
+          if (active) setVideoCapabilitiesLoading(false);
+        });
+    }, 120);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [open, config.video.model_name, config.video.protocol]);
+
+  const STATIC_PROVIDER_IDS = new Set(Object.values(PROTOCOL_TO_PROVIDER_ID));
+
+  const dynamicProviderMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of hostProviders) {
+      if (STATIC_PROVIDER_IDS.has(p.id)) continue;
+      const isFree = p.is_free_tier === true;
+      const hasKey = !!p.api_key && p.api_key !== "";
+      if (isFree || hasKey) {
+        map[p.name] = p.id;
+      }
+    }
+    return map;
+  }, [hostProviders]);
+
+  const dynamicProtocols = useMemo(
+    () => Object.keys(dynamicProviderMap),
+    [dynamicProviderMap],
+  );
+
+  const mergedProviderMap = useMemo(
+    () => ({ ...PROTOCOL_TO_PROVIDER_ID, ...dynamicProviderMap }),
+    [dynamicProviderMap],
+  );
 
   // Resolve the real API key (for connection tests).
   const resolveRealApiKey = async (
@@ -843,7 +1343,19 @@ export default function ModelConfigModal({ open, onClose }: Props) {
 
   const loadConfig = useCallback(async () => {
     try {
-      const data = await getModelConfig();
+      // Await the shared host-provider fetch so dynamically merged
+      // protocols (e.g. OpenCode) are not mistaken for legacy unknown
+      // values and reset below.
+      const [data, providers] = await Promise.all([
+        getModelConfig(),
+        getHostProviders().catch(() => {
+          message.error(i18n.t("modelConfig.hostProvidersUnavailable"));
+          return null;
+        }),
+      ]);
+      if (providers !== null) setHostProviders(providers);
+      const knownHostProtocols =
+        providers && new Set(providers.map((p) => p.name));
       const receivedGrounding = data.grounding as Partial<GroundingConfig>;
       const validationSource =
         receivedGrounding.validation_source ??
@@ -879,7 +1391,11 @@ export default function ModelConfigModal({ open, onClose }: Props) {
           ...data.selfReview,
         },
       };
-      if (!VLM_PROTOCOLS.includes(merged.vlm.protocol))
+      if (
+        knownHostProtocols &&
+        !VLM_PROTOCOLS.includes(merged.vlm.protocol) &&
+        !knownHostProtocols.has(merged.vlm.protocol)
+      )
         merged.vlm.protocol = VLM_PROTOCOLS[0];
       if (!ASR_PROTOCOLS.includes(merged.asr.protocol))
         merged.asr.protocol = ASR_PROTOCOLS[0];
@@ -893,6 +1409,9 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         merged.image.protocol = IMAGE_PROTOCOLS[0];
       if (!VIDEO_PROTOCOLS.includes(merged.video.protocol))
         merged.video.protocol = VIDEO_PROTOCOLS[0];
+      // The saved reuse flag is kept verbatim: the card always renders the
+      // switch, and the key field plus the connectivity test derive whether
+      // the reuse can take effect for the selected protocol.
       // A never-configured section arrives with empty base_url/model, and a
       // frozen preset URL cannot be typed in. Sections with a single
       // protocol (TTS/S2V) would therefore be unsavable, because switching
@@ -933,9 +1452,11 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       setConfig(merged);
       setTested(initialTested);
       snapshotRef.current = JSON.parse(JSON.stringify(merged));
+      return providers !== null;
     } catch {
       setConfig(DEFAULT_CONFIG);
       snapshotRef.current = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      return false;
     }
   }, []);
 
@@ -947,12 +1468,27 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     }
   }, [open, loadConfig]);
 
+  // The skills pane keeps its own list state and reports its refresh up, so
+  // that "reload config" can re-pull that list too while the pane is open.
+  const skillsRefreshRef = useRef<(() => Promise<void>) | null>(null);
+
+  const handleSkillsRefreshReady = useCallback(
+    (refresh: (() => Promise<void>) | null) => {
+      skillsRefreshRef.current = refresh;
+    },
+    [],
+  );
+
   const handleReload = useCallback(async () => {
     if (reloading) return;
     setReloading(true);
     try {
-      await loadConfig();
-      message.success(t("modelConfig.configReloaded"));
+      const configReloaded = await loadConfig();
+      // Null unless the skills pane is mounted. That refresh surfaces its own
+      // failure inside the pane, so a skill-list problem cannot pass itself
+      // off as a config reload error.
+      await skillsRefreshRef.current?.();
+      if (configReloaded) message.success(t("modelConfig.configReloaded"));
     } catch (err) {
       message.error(
         (err as Error).message || t("modelConfig.reloadConfigError"),
@@ -960,7 +1496,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     } finally {
       setReloading(false);
     }
-  }, [loadConfig, reloading]);
+  }, [loadConfig, reloading, t]);
 
   const updateItem = useCallback(
     (type: ModelType, field: string, value: unknown) => {
@@ -978,28 +1514,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             voice: keep || voices[0] || "",
           };
         }
-        if (field === "model_name" && typeof value === "string" && value) {
-          // Picking a preset model implies its provider endpoint: realign
-          // protocol and Base URL so choosing e.g. a Seedance model from a
-          // DashScope section never submits against the wrong gateway.
-          const presets = PRESETS_BY_TYPE[type];
-          const owner =
-            presets &&
-            Object.entries(presets).find(([, preset]) =>
-              preset.models.includes(value),
-            );
-          if (owner) {
-            const [presetProtocol, preset] = owner;
-            const item = updated[type] as ModelConfigItem;
-            if (item.protocol !== presetProtocol || !item.base_url) {
-              (updated as Record<ModelType, ModelConfigItem>)[type] = {
-                ...item,
-                protocol: presetProtocol,
-                base_url: preset.base_url,
-              };
-            }
-          }
-        }
+
         if (
           type === "llm" &&
           // Only real connection-credential edits invalidate a VLM that
@@ -1022,7 +1537,22 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         return updated;
       });
       if (field !== "enabled") {
-        setTested((prev) => ({ ...prev, [type]: false }));
+        setTested((prev) => {
+          const result = { ...prev, [type]: false };
+          if (type === "llm") {
+            for (const section of [
+              "image",
+              "video",
+              "tts",
+              "asr",
+              "s2v",
+            ] as const) {
+              if (config[section].reuse_llm_key) result[section] = false;
+            }
+            if (config.embedding.reuse_vlm_key) result.embedding = false;
+          }
+          return result;
+        });
         if (type === "llm" || type === "vlm") {
           setTested((prev) => ({
             ...prev,
@@ -1035,8 +1565,36 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         }
       }
     },
-    [config.grounding.search_reuse_llm, ttsModels],
+    [config, ttsModels],
   );
+
+  // A reuse that takes effect must own the credential: the locked field,
+  // the connection test and the saved payload all ride the LLM key. The
+  // checkbox callback clears the stored key when checked, but a protocol
+  // switch or a delayed capability answer can turn reuse on without that
+  // event. Restore the same invariant here so a leftover independent key
+  // (plain or masked) cannot survive into the save and outrank the LLM key
+  // at runtime - get_video_api_key prefers an explicit video key.
+  useEffect(() => {
+    if (!open) return;
+    if (
+      config.video.reuse_llm_key &&
+      config.video.api_key !== "" &&
+      videoReuseSupported(
+        config.video.protocol,
+        videoCapabilities?.reuseLlmKeySupported,
+      )
+    ) {
+      updateItem("video", "api_key", "");
+    }
+  }, [
+    open,
+    config.video.reuse_llm_key,
+    config.video.api_key,
+    config.video.protocol,
+    videoCapabilities,
+    updateItem,
+  ]);
 
   const updateGrounding = useCallback(
     (field: keyof GroundingConfig, value: unknown) => {
@@ -1084,7 +1642,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
   // permission ladder’s failure handling.
   const saveSelfReview = useCallback(
     async (
-      tier: keyof ModelConfigData["selfReview"],
+      tier: "sync_enabled" | "media_enabled" | "render_enabled",
       value: boolean,
     ): Promise<void> => {
       const previous = config.selfReview;
@@ -1094,6 +1652,99 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       }));
       try {
         await patchSelfReview({ [tier]: value });
+      } catch (err) {
+        setConfig((prev) => ({ ...prev, selfReview: previous }));
+        message.error(
+          (err as Error).message || t("modelConfig.selfReviewSaveFailed"),
+        );
+      }
+    },
+    [config.selfReview],
+  );
+
+  // Persist one advanced operator switch (高级配置). ``null`` restores
+  // the auto (能开尽开) resolution; booleans record an explicit choice.
+  // Optimistic with rollback, and the read-only operatorStatus rows are
+  // re-derived locally so the badges track the toggle immediately.
+  const saveReviewOperator = useCallback(
+    async (key: string, value: boolean | null): Promise<void> => {
+      const applyLocal = (
+        prev: ModelConfigData,
+        next: boolean | null,
+      ): ModelConfigData => {
+        const operators = { ...(prev.selfReview.operators ?? {}) };
+        if (next === null) {
+          delete operators[key];
+        } else {
+          operators[key] = next;
+        }
+        const operatorStatus = (prev.selfReview.operatorStatus ?? []).map(
+          (op) =>
+            op.key === key
+              ? {
+                  ...op,
+                  source: (next === null ? "auto" : "user") as "auto" | "user",
+                  enabled:
+                    next === null
+                      ? op.capability_ok || Boolean(op.degrades)
+                      : next,
+                }
+              : op,
+        );
+        return {
+          ...prev,
+          selfReview: { ...prev.selfReview, operators, operatorStatus },
+        };
+      };
+      // Roll back only THIS pill: a render-time snapshot of the whole
+      // section would undo a sibling toggle that succeeded meanwhile.
+      const previousValue = config.selfReview.operators?.[key] ?? null;
+      setConfig((prev) => applyLocal(prev, value));
+      try {
+        await patchSelfReview({ operators: { [key]: value } });
+      } catch (err) {
+        setConfig((prev) => applyLocal(prev, previousValue));
+        message.error(
+          (err as Error).message || t("modelConfig.selfReviewSaveFailed"),
+        );
+      }
+    },
+    [config.selfReview],
+  );
+
+  // Restore a whole group of operators to the auto resolution in one
+  // PATCH. Restoration lives on the group header (a per-pill ⟳ marker
+  // read as a confusing “refresh” icon).
+  const restoreReviewOperators = useCallback(
+    async (keys: string[]): Promise<void> => {
+      if (keys.length === 0) {
+        return;
+      }
+      const previous = config.selfReview;
+      setConfig((prev) => {
+        const operators = { ...(prev.selfReview.operators ?? {}) };
+        for (const key of keys) {
+          delete operators[key];
+        }
+        const operatorStatus = (prev.selfReview.operatorStatus ?? []).map(
+          (op) =>
+            keys.includes(op.key)
+              ? {
+                  ...op,
+                  source: "auto" as const,
+                  enabled: op.capability_ok || Boolean(op.degrades),
+                }
+              : op,
+        );
+        return {
+          ...prev,
+          selfReview: { ...prev.selfReview, operators, operatorStatus },
+        };
+      });
+      try {
+        await patchSelfReview({
+          operators: Object.fromEntries(keys.map((key) => [key, null])),
+        });
       } catch (err) {
         setConfig((prev) => ({ ...prev, selfReview: previous }));
         message.error(
@@ -1115,7 +1766,10 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       setConfig((previous) => ({
         ...previous,
         executionAuthorization: { mode: target.execution },
-        creationCheckpoints: { mode: target.checkpoints },
+        creationCheckpoints: {
+          ...previous.creationCheckpoints,
+          mode: target.checkpoints,
+        },
         mediaReview: { mode: target.mediaReview },
       }));
       if (state.inflight) {
@@ -1144,10 +1798,11 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       }
 
       const vlmItem = config.vlm;
+      const vlmFree = isFreeTierProtocol(vlmItem.protocol, hostProviders);
       if (
         !vlmItem.base_url ||
         !vlmItem.model_name ||
-        !hasUsableApiKey(vlmItem)
+        (!vlmFree && !hasUsableApiKey(vlmItem))
       ) {
         message.warning(t("modelConfig.fillCompleteVlm"));
         return;
@@ -1161,6 +1816,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
           api_key: vlmItem.api_key,
           model_name: vlmItem.model_name,
           protocol: vlmItem.protocol,
+          require_api_key: !vlmFree,
         });
         if (data.ok) {
           message.success(t("modelConfig.multimodalTestPassed"));
@@ -1196,12 +1852,30 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       }
 
       const llmItem = config.llm;
+      const llmFree = isFreeTierProtocol(llmItem.protocol, hostProviders);
       if (
         !llmItem.base_url ||
         !llmItem.model_name ||
-        !hasUsableApiKey(llmItem)
+        (!llmFree && !hasUsableApiKey(llmItem))
       ) {
         message.warning(t("modelConfig.fillCompleteLlm"));
+        return;
+      }
+
+      // Known text-only models fail the image probe anyway; refuse the
+      // reuse up front instead of spending a probe round trip.
+      if (
+        modelSupportsImage(
+          mergedProviderMap[llmItem.protocol],
+          llmItem.model_name,
+          hostProviders,
+        ) === false
+      ) {
+        message.warning(
+          t("modelConfig.reuseLlmNotMultimodal", {
+            model: llmItem.model_name,
+          }),
+        );
         return;
       }
 
@@ -1215,6 +1889,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
           api_key: realApiKey,
           model_name: llmItem.model_name,
           protocol: llmItem.protocol,
+          require_api_key: !llmFree,
         });
         if (data.ok) {
           message.success(t("modelConfig.multimodalTestPassedReuse"));
@@ -1239,26 +1914,36 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         setTestingLlmMultimodal(false);
       }
     },
-    [config],
+    [config, hostProviders, mergedProviderMap],
   );
 
   const handleTest = useCallback(
     async (type: ModelType): Promise<boolean> => {
+      const inputs = connectionInputs(config, type);
       let item = config[type] as ModelConfigItem;
       if (type === "vlm" && config.vlm.use_llm) {
         item = config.llm;
       }
-      const hasKey =
-        (type === "asr" && config.asr.reuse_llm_key) ||
-        (type === "tts" && config.tts.reuse_llm_key) ||
-        (type === "s2v" && config.s2v.reuse_llm_key) ||
-        (type === "image" && config.image.reuse_llm_key) ||
-        (type === "video" && config.video.reuse_llm_key)
-          ? hasUsableApiKey(config.llm)
-          : type === "embedding" && config.embedding.reuse_vlm_key
-          ? hasUsableApiKey(config.vlm.use_llm ? config.llm : config.vlm) ||
-            hasUsableApiKey(config.llm)
-          : hasUsableApiKey(item);
+      const isFree =
+        isFreeTierProtocol(item.protocol, hostProviders) ||
+        (type === "video" && KEY_OPTIONAL_VIDEO_PROTOCOLS.has(item.protocol));
+      const hasKey = isFree
+        ? true
+        : (type === "asr" && config.asr.reuse_llm_key) ||
+          (type === "tts" && config.tts.reuse_llm_key) ||
+          (type === "s2v" && config.s2v.reuse_llm_key) ||
+          (type === "image" && config.image.reuse_llm_key) ||
+          (type === "video" &&
+            config.video.reuse_llm_key &&
+            videoReuseSupported(
+              item.protocol,
+              videoCapabilities?.reuseLlmKeySupported,
+            ))
+        ? hasUsableApiKey(config.llm)
+        : type === "embedding" && config.embedding.reuse_vlm_key
+        ? hasUsableApiKey(config.vlm.use_llm ? config.llm : config.vlm) ||
+          hasUsableApiKey(config.llm)
+        : hasUsableApiKey(item);
       if (!item.base_url || !hasKey || !item.model_name) {
         message.warning(t("modelConfig.fillComplete"));
         return false;
@@ -1273,7 +1958,12 @@ export default function ModelConfigModal({ open, onClose }: Props) {
           (type === "tts" && config.tts.reuse_llm_key) ||
           (type === "s2v" && config.s2v.reuse_llm_key) ||
           (type === "image" && config.image.reuse_llm_key) ||
-          (type === "video" && config.video.reuse_llm_key)
+          (type === "video" &&
+            config.video.reuse_llm_key &&
+            videoReuseSupported(
+              item.protocol,
+              videoCapabilities?.reuseLlmKeySupported,
+            ))
         ) {
           // ASR/TTS/S2V/Image/Video can reuse the LLM API key (same
           // DashScope credential).
@@ -1301,11 +1991,25 @@ export default function ModelConfigModal({ open, onClose }: Props) {
           protocol: item.protocol,
           provider: type === "asr" ? config.asr.provider : undefined,
           voice: type === "tts" ? config.tts.voice : undefined,
+          require_api_key: !isFree,
         });
+        if (inputs !== connectionInputs(latestConfig.current, type))
+          return false;
         if (data.ok) {
-          message.success(t("modelConfig.connectionTestSuccess"));
+          if (data.capability_verified === false) {
+            // The backend only managed a free read-only call for this
+            // section, which proves the credential and nothing about the
+            // modality: a gateway listing every transcription route as dead
+            // still answers it with 200. Say which level was proven rather
+            // than claim a capability this test never exercised.
+            message.warning(t("modelConfig.connectionTestCredentialOnly"));
+          } else {
+            message.success(t("modelConfig.connectionTestSuccess"));
+          }
+          // Testing only probes connectivity now; enabling is the toggle's
+          // job (see handleEnableToggle), so a passing test no longer
+          // switches the card on behind the user's back.
           setTested((prev) => ({ ...prev, [type]: true }));
-          updateItem(type, "enabled", true);
           return true;
         } else {
           message.warning(data.error || t("modelConfig.connectionTestFailed"));
@@ -1322,12 +2026,14 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         setTesting((prev) => ({ ...prev, [type]: false }));
       }
     },
-    [config, updateItem],
+    [config, videoCapabilities],
   );
 
   // Enabling a model runs the connectivity probe first and only switches
   // the card on after a passing test, so an enabled card is never left in
   // the red "untested" state; a failed or incomplete probe keeps it off.
+  // Testing and enabling are deliberately decoupled: the standalone
+  // “测试连通性” button only probes and must not flip enabled.
   const handleEnableToggle = useCallback(
     async (type: ModelType, checked: boolean): Promise<void> => {
       if (type === "vlm") {
@@ -1339,17 +2045,26 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         setTested((prev) => ({ ...prev, [type]: false }));
         return;
       }
-      // handleTest itself validates the fields (warning toast when
-      // incomplete) and only enables the card after a passing probe, so no
-      // pre-check is needed here.
-      await handleTest(type);
+      // handleTest validates the fields (warning toast when incomplete) and
+      // returns whether the probe passed, but no longer enables the card
+      // itself, so switch it on here only after a passing probe.
+      const inputs = connectionInputs(config, type);
+      const ok = await handleTest(type);
+      if (ok && inputs === connectionInputs(latestConfig.current, type)) {
+        updateItem(type, "enabled", true);
+      }
     },
-    [handleTest, handleVlmToggle, updateItem],
+    [config, handleTest, handleVlmToggle, updateItem],
   );
 
   const handleGroundingTest = useCallback(async (): Promise<boolean> => {
     const item = groundingValidationModel(config);
-    if (!item.base_url || !hasUsableApiKey(item) || !item.model_name) {
+    const groundingFree = isFreeTierProtocol(item.protocol, hostProviders);
+    if (
+      !item.base_url ||
+      (!groundingFree && !hasUsableApiKey(item)) ||
+      !item.model_name
+    ) {
       message.warning(t("modelConfig.groundingFillComplete"));
       return false;
     }
@@ -1375,6 +2090,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         api_key: realApiKey,
         model_name: item.model_name,
         protocol: item.protocol,
+        require_api_key: !groundingFree,
       });
       if (!data.ok) {
         message.warning(
@@ -1404,34 +2120,60 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       const prev = snapshotRef.current;
       if (!prev) throw new Error(t("modelConfig.snapshotLost"));
 
-      if (config.grounding.enabled) {
+      // An unchanged legacy search setup must not block a video/image
+      // model update. Keep validation for search and its model dependencies.
+      if (
+        config.grounding.enabled &&
+        groundingConfigInputs(config) !== groundingConfigInputs(prev)
+      ) {
         const groundingModel = groundingValidationModel(config);
+        const groundingFree = isFreeTierProtocol(
+          groundingModel.protocol,
+          hostProviders,
+        );
         if (
           !groundingModel.base_url ||
           !groundingModel.model_name ||
-          !hasUsableApiKey(groundingModel)
+          (!groundingFree && !hasUsableApiKey(groundingModel))
         ) {
           message.warning(t("modelConfig.groundingDefaultOn"));
           return;
         }
-        const searchModel = groundingSearchModel(config);
-        const nativeSearchReady =
-          config.grounding.native_search_enabled &&
-          !!searchModel.base_url &&
-          !!searchModel.model_name &&
-          hasUsableApiKey(searchModel) &&
-          supportsQwenNativeSearch(searchModel);
-        if (
-          !config.grounding.tavily_api_key &&
-          !config.grounding.serper_api_key &&
-          !nativeSearchReady
-        ) {
-          message.warning(t("modelConfig.groundingSearchNotConfigured"));
-          return;
-        }
+        // Whether any search provider is reachable is an operational
+        // detail, not a config error: the connectivity test is the gate
+        // the operator asked for, and a grounding section with no search
+        // channel simply degrades at runtime instead of blocking every
+        // unrelated model update in the same save.
       }
 
       const dirtySections: TabType[] = [];
+      const unresolvedPlaceholder = (
+        [
+          "llm",
+          "vlm",
+          "grounding",
+          "asr",
+          "tts",
+          "s2v",
+          "embedding",
+          "image",
+          "video",
+        ] as TabType[]
+      ).filter((section) => {
+        const baseUrl = (config[section] as { base_url?: string } | undefined)
+          ?.base_url;
+        return typeof baseUrl === "string" && /\{[A-Za-z0-9_]+\}/.test(baseUrl);
+      });
+      if (unresolvedPlaceholder.length > 0) {
+        // Presets like the HappyWan workspace domain ship a literal
+        // {WorkspaceId}; saving it unresolved only fails later at DNS lookup.
+        message.warning(
+          t("modelConfig.unresolvedBaseUrlPlaceholder", {
+            sections: unresolvedPlaceholder.join(", "),
+          }),
+        );
+        return;
+      }
       for (const section of [
         "llm",
         "vlm",
@@ -1449,12 +2191,17 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       }
 
       for (const section of dirtySections) {
-        if (section !== "grounding" && !tested[section]) {
+        if (
+          section !== "grounding" &&
+          (section === "llm" || config[section].enabled) &&
+          !tested[section]
+        ) {
           const ok = await handleTest(section);
           if (!ok) return;
         }
       }
 
+      if (latestConfig.current !== config) return;
       if (dirtySections.length > 0) {
         // Save everything in one POST: sequential per-section PATCHes each
         // re-validate the full grounding config, so interdependent edits
@@ -1482,45 +2229,72 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     onClose();
   }, [onClose]);
 
-  const protocolsFor = (type: ModelType) =>
-    type === "llm"
-      ? LLM_PROTOCOLS
-      : type === "vlm"
-      ? VLM_PROTOCOLS
-      : type === "asr"
-      ? ASR_PROTOCOLS
-      : type === "tts"
-      ? TTS_PROTOCOLS
-      : type === "s2v"
-      ? S2V_PROTOCOLS
-      : type === "embedding"
-      ? EMBEDDING_PROTOCOLS
-      : type === "image"
-      ? IMAGE_PROTOCOLS
-      : VIDEO_PROTOCOLS;
+  const protocolsFor = (type: ModelType) => {
+    const base =
+      type === "llm"
+        ? LLM_PROTOCOLS
+        : type === "vlm"
+        ? VLM_PROTOCOLS
+        : type === "asr"
+        ? ASR_PROTOCOLS
+        : type === "tts"
+        ? TTS_PROTOCOLS
+        : type === "s2v"
+        ? S2V_PROTOCOLS
+        : type === "embedding"
+        ? EMBEDDING_PROTOCOLS
+        : type === "image"
+        ? IMAGE_PROTOCOLS
+        : VIDEO_PROTOCOLS;
+    if (type === "llm" || type === "vlm") {
+      const withDynamic = [...base, ...dynamicProtocols];
+      const customIdx = withDynamic.indexOf("自定义");
+      if (customIdx !== -1 && customIdx !== withDynamic.length - 1) {
+        withDynamic.splice(customIdx, 1);
+        withDynamic.push("自定义");
+      }
+      return withDynamic;
+    }
+    return base;
+  };
 
   const getPresetForType = (
     type: ModelType,
     protocol: string,
   ): ProtocolPreset | null => {
     if (type === "llm" || type === "vlm") {
-      const providerId = PROTOCOL_TO_PROVIDER_ID[protocol];
+      const providerId = mergedProviderMap[protocol];
       if (!providerId) return null;
       const provider = hostProviders.find((p) => p.id === providerId);
+      const opencodeIds =
+        providerId === "opencode" ? OPENCODE_MODELS.map((m) => m.id) : [];
       if (!provider) {
-        // Standalone deployments have no host registry; fall back to the
-        // registry-verbatim default endpoint so picking a protocol still
-        // seeds a usable Base URL.
+        if (providerId === "opencode") {
+          return {
+            base_url: OPENCODE_BASE_URL_OPTIONS[0].value,
+            models: opencodeIds,
+            base_url_options: OPENCODE_BASE_URL_OPTIONS,
+          };
+        }
         const fallback = LLM_PROTOCOL_FALLBACK_BASE_URLS[protocol];
         return fallback ? { base_url: fallback, models: [] } : null;
       }
+      const hostIds = [
+        ...provider.models.map((m) => m.id),
+        ...provider.extra_models.map((m) => m.id),
+      ];
+      // An empty registry entry (provider known, no configured models) must
+      // not collapse the field to free text: fall back to the documented
+      // roster for the protocol.
+      const models = hostIds.length
+        ? [...hostIds, ...opencodeIds.filter((id) => !hostIds.includes(id))]
+        : LLM_PROTOCOL_FALLBACK_MODELS[protocol] ?? [];
       return {
         base_url: provider.base_url,
-        models: [
-          ...provider.models.map((m) => m.id),
-          ...provider.extra_models.map((m) => m.id),
-        ],
-        base_url_options: provider.meta?.base_url_options,
+        models,
+        base_url_options:
+          provider.meta?.base_url_options ??
+          (providerId === "opencode" ? OPENCODE_BASE_URL_OPTIONS : undefined),
       };
     }
     if (type === "asr") return ASR_PRESETS[protocol] || null;
@@ -1528,10 +2302,15 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     if (type === "tts") {
       const preset = TTS_PRESETS[protocol];
       if (!preset) return null;
-      // Supported speech models come from the backend capability table.
+      // A preset roster (Token Plan) names exactly what the gateway serves;
+      // only protocols without one fall back to the backend capability
+      // table. Supported speech models come from that table either way.
+      const models = preset.models.length
+        ? preset.models
+        : ttsModels.map((item) => item.model);
       return {
         ...preset,
-        models: ttsModels.map((item) => item.model),
+        models,
       };
     }
     if (type === "embedding") return EMBEDDING_PRESETS[protocol] || null;
@@ -1545,22 +2324,54 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     protocol: string,
   ): { value: string; label: string }[] => {
     if (type === "llm" || type === "vlm") {
-      const providerId = PROTOCOL_TO_PROVIDER_ID[protocol];
+      const providerId = mergedProviderMap[protocol];
       if (!providerId) return [];
       const provider = hostProviders.find((p) => p.id === providerId);
-      if (!provider) return [];
-      return [
-        ...provider.models.map((m) => ({ value: m.id, label: m.id })),
-        ...provider.extra_models.map((m) => ({ value: m.id, label: m.id })),
-      ];
+      // The documented roster defines the display order (qwen4-max first for
+      // DashScope); host-registered models that are not in it are appended
+      // as extras instead of leading the list.
+      const options = (LLM_PROTOCOL_FALLBACK_MODELS[protocol] ?? []).map(
+        (model) => ({ value: model, label: model }),
+      );
+      const seen = new Set(options.map((option) => option.value));
+      if (provider) {
+        for (const model of provider.models) {
+          if (seen.has(model.id)) continue;
+          seen.add(model.id);
+          options.push({
+            value: model.id,
+            label: model.is_free ? `${model.id} (免费)` : model.id,
+          });
+        }
+        for (const model of provider.extra_models) {
+          if (seen.has(model.id)) continue;
+          seen.add(model.id);
+          options.push({ value: model.id, label: model.id });
+        }
+      }
+      if (providerId === "opencode") {
+        for (const m of OPENCODE_MODELS) {
+          if (seen.has(m.id)) continue;
+          seen.add(m.id);
+          options.push({
+            value: m.id,
+            label: m.free ? `${m.id} (免费)` : m.id,
+          });
+        }
+      }
+      if (type === "vlm") {
+        return options.filter(
+          (option) =>
+            modelSupportsImage(providerId, option.value, hostProviders) ===
+            true,
+        );
+      }
+      return options;
     }
     if (type === "tts") {
       // Label each speech model with what it can do, so the choice between
       // "has system voices" and "must design a voice first" is visible.
-      return ttsModels.map((item) => ({
-        value: item.model,
-        label: item.label,
-      }));
+      return ttsModelsForProtocol(ttsModels, protocol);
     }
     const preset = getPresetForType(type, protocol);
     if (!preset?.models.length) return [];
@@ -1569,6 +2380,8 @@ export default function ModelConfigModal({ open, onClose }: Props) {
 
   const handleProtocolChange = async (type: ModelType, protocol: string) => {
     updateItem(type, "protocol", protocol);
+    // No silent reuse reset here: the switch is visible for every protocol,
+    // so flipping it back is always one click away.
     const preset = getPresetForType(type, protocol);
     if (preset) {
       if (preset.base_url_options?.length) {
@@ -1588,23 +2401,31 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     // sync the API key from the host.
     if ((type === "llm" || type === "vlm") && protocol !== "自定义") {
       const currentItem = config[type] as ModelConfigItem;
-      // Only sync on first configuration (api_key is empty).
+      if (!currentItem.model_name) {
+        const fallback = textDefaultModel(protocol);
+        if (fallback) updateItem(type, "model_name", fallback);
+      }
       if (
         !currentItem.api_key ||
         currentItem.api_key === "__CREATOR_SECRET__"
       ) {
-        const providerId = PROTOCOL_TO_PROVIDER_ID[protocol];
+        const providerId = mergedProviderMap[protocol];
         if (providerId) {
-          try {
-            const result = await getHostProviderApiKey(providerId);
-            if (result.api_key) {
-              updateItem(type, "api_key", result.api_key);
+          const hostProvider = hostProviders.find((p) => p.id === providerId);
+          if (hostProvider?.require_api_key === false) {
+            // Free-tier provider — no key needed.
+          } else {
+            try {
+              const result = await getHostProviderApiKey(providerId);
+              if (result.api_key) {
+                updateItem(type, "api_key", result.api_key);
+              }
+            } catch (error) {
+              console.warn(
+                `Failed to sync API key from host for ${providerId}:`,
+                error,
+              );
             }
-          } catch (error) {
-            console.warn(
-              `Failed to sync API key from host for ${providerId}:`,
-              error,
-            );
           }
         }
       }
@@ -1664,7 +2485,17 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         ? config.embedding.reuse_vlm_key
         : null;
     const reuseSourceLabel = type === "embedding" ? "VLM" : "LLM";
-    const reusingKey = reuseFlag === true;
+    // A persisted flag can name a reuse the current transport ignores:
+    // get_video_api_key only borrows the text credential on the DashScope
+    // (wan) channel. Derive the locked state from what actually applies, so
+    // the key field never disables while the switch is out of reach.
+    const reusingKey =
+      reuseFlag === true &&
+      (type !== "video" ||
+        videoReuseSupported(
+          item.protocol,
+          videoCapabilities?.reuseLlmKeySupported,
+        ));
 
     return (
       <>
@@ -1682,10 +2513,21 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             <Select
               value={item.protocol}
               onChange={(v) => handleProtocolChange(type, v)}
-              options={protocolsFor(type).map((p) => ({
-                value: p,
-                label: protocolLabel(p),
-              }))}
+              options={protocolsFor(type).map((p) => {
+                const provider = hostProviders.find((hp) => hp.name === p);
+                const isFullyFree = provider?.require_api_key === false;
+                const hasFree = hasFreeModels(p, hostProviders);
+                let suffix = "";
+                if (isFullyFree) {
+                  suffix = " (免费)";
+                } else if (hasFree) {
+                  suffix = " (含免费模型)";
+                }
+                return {
+                  value: p,
+                  label: `${protocolLabel(p)}${suffix}`,
+                };
+              })}
             />
             {item.protocol === "自定义" && (
               <Input
@@ -1769,41 +2611,93 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             )}
           </div>
         </div>
-        {(type === "image" || type === "video") &&
-          (item.protocol.toLowerCase().includes("dashscope") ||
-            item.protocol.includes("百炼")) && (
-            <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-              <Checkbox
-                checked={
-                  type === "image"
-                    ? config.image.reuse_llm_key
-                    : config.video.reuse_llm_key
-                }
-                onChange={(e) =>
-                  updateItem(type, "reuse_llm_key", e.target.checked)
-                }
-              >
-                {t("modelConfig.reuseLlmApiKey")}
-              </Checkbox>
-            </div>
-          )}
-        {type === "asr" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+        {(type === "image" || type === "video") && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 18,
+              flexWrap: "wrap",
+            }}
+          >
             <Checkbox
-              checked={config.asr.reuse_llm_key}
-              onChange={(e) =>
-                updateItem("asr", "reuse_llm_key", e.target.checked)
+              checked={
+                type === "image"
+                  ? config.image.reuse_llm_key
+                  : config.video.reuse_llm_key
               }
+              onChange={(e) => {
+                const checked = e.target.checked;
+                updateItem(type, "reuse_llm_key", checked);
+                // Clearing the stored key is only safe when the reuse will
+                // actually take effect; otherwise the section is left with no
+                // credential at all and no way to type one back.
+                if (
+                  checked &&
+                  (type !== "video" ||
+                    videoReuseSupported(
+                      item.protocol,
+                      videoCapabilities?.reuseLlmKeySupported,
+                    ))
+                ) {
+                  updateItem(type, "api_key", "");
+                }
+              }}
             >
               {t("modelConfig.reuseLlmApiKey")}
             </Checkbox>
-            <Input
-              style={{ width: 220 }}
-              placeholder={t("modelConfig.languageOptional")}
-              value={config.asr.language}
-              onChange={(e) => updateItem("asr", "language", e.target.value)}
-            />
+            {type === "video" &&
+              config.video.reuse_llm_key &&
+              !videoReuseSupported(
+                item.protocol,
+                videoCapabilities?.reuseLlmKeySupported,
+              ) && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: "var(--color-text-tertiary)",
+                  }}
+                >
+                  {t("modelConfig.videoReuseNotApplied")}
+                </span>
+              )}
           </div>
+        )}
+        {type === "asr" && (
+          <>
+            <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+              <Checkbox
+                checked={config.asr.reuse_llm_key}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateItem("asr", "reuse_llm_key", checked);
+                  if (checked) {
+                    updateItem("asr", "api_key", "");
+                  }
+                }}
+              >
+                {t("modelConfig.reuseLlmApiKey")}
+              </Checkbox>
+              <Input
+                style={{ width: 220 }}
+                placeholder={t("modelConfig.languageOptional")}
+                value={config.asr.language}
+                onChange={(e) => updateItem("asr", "language", e.target.value)}
+              />
+            </div>
+            {/* Creator transcribes local source audio, and Token Plan has no
+                working channel for local audio (measured: uploads 401/404,
+                Base64 inline 400, public URL 200), so the plan is not
+                offered here instead of failing every real transcription. */}
+            <span
+              style={{
+                fontSize: 11,
+                color: "var(--color-text-tertiary)",
+              }}
+            >
+              {t("modelConfig.asrNoTokenPlan")}
+            </span>
+          </>
         )}
         {type === "tts" && (
           <div
@@ -1816,9 +2710,13 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             <div style={{ gridColumn: "1 / -1", marginBottom: 4 }}>
               <Checkbox
                 checked={config.tts.reuse_llm_key}
-                onChange={(e) =>
-                  updateItem("tts", "reuse_llm_key", e.target.checked)
-                }
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateItem("tts", "reuse_llm_key", checked);
+                  if (checked) {
+                    updateItem("tts", "api_key", "");
+                  }
+                }}
               >
                 {t("modelConfig.reuseLlmApiKey")}
               </Checkbox>
@@ -1866,9 +2764,13 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             <div style={{ gridColumn: "1 / -1", marginBottom: 4 }}>
               <Checkbox
                 checked={config.s2v.reuse_llm_key}
-                onChange={(e) =>
-                  updateItem("s2v", "reuse_llm_key", e.target.checked)
-                }
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateItem("s2v", "reuse_llm_key", checked);
+                  if (checked) {
+                    updateItem("s2v", "api_key", "");
+                  }
+                }}
               >
                 {t("modelConfig.reuseLlmApiKey")}
               </Checkbox>
@@ -1902,9 +2804,13 @@ export default function ModelConfigModal({ open, onClose }: Props) {
           <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
             <Checkbox
               checked={config.embedding.reuse_vlm_key}
-              onChange={(e) =>
-                updateItem("embedding", "reuse_vlm_key", e.target.checked)
-              }
+              onChange={(e) => {
+                const checked = e.target.checked;
+                updateItem("embedding", "reuse_vlm_key", checked);
+                if (checked) {
+                  updateItem("embedding", "api_key", "");
+                }
+              }}
             >
               {t("modelConfig.reuseVlmApiKey")}
             </Checkbox>
@@ -1976,13 +2882,17 @@ export default function ModelConfigModal({ open, onClose }: Props) {
     const isExpanded = expanded.grounding;
     const verifier = groundingValidationModel(config);
     const searchModel = groundingSearchModel(config);
+    const verifierFree = isFreeTierProtocol(verifier.protocol, hostProviders);
     const verifierReady =
-      !!verifier.model_name && !!verifier.base_url && hasUsableApiKey(verifier);
+      !!verifier.model_name &&
+      !!verifier.base_url &&
+      (verifierFree || hasUsableApiKey(verifier));
+    const searchFree = isFreeTierProtocol(searchModel.protocol, hostProviders);
     const nativeSearchReady =
       config.grounding.native_search_enabled &&
       !!searchModel.model_name &&
       !!searchModel.base_url &&
-      hasUsableApiKey(searchModel) &&
+      (searchFree || hasUsableApiKey(searchModel)) &&
       supportsQwenNativeSearch(searchModel);
     const searchReady =
       !!config.grounding.tavily_api_key ||
@@ -2597,8 +3507,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       : !!item.model_name;
     const isTested = tested[type] === true;
 
-    // The family model derives its per-mode siblings server-side, so show
-    // what the currently chosen video family actually covers.
+    const videoModes = videoCapabilities?.supportedModes ?? [];
     const videoFamilyBlock =
       type === "video" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -2606,11 +3515,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             {t("modelConfig.videoFamilyCaps")}
           </span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {(
-              VIDEO_MODE_MATRIX[videoBackendKey(config.video.model_name)] ?? [
-                "r2v",
-              ]
-            ).map((mode) => (
+            {videoModes.map((mode) => (
               <span
                 key={mode}
                 style={{
@@ -2625,6 +3530,25 @@ export default function ModelConfigModal({ open, onClose }: Props) {
                 {t(VIDEO_MODE_LABEL_KEYS[mode] ?? mode)}
               </span>
             ))}
+            {videoCapabilitiesLoading && (
+              <span
+                style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}
+              >
+                {t("modelConfig.videoCapabilitiesLoading")}
+              </span>
+            )}
+            {!videoCapabilitiesLoading &&
+              videoCapabilities &&
+              !videoCapabilities.known && (
+                <span style={{ fontSize: 11, color: "var(--color-error)" }}>
+                  {t("modelConfig.videoCapabilityUnknown")}
+                </span>
+              )}
+            {!videoCapabilitiesLoading && videoCapabilitiesError && (
+              <span style={{ fontSize: 11, color: "var(--color-error)" }}>
+                {t("modelConfig.videoCapabilityUnavailable")}
+              </span>
+            )}
           </div>
           <span
             style={{
@@ -2633,7 +3557,15 @@ export default function ModelConfigModal({ open, onClose }: Props) {
               lineHeight: 1.6,
             }}
           >
-            {t("modelConfig.videoFamilyNote")}
+            {!videoCapabilitiesLoading &&
+              videoCapabilities &&
+              t(
+                isWan3VideoModel(config.video.model_name)
+                  ? "modelConfig.videoAllInOneNote"
+                  : videoCapabilities.derivesModeModel
+                  ? "modelConfig.videoFamilyNote"
+                  : "modelConfig.videoExactModelNote",
+              )}
           </span>
           <span
             style={{
@@ -3080,7 +4012,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
         style={{
           display: "flex",
           height: "calc(80vh - 130px)",
-          minHeight: 440,
+          minHeight: 0,
         }}
       >
         <nav
@@ -3161,6 +4093,12 @@ export default function ModelConfigModal({ open, onClose }: Props) {
                 : t("modelConfig.reviewOff")}
             </span>,
           )}
+          {navGroupLabel(t("modelConfig.groupExtensions"))}
+          {navButton(
+            "skills",
+            <ReadOutlined style={{ fontSize: 14 }} />,
+            t("modelConfig.paneSkills"),
+          )}
           {navGroupLabel(t("modelConfig.groupHelp"))}
           {navButton(
             "guide",
@@ -3179,6 +4117,9 @@ export default function ModelConfigModal({ open, onClose }: Props) {
             gap: 12,
           }}
         >
+          {activePane === "skills" && (
+            <SkillsConfigPane onRefreshReady={handleSkillsRefreshReady} />
+          )}
           {(activePane === "lang" ||
             activePane === "perception" ||
             activePane === "media") &&
@@ -3722,6 +4663,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
                   ready: llmOk,
                   depType: "llm" as TabType,
                   depLabel: "LLM",
+                  opTiers: [1],
                 },
                 {
                   key: "media_enabled" as const,
@@ -3734,6 +4676,9 @@ export default function ModelConfigModal({ open, onClose }: Props) {
                   ready: vlmOk,
                   depType: "vlm" as TabType,
                   depLabel: "VLM",
+                  // Tier-0 objective operators feed the media review's
+                  // evidence chain, so they are managed under this card.
+                  opTiers: [0, 2],
                 },
                 {
                   key: "render_enabled" as const,
@@ -3746,6 +4691,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
                   ready: vlmOk,
                   depType: "vlm" as TabType,
                   depLabel: "VLM",
+                  opTiers: [3],
                 },
               ];
               return (
@@ -3969,6 +4915,279 @@ export default function ModelConfigModal({ open, onClose }: Props) {
                           <span className="thumb" />
                         </label>
                       </div>
+                      {(() => {
+                        // Advanced per-operator switches (高级配置): every
+                        // check is one “lit” pill — click toggles it, the
+                        // trailing i / ! badge explains it in plain words
+                        // on hover. Pills only respond while their tier
+                        // switch is on; otherwise the whole wall greys out.
+                        const ops = (
+                          config.selfReview.operatorStatus ?? []
+                        ).filter((op) => tier.opTiers.includes(op.tier));
+                        if (ops.length === 0) {
+                          return null;
+                        }
+                        const tierLive = (
+                          key:
+                            | "sync_enabled"
+                            | "media_enabled"
+                            | "render_enabled",
+                        ): boolean => {
+                          const raw = config.selfReview.envOverrides?.[key];
+                          if (raw !== undefined) {
+                            return ["1", "true", "yes", "on"].includes(
+                              raw.toLowerCase(),
+                            );
+                          }
+                          return config.selfReview[key];
+                        };
+                        // Tier-0 evidence operators feed BOTH the media
+                        // review and the final-cut review, so they stay
+                        // adjustable while either of those runs — greying
+                        // them out with only the media switch off would
+                        // hide checks that are still executing.
+                        const sharedWithRender =
+                          tier.key === "media_enabled" &&
+                          vlmOk &&
+                          tierLive("render_enabled");
+                        const tierEnabled =
+                          tier.ready &&
+                          (tierLive(tier.key) || sharedWithRender);
+                        const manualKeys = ops
+                          .filter((op) => op.source === "user")
+                          .map((op) => op.key);
+                        return (
+                          <div style={{ marginTop: 10 }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                fontSize: 11.5,
+                                color: "var(--color-text-secondary)",
+                                marginBottom: 6,
+                              }}
+                            >
+                              {t("modelConfig.reviewOpsTitle", {
+                                count: ops.filter((op) => op.enabled).length,
+                                total: ops.length,
+                              })}
+                              <Tooltip
+                                title={
+                                  <div
+                                    style={{
+                                      maxWidth: 280,
+                                      fontSize: 12,
+                                      lineHeight: 1.6,
+                                    }}
+                                  >
+                                    {t("modelConfig.reviewOpsDesc")}
+                                  </div>
+                                }
+                              >
+                                <span
+                                  aria-label={t("modelConfig.reviewOpsDesc")}
+                                  style={{
+                                    width: 13,
+                                    height: 13,
+                                    borderRadius: "50%",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    fontSize: 9,
+                                    fontStyle: "italic",
+                                    fontWeight: 700,
+                                    border:
+                                      "1px solid var(--color-text-tertiary)",
+                                    color: "var(--color-text-tertiary)",
+                                    cursor: "help",
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  i
+                                </span>
+                              </Tooltip>
+                              {tierEnabled && manualKeys.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void restoreReviewOperators(manualKeys)
+                                  }
+                                  style={{
+                                    marginLeft: "auto",
+                                    fontSize: 10.5,
+                                    border: "none",
+                                    background: "none",
+                                    color: "var(--color-accent)",
+                                    cursor: "pointer",
+                                    padding: 0,
+                                  }}
+                                >
+                                  {t("modelConfig.reviewOpsRestoreAll")}
+                                </button>
+                              )}
+                            </div>
+                            {!tierEnabled && (
+                              <div
+                                style={{
+                                  fontSize: 11,
+                                  color: "var(--color-text-tertiary)",
+                                  marginBottom: 6,
+                                }}
+                              >
+                                {t("modelConfig.reviewOpsDisabledHint")}
+                              </div>
+                            )}
+                            {tierEnabled && sharedWithRender && (
+                              <div
+                                style={{
+                                  fontSize: 11,
+                                  color: "var(--color-text-tertiary)",
+                                  marginBottom: 6,
+                                }}
+                              >
+                                {t("modelConfig.reviewOpsSharedNote")}
+                              </div>
+                            )}
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 6,
+                              }}
+                            >
+                              {ops.map((op) => {
+                                const name = t(
+                                  `modelConfig.reviewOp_${op.key}`,
+                                );
+                                const depMissing =
+                                  op.dependency !== "none" && !op.capability_ok;
+                                const lit = tierEnabled && op.enabled;
+                                const stateText =
+                                  op.source === "auto"
+                                    ? op.enabled
+                                      ? t("modelConfig.reviewOpStateAutoOn")
+                                      : t("modelConfig.reviewOpStateAutoOff")
+                                    : op.enabled
+                                    ? t("modelConfig.reviewOpStateManualOn")
+                                    : t("modelConfig.reviewOpStateManualOff");
+                                const tooltip = (
+                                  <div
+                                    style={{
+                                      maxWidth: 260,
+                                      fontSize: 12,
+                                      lineHeight: 1.6,
+                                    }}
+                                  >
+                                    <div style={{ fontWeight: 600 }}>
+                                      {name}
+                                    </div>
+                                    <div>
+                                      {t(`modelConfig.reviewOpDesc_${op.key}`)}
+                                    </div>
+                                    {op.dependency !== "none" && (
+                                      <div style={{ opacity: 0.85 }}>
+                                        {t(
+                                          `modelConfig.reviewOpDep_${op.dependency}`,
+                                        )}
+                                        {" · "}
+                                        {op.capability_ok
+                                          ? t("modelConfig.reviewOpDepReady")
+                                          : t("modelConfig.reviewOpDepMissing")}
+                                      </div>
+                                    )}
+                                    <div style={{ opacity: 0.85 }}>
+                                      {tierEnabled
+                                        ? stateText
+                                        : t(
+                                            "modelConfig.reviewOpsDisabledHint",
+                                          )}
+                                    </div>
+                                  </div>
+                                );
+                                return (
+                                  <button
+                                    key={op.key}
+                                    type="button"
+                                    data-review-operator={op.key}
+                                    aria-pressed={lit}
+                                    aria-disabled={!tierEnabled}
+                                    aria-label={name}
+                                    onClick={() => {
+                                      if (!tierEnabled) {
+                                        return;
+                                      }
+                                      void saveReviewOperator(
+                                        op.key,
+                                        !op.enabled,
+                                      );
+                                    }}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 5,
+                                      padding: "3px 9px",
+                                      borderRadius: 999,
+                                      fontSize: 11.5,
+                                      lineHeight: 1.5,
+                                      cursor: tierEnabled
+                                        ? "pointer"
+                                        : "not-allowed",
+                                      opacity: tierEnabled ? 1 : 0.45,
+                                      transition:
+                                        "background .15s ease, color .15s ease, border-color .15s ease, opacity .15s ease",
+                                      background: lit
+                                        ? "var(--color-accent-soft)"
+                                        : "transparent",
+                                      color: lit
+                                        ? "var(--color-accent)"
+                                        : "var(--color-text-tertiary)",
+                                      border: lit
+                                        ? "1px solid var(--color-accent)"
+                                        : "1px solid var(--color-border, rgba(0,0,0,0.15))",
+                                    }}
+                                  >
+                                    {name}
+                                    <Tooltip title={tooltip}>
+                                      <span
+                                        onClick={(event) =>
+                                          event.stopPropagation()
+                                        }
+                                        style={{
+                                          width: 13,
+                                          height: 13,
+                                          borderRadius: "50%",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                          fontSize: 9,
+                                          fontWeight: 700,
+                                          fontStyle: depMissing
+                                            ? "normal"
+                                            : "italic",
+                                          flexShrink: 0,
+                                          cursor: "help",
+                                          border: depMissing
+                                            ? "1px solid var(--color-warning, #92400e)"
+                                            : "1px solid currentColor",
+                                          color: depMissing
+                                            ? "var(--color-warning, #92400e)"
+                                            : "inherit",
+                                          background: depMissing
+                                            ? "var(--color-warning-soft, #fef3c7)"
+                                            : "transparent",
+                                        }}
+                                      >
+                                        {depMissing ? "!" : "i"}
+                                      </span>
+                                    </Tooltip>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   ))}
                   <div
@@ -4025,7 +5244,7 @@ export default function ModelConfigModal({ open, onClose }: Props) {
       </div>
 
       {/* Footer */}
-      <div className="action-bar">
+      <div className="action-bar" style={{ flexShrink: 0 }}>
         <div />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Button onClick={handleCancel}>{t("modelConfig.close")}</Button>

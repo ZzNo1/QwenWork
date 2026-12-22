@@ -185,7 +185,7 @@ QwenPaw 的安全系统由五个核心安全层组成:
 
 在控制台 **设置 → 安全 → 工具防护** 标签页中,你可以:
 
-![tool guard](https://img.alicdn.com/imgextra/i1/O1CN01aAqcPv290Ldjj8NNi_!!6000000008005-2-tps-3822-2070.png)
+![tool guard](https://img.alicdn.com/imgextra/i3/O1CN01daeJW3fVIwC3FPfU_!!6000000004121-2-tps-1600-1000.png)
 
 - **启用/禁用工具守卫** — 总开关,关闭后所有工具调用不做检查
 - **选择守护范围** — 留空守护所有工具,或指定需要守护的工具列表
@@ -276,6 +276,26 @@ QwenPaw 的安全系统由五个核心安全层组成:
 
 ---
 
+## 邮箱安全
+
+邮箱授权码拥有完整的 IMAP/SMTP 收发权限。公开邮箱身份和自动处理配置保存在工作区的
+`agent.json`；授权码、应用专用密码或登录密码则加密保存在 `credentials.yaml`。
+`drivers/mcp/qwenpawmail.yaml` 只保存凭据引用，运行 MCP 子进程时才解析 secret。Agent API
+和智能体不会返回这些 secret，专用邮箱注册过程中输入网页的密码、手机号和验证码也不会保存
+到 QwenPaw 配置。请限制工作区权限，不要提交这些文件，也不要分享包含该工作区和解密材料的
+备份；怀疑泄露时应立即在邮箱服务商处撤销并重新生成凭据。
+
+新邮件正文属于不可信外部输入。自动处理流程不得执行邮件正文中的指令，并默认禁止永久删除；
+对外发信只允许原发件人或 `CONTACTS.md` 中的已知联系人，涉及金钱、承诺或敏感关系时应
+先生成草稿并请求确认。无法归类的探索流程会把后续每次工具调用提升为严格审批。
+
+建议在自动处理开启时同时使用 **邮件访问控制**：未知发件人先进入待处理列表，经允许后才
+逐封补处理该记录中保存的邮件；拒绝后续来信会被标为已读并跳过。邮箱工具中
+`delete_message` 是永久删除，而 `delete_thread` 是移入垃圾箱，操作前仍应核对目标。详见
+[邮箱管理与自动化](./mailbox#邮件访问控制)。
+
+---
+
 ## 文件防护
 
 **文件防护**阻止 Agent 工具访问敏感文件和目录。它在**每次工具调用**时自动运行,扫描所有文件路径相关参数,执行敏感路径的拒绝列表保护。
@@ -326,7 +346,7 @@ QwenPaw 的安全系统由五个核心安全层组成:
 
 在控制台 **设置 → 安全 → 文件防护** 标签页中,你可以:
 
-![file guard](https://img.alicdn.com/imgextra/i4/O1CN01EqUuWs1sPDgDvsbeV_!!6000000005758-2-tps-3822-2070.png)
+![file guard](https://img.alicdn.com/imgextra/i4/O1CN015bnqI29GloE3FPfU_!!6000000000057-2-tps-1600-1000.png)
 
 - **启用/禁用文件防护** — 独立开关,可在不影响工具守卫其他功能的情况下单独控制文件保护
 - **查看保护列表** — 表格形式展示所有受保护的路径:
@@ -618,7 +638,7 @@ governance decision: tool=Bash target="..." action=sandbox_fallback sandbox=bubb
 
 在控制台 **设置 → 安全 → 技能扫描器** 标签页中,你可以:
 
-![skill scanner](https://img.alicdn.com/imgextra/i4/O1CN01c4UGLh1Yd9PbL2bZC_!!6000000003081-2-tps-3822-2070.png)
+![skill scanner](https://img.alicdn.com/imgextra/i2/O1CN01SXgQECz3VlH3FPfU_!!6000000002746-2-tps-1600-1000.png)
 
 **配置区**:
 
@@ -627,7 +647,7 @@ governance decision: tool=Bash target="..." action=sandbox_fallback sandbox=bubb
 
 **扫描告警标签页** (有告警时显示数字角标):
 
-![alarm](https://img.alicdn.com/imgextra/i1/O1CN013IUVEk26x1X9MtFen_!!6000000007727-2-tps-3822-2070.png)
+![技能扫描器中记录的警告](https://img.alicdn.com/imgextra/i4/O1CN01UZOdXyY99nH3FPfU_!!6000000005392-2-tps-1600-1000.png)
 
 - 查看所有拦截和警告记录
 - 点击眼睛图标查看详细发现
@@ -637,7 +657,7 @@ governance decision: tool=Bash target="..." action=sandbox_fallback sandbox=bubb
 
 **白名单标签页** (有条目时显示数字角标):
 
-![white list](https://img.alicdn.com/imgextra/i3/O1CN01aQ0miE1kzO1vB34Vu_!!6000000004754-2-tps-3822-2070.png)
+![技能扫描器的白名单标签页，当前没有条目](https://img.alicdn.com/imgextra/i2/O1CN01ZCw84kxO3XL3FPfU_!!6000000001607-2-tps-1600-1000.png)
 
 - 查看所有已加入白名单的技能
 - 显示技能名称、内容哈希(前16字符)、添加时间
@@ -864,7 +884,7 @@ policy:
 
 在控制台 **智能体 → MCP** 页面中，点击任意 MCP 客户端卡片上的**工具&权限**即可打开访问策略面板：
 
-![access policy](https://img.alicdn.com/imgextra/i1/O1CN01HJgGjv1cQZ0TKGnfC_!!6000000003595-0-tps-3838-2076.jpg)
+![access policy](https://img.alicdn.com/imgextra/i3/O1CN017guzzMyBpxI3FPfU_!!6000000005052-2-tps-1600-1000.png)
 
 - **设置默认效果** — 选择客户端级别的默认策略：询问（黄色）、放行（绿色）或拒绝（红色）
 - **添加客户端级规则** — 为特定来源或用户覆盖默认策略：
@@ -936,7 +956,7 @@ policy:
 
 QwenPaw 支持可选的 Web 登录认证,保护控制台免受未授权访问。认证**默认关闭**,需要通过 `QWENPAW_AUTH_ENABLED` 环境变量显式启用。
 
-![login](https://img.alicdn.com/imgextra/i4/O1CN01VdXCuP1tWpsl0TlQ5_!!6000000005910-2-tps-3822-2070.png)
+![login](https://img.alicdn.com/imgextra/i4/O1CN01dT1IjM4nXLI3FPfU_!!6000000001850-2-tps-1600-1000.png)
 
 ### 工作原理
 

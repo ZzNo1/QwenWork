@@ -7,6 +7,7 @@ import asyncio
 import logging
 import os
 import tempfile
+import threading
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, cast
@@ -38,6 +39,15 @@ from .policy_types import (
 )
 
 logger = logging.getLogger(__name__)
+_STORE_LOCKS_GUARD = threading.Lock()
+_STORE_LOCKS: dict[Path, threading.RLock] = {}
+
+
+def _store_lock(cards_dir: Path) -> threading.RLock:
+    key = cards_dir.expanduser().resolve()
+    with _STORE_LOCKS_GUARD:
+        return _STORE_LOCKS.setdefault(key, threading.RLock())
+
 
 __all__ = [
     "AsyncDriverCardStore",
@@ -56,6 +66,7 @@ class AsyncDriverCardStore:
 
     def __init__(self, cards_dir: Path) -> None:
         self._cards_dir = cards_dir
+        self._lock = _store_lock(cards_dir)
 
     @property
     def cards_dir(self) -> Path:
@@ -74,39 +85,59 @@ class AsyncDriverCardStore:
         """Load one DriverCard from a concrete path."""
         return await asyncio.to_thread(load_card, path)
 
-    async def list_paths(self) -> list[Path]:
+    async def list_paths(self, *, protocols=None) -> list[Path]:
         """Return sorted protocol-scoped DriverCard YAML paths."""
-        return await asyncio.to_thread(list_card_paths, self._cards_dir)
+        return await asyncio.to_thread(
+            list_card_paths,
+            self._cards_dir,
+            protocols=protocols,
+        )
 
     async def save(self, card: DriverCard) -> Path:
         """Persist one DriverCard and remove stale same-name card files."""
         return await asyncio.to_thread(self._save_sync, card)
 
+    async def save_if_absent(self, card: DriverCard) -> bool:
+        """Persist *card* only when no card with the same name exists."""
+        return await asyncio.to_thread(self._save_if_absent_sync, card)
+
     async def delete(self, name: str) -> None:
         """Delete stored card files for one Driver name."""
-        await asyncio.to_thread(
-            delete_card_paths_for_name,
-            self._cards_dir,
-            name,
-        )
+        await asyncio.to_thread(self._delete_sync, name)
 
     async def stored_path(self, name: str) -> Path | None:
         """Return the first stored DriverCard path for a name, if any."""
         return await asyncio.to_thread(self._stored_path_sync, name)
 
-    async def snapshot(self) -> dict[str, tuple[str, float]]:
+    async def snapshot(
+        self,
+        *,
+        protocols=None,
+    ) -> dict[str, tuple[str, float]]:
         """Return a lightweight snapshot for change detection."""
-        return await asyncio.to_thread(self._snapshot_sync)
+        return await asyncio.to_thread(self._snapshot_sync, protocols)
 
     def _load_sync(self, name: str, protocol: str) -> DriverCard:
         path = self.path_for(name, protocol=protocol)
         return load_card(path)
 
     def _save_sync(self, card: DriverCard) -> Path:
-        path = self.path_for(card.name, protocol=card.protocol)
-        dump_card(card, path)
-        delete_card_paths_for_name(self._cards_dir, card.name, keep=path)
+        with self._lock:
+            path = self.path_for(card.name, protocol=card.protocol)
+            dump_card(card, path)
+            delete_card_paths_for_name(self._cards_dir, card.name, keep=path)
         return path
+
+    def _save_if_absent_sync(self, card: DriverCard) -> bool:
+        with self._lock:
+            if card_paths_for_name(self._cards_dir, card.name):
+                return False
+            dump_card(card, self.path_for(card.name, protocol=card.protocol))
+        return True
+
+    def _delete_sync(self, name: str) -> None:
+        with self._lock:
+            delete_card_paths_for_name(self._cards_dir, name)
 
     def _stored_path_sync(self, name: str) -> Path | None:
         paths = card_paths_for_name(self._cards_dir, name)
@@ -114,10 +145,10 @@ class AsyncDriverCardStore:
             return paths[0]
         return None
 
-    def _snapshot_sync(self) -> dict[str, tuple[str, float]]:
+    def _snapshot_sync(self, protocols=None) -> dict[str, tuple[str, float]]:
         snapshot: dict[str, tuple[str, float]] = {}
         paths_by_name: dict[str, str] = {}
-        for path in list_card_paths(self._cards_dir):
+        for path in list_card_paths(self._cards_dir, protocols=protocols):
             try:
                 mtime = path.stat().st_mtime
             except FileNotFoundError:
@@ -211,15 +242,21 @@ def dump_card(card: DriverCard, path: Path) -> None:
         ) from exc
 
 
-def list_card_paths(cards_dir: Path) -> list[Path]:
+def list_card_paths(cards_dir: Path, *, protocols=None) -> list[Path]:
     """Return sorted protocol-scoped DriverCard YAML paths."""
     if not cards_dir.is_dir():
         return []
     paths = []
-    for path in cards_dir.rglob("*"):
-        if not _is_visible_card_file(cards_dir, path):
-            continue
-        paths.append(path)
+    roots = (
+        [cards_dir / _protocol_path(protocol) for protocol in protocols]
+        if protocols is not None
+        else [cards_dir]
+    )
+    for root in roots:
+        _ensure_path_under(cards_dir, root)
+        for path in root.rglob("*"):
+            if _is_visible_card_file(cards_dir, path):
+                paths.append(path)
     return sorted(
         paths,
         key=lambda item: item.relative_to(cards_dir).as_posix(),
@@ -292,12 +329,21 @@ def _protocol_path(protocol: str) -> Path:
 
 
 def _ensure_path_under(root: Path, path: Path) -> None:
+    if path == root:
+        return
     try:
-        path.resolve().relative_to(root.resolve())
-    except ValueError as exc:
-        raise DriverCardError(
-            f"DriverCard path escapes storage directory: {path}",
-        ) from exc
+        relative = path.relative_to(root)
+        base = root.resolve()
+        candidate = os.path.abspath(base / relative)
+        # Check the lexical boundary before following any symlinks.
+        if candidate.startswith(os.path.join(base, "")):
+            Path(candidate).resolve().relative_to(base)
+            return
+    except ValueError:
+        pass
+    raise DriverCardError(
+        f"DriverCard path escapes storage directory: {path}",
+    )
 
 
 def _card_from_mapping(data: dict[str, Any], path: Path) -> DriverCard:

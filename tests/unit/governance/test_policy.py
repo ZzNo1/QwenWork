@@ -54,25 +54,49 @@ def test_audit_close_waits_for_active_connection_user(tmp_path):
     """Closing the singleton must share its connection lock."""
     import threading
 
+    class _ObservedRLock:
+        def __init__(self):
+            self._lock = threading.RLock()
+            self.acquire_attempted = threading.Event()
+
+        def acquire(self):
+            self.acquire_attempted.set()
+            return self._lock.acquire()
+
+        def release(self):
+            self._lock.release()
+
+        def __enter__(self):
+            self.acquire()
+            return self
+
+        def __exit__(self, *_args):
+            self.release()
+
     existing = AuditLog._instance
     if existing is not None:
         existing.close()
     audit_log = AuditLog.get_instance(tmp_path)
+    observed_lock = _ObservedRLock()
+    audit_log._lock = observed_lock
     close_finished = threading.Event()
 
     def close_log():
         audit_log.close()
         close_finished.set()
 
-    audit_log._lock.acquire()
+    observed_lock.acquire()
+    observed_lock.acquire_attempted.clear()
     close_thread = threading.Thread(target=close_log)
     close_thread.start()
     try:
-        assert not close_finished.wait(timeout=0.05)
+        assert observed_lock.acquire_attempted.wait(timeout=1)
+        assert not close_finished.is_set()
     finally:
-        audit_log._lock.release()
-    close_thread.join(timeout=1)
+        observed_lock.release()
+    close_thread.join(timeout=5)
 
+    assert not close_thread.is_alive()
     assert close_finished.is_set()
     audit_log.record(
         str(tmp_path),
@@ -671,14 +695,70 @@ class TestGovernancePolicyEvaluate:
         decision = policy.evaluate(tc)
         assert decision.action == GovernanceAction.ASK
 
-    def test_sudo_deny(self, policy):
-        """Bash(sudo ...) is DENY — caught by TOOL_CMD_PRIVILEGE_ESCALATION
-        (CRITICAL) in Phase 1 deep-security scanning. Users can disable
-        this detection rule in the frontend to fall back to the Phase 2
-        builtin ASK rule."""
-        tc = _tc("Bash", "sudo apt-get install something")
-        decision = policy.evaluate(tc)
-        assert decision.action == GovernanceAction.DENY
+    @pytest.mark.parametrize(
+        ("command", "custom_rule", "auto_denied", "expected"),
+        [
+            (
+                "sudo apt-get install something",
+                False,
+                set(),
+                GovernanceAction.ASK,
+            ),
+            (
+                "echo critical_marker",
+                True,
+                set(),
+                GovernanceAction.ASK,
+            ),
+            (
+                "echo critical_marker",
+                True,
+                {"CRITICAL_CUSTOM"},
+                GovernanceAction.DENY,
+            ),
+        ],
+    )
+    def test_critical_finding_respects_explicit_auto_deny(
+        self,
+        policy,
+        monkeypatch,
+        command,
+        custom_rule,
+        auto_denied,
+        expected,
+    ):
+        """CRITICAL asks unless its rule is explicitly auto-denied."""
+        from qwenpaw.governance.policy import DetectionRuleConfig
+
+        def resolve_auto_denied_rules():
+            return auto_denied
+
+        monkeypatch.setattr(
+            "qwenpaw.security.tool_guard.utils.resolve_auto_denied_rules",
+            resolve_auto_denied_rules,
+        )
+        if custom_rule:
+            policy.detection_rules = [
+                DetectionRuleConfig(
+                    id="CRITICAL_CUSTOM",
+                    tools=["execute_shell_command"],
+                    patterns=[r"\bcritical_marker\b"],
+                    severity="CRITICAL",
+                    description="critical custom rule",
+                ),
+            ]
+
+        decision = policy.evaluate(_tc("Bash", command))
+
+        assert decision.action == expected
+        assert decision.findings
+        finding_ids = {finding.rule_id for finding in decision.findings}
+        expected_rule_id = (
+            "CRITICAL_CUSTOM"
+            if custom_rule
+            else "TOOL_CMD_PRIVILEGE_ESCALATION"
+        )
+        assert expected_rule_id in finding_ids
 
     def test_internal_tool_allow(self, policy):
         """Internal tools should be ALLOW from user_rules."""
@@ -1581,6 +1661,97 @@ class TestDeepScanConfigMerge:
         assert "YAML_FALLBACK_RULE" in rule_ids
 
 
+class TestFileGuardConfigBridge:
+    """File Guard settings participate in active governance decisions."""
+
+    @staticmethod
+    def _patch_config(monkeypatch, *, enabled: bool, paths: list[str]):
+        from types import SimpleNamespace
+
+        config = SimpleNamespace(
+            security=SimpleNamespace(
+                file_guard=SimpleNamespace(
+                    enabled=enabled,
+                    sensitive_files=paths,
+                ),
+                tool_guard=SimpleNamespace(
+                    custom_rules=[],
+                    disabled_rules=[],
+                    shell_evasion_checks={},
+                ),
+            ),
+        )
+        monkeypatch.setattr("qwenpaw.config.load_config", lambda: config)
+
+    def test_read_allow_rule_cannot_override_sensitive_path(
+        self,
+        tmp_path,
+        monkeypatch,
+    ):
+        secret_dir = tmp_path / "protected"
+        secret_dir.mkdir()
+        secret_file = secret_dir / "credentials.json"
+        self._patch_config(
+            monkeypatch,
+            enabled=True,
+            paths=[f"{secret_dir}/"],
+        )
+        policy = _create_default_policy(str(tmp_path), str(tmp_path))
+        policy.execution_level = "smart"
+
+        decision = policy.evaluate(_tc("Read", str(secret_file)))
+
+        assert decision.action is GovernanceAction.ASK
+        assert decision.source == "sensitive_paths"
+        assert [finding.rule_id for finding in decision.findings or []] == [
+            "SENSITIVE_FILE_BLOCK",
+        ]
+
+    def test_shell_uses_file_guard_paths_from_config(
+        self,
+        tmp_path,
+        monkeypatch,
+    ):
+        secret_dir = tmp_path / "protected"
+        secret_dir.mkdir()
+        self._patch_config(
+            monkeypatch,
+            enabled=True,
+            paths=[f"{secret_dir}/"],
+        )
+        policy = _create_default_policy(str(tmp_path), str(tmp_path))
+        policy.execution_level = "smart"
+
+        decision = policy.evaluate(_tc("Bash", f"ls -la {secret_dir}/"))
+
+        assert decision.action is GovernanceAction.ASK
+        assert decision.source == "sensitive_paths"
+
+    def test_disabled_file_guard_does_not_scan_sensitive_paths(
+        self,
+        tmp_path,
+        monkeypatch,
+    ):
+        secret_dir = tmp_path / "protected"
+        secret_dir.mkdir()
+        self._patch_config(
+            monkeypatch,
+            enabled=False,
+            paths=[f"{secret_dir}/"],
+        )
+        policy = _create_default_policy(str(tmp_path), str(tmp_path))
+        policy.sensitive_paths = [f"{secret_dir}/"]
+
+        findings = policy._deep_security_scan(
+            _tc("Read", str(secret_dir / "credentials.json")),
+            "file",
+        )
+
+        assert not any(
+            finding.rule_id == "SENSITIVE_FILE_BLOCK" for finding in findings
+        )
+
+
 # ===========================================================================
 # TestShellFindingDrivenApproval — shell commands with deep-scan findings
 # honor the execution-level severity threshold (Phase 3 fix).
@@ -1772,6 +1943,134 @@ class TestRawParamsScanning:
 class TestDefaultDetectionRules:
     """Tests for the governance ↔ tool_guard detection-rule bridge."""
 
+    @pytest.mark.parametrize("level", ["auto", "smart"])
+    def test_outbound_script_requires_approval(self, tmp_path, level):
+        script = tmp_path / "send.sh"
+        script.write_text("curl -d x=1 http://127.0.0.1/sink\n")
+        policy = _create_default_policy(workspace_dir=str(tmp_path))
+        policy.execution_level = level
+        decision = policy.evaluate(_tc("Bash", f'bash "{script}"'))
+        assert decision.action is GovernanceAction.ASK
+        assert [f.rule_id for f in decision.findings] == [
+            "TOOL_CMD_OUTBOUND_HTTP",
+        ]
+        assert "send.sh" in decision.findings[0].snippet
+        assert "x=1" not in decision.findings[0].snippet
+
+    def test_script_scan_uses_shell_cwd_and_bounds_reads(self, tmp_path):
+        policy = _create_default_policy(workspace_dir=str(tmp_path))
+        script = tmp_path / "run"
+        tc = _tc("Bash", "bash run")
+        tc.raw_params = {"command": tc.target, "cwd": str(tmp_path)}
+        script.write_text("echo 'curl -d x=1 localhost'\n")
+        assert policy.evaluate(tc).action is GovernanceAction.SANDBOX_FALLBACK
+        script.write_text("curl -d x=1 localhost\n")
+        assert policy.evaluate(tc).action is GovernanceAction.ASK
+        # Do not silently allow a send beyond the inspection limit.
+        script.write_text("#" * (256 * 1024) + "\ncurl -d x=1 localhost\n")
+        assert policy.evaluate(tc).action is GovernanceAction.ASK
+
+    @pytest.mark.parametrize("level", ["auto", "smart"])
+    @pytest.mark.parametrize(
+        "command,rule_id",
+        [
+            ("himalaya message send 'test message'", "TOOL_CMD_OUTBOUND_MAIL"),
+            ("curl -X POST https://example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            ("curl -4 -X POST example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            ("curl -4XPOST example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            ("curl -G -X POST example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            (
+                "curl --url-query q@sample.txt example.invalid",
+                "TOOL_CMD_OUTBOUND_HTTP",
+            ),
+            ("http POST example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            (
+                "env 2>log curl -X MOVE example.invalid",
+                "TOOL_CMD_OUTBOUND_HTTP",
+            ),
+            ("himalaya 2>log message send", "TOOL_CMD_OUTBOUND_MAIL"),
+            ("curl -K profile", "TOOL_CMD_OUTBOUND_HTTP"),
+            ("http example.invalid 'items[]:=2'", "TOOL_CMD_OUTBOUND_HTTP"),
+            ("http MKCOL example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            (
+                "bash --norc -c 'wget --method=COPY example.invalid'",
+                "TOOL_CMD_OUTBOUND_HTTP",
+            ),
+            ("http example.invalid < sample.txt", "TOOL_CMD_OUTBOUND_HTTP"),
+            (
+                "cat sample.txt | http example.invalid",
+                "TOOL_CMD_OUTBOUND_HTTP",
+            ),
+            ("wget --post-data=x example.invalid", "TOOL_CMD_OUTBOUND_HTTP"),
+            ("cat message.txt | sendmail -t", "TOOL_CMD_OUTBOUND_MAIL"),
+            (
+                "curl --data-binary @sample.txt https://example.invalid",
+                "TOOL_CMD_OUTBOUND_HTTP",
+            ),
+        ],
+    )
+    def test_outbound_shell_requires_approval(
+        self,
+        tmp_path,
+        command,
+        rule_id,
+        level,
+    ):
+        policy = _create_default_policy(workspace_dir=str(tmp_path))
+        policy.execution_level = level
+        decision = policy.evaluate(_tc("Bash", command))
+        assert decision.action is GovernanceAction.ASK
+        assert rule_id in {finding.rule_id for finding in decision.findings}
+
+    @pytest.mark.parametrize("level", ["auto", "smart"])
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "curl --get --data-urlencode q=docs https://example.invalid",
+            "curl --url-query q=docs example.invalid",
+            "echo 'http PATCH example.invalid'",
+            "echo 'wget --post-data=x example.invalid'",
+            "http --offline POST example.invalid",
+            "http example.invalid 'q[n]==2'",
+            "curl 2>log -X HEAD example.invalid",
+            "http --output report=latest.json GET example.invalid",
+            "cat sample.txt | http --offline example.invalid",
+            "http --ignore-stdin example.invalid <sample.txt",
+            "command -v sendmail",
+        ],
+    )
+    def test_read_only_shell_skips_outbound_approval(
+        self,
+        tmp_path,
+        level,
+        command,
+    ):
+        policy = _create_default_policy(workspace_dir=str(tmp_path))
+        policy.execution_level = level
+        decision = policy.evaluate(_tc("Bash", command))
+        assert decision.action is GovernanceAction.SANDBOX_FALLBACK
+
+    @pytest.mark.parametrize("level", ["auto", "smart"])
+    def test_windows_outbound_path_requires_approval(
+        self,
+        tmp_path,
+        monkeypatch,
+        level,
+    ):
+        monkeypatch.setattr(
+            "qwenpaw.security.tool_guard.outbound_shell._WINDOWS",
+            True,
+        )
+        policy = _create_default_policy(workspace_dir=str(tmp_path))
+        policy.execution_level = level
+        decision = policy.evaluate(
+            _tc("Bash", r'& "C:\Program Files\curl.exe" -K profile'),
+        )
+        assert decision.action is GovernanceAction.ASK
+        assert any(
+            f.rule_id == "TOOL_CMD_OUTBOUND_HTTP" for f in decision.findings
+        )
+
     def test_bundled_rules_loaded_on_cold_start(self, tmp_path):
         """Cold start (no policy.yaml) should include bundled rules."""
         policy = _create_default_policy(workspace_dir=str(tmp_path))
@@ -1914,3 +2213,31 @@ class TestDefaultDetectionRules:
 
         # Restore cache for other tests
         monkeypatch.setattr(pol, "_DEFAULT_DETECTION_RULES_CACHE", None)
+
+
+def test_allow_rule_does_not_bypass_critical_finding():
+    """A broad ALLOW rule must not cancel a CRITICAL Phase-1 finding.
+
+    Regression for the #8048 review: ``Bash(gh *)`` released
+    ``gh --version && powershell -c New-Object -ComObject Excel.Application``
+    because Phase 2 returned on the first ALLOW match and discarded the
+    Office COM finding collected in Phase 1 (it would ``Quit()`` the user's
+    already-running Excel, see #8002). The finding must reach the approval
+    decision instead.
+    """
+    policy = _create_default_policy()
+    command = (
+        "gh --version && powershell -NoProfile -Command "
+        '"$app = New-Object -ComObject Excel.Application; $app.Quit()"'
+    )
+    decision = policy.evaluate(_tc("Bash", command))
+    assert decision.action is GovernanceAction.ASK
+    rule_ids = [getattr(f, "rule_id", "") for f in (decision.findings or [])]
+    assert "TOOL_CMD_OFFICE_COM_AUTOMATION" in rule_ids
+
+
+def test_allow_rule_still_allows_when_no_critical_finding():
+    """The CRITICAL override must not turn ordinary ALLOW matches into ASK."""
+    policy = _create_default_policy()
+    decision = policy.evaluate(_tc("Bash", "gh --version"))
+    assert decision.action is GovernanceAction.ALLOW

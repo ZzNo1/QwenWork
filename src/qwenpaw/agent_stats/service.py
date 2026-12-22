@@ -3,48 +3,50 @@
 
 from __future__ import annotations
 
-import asyncio
+import json
 import logging
-import os
 from datetime import date, timedelta
 from pathlib import Path
 
-import aiofiles
-import aiofiles.os
-import orjson
-
 from ..app.chats.repo import JsonChatRepository
+from ..app.chats.session import DatabaseSession
+from ..app.chats.transcript_catalog import TranscriptCatalog
+from ..config.utils import get_agent_dirs
 from ..token_usage import get_token_usage_manager
 from ..token_usage.turn_usage import TURN_USAGE_META_KEY
+from ..utils.io_utils import run_sync_io
 from .models import (
     AgentStatsSummary,
     ChannelStats,
     DailyStats,
+    LlmToolDaily,
 )
 
 logger = logging.getLogger(__name__)
 
 
-# pylint: disable=unused-argument
-def _should_skip_by_mtime(
-    session_file: Path,
-    start_date: date,
-    end_date: date,
-) -> bool:
+def _workspace_backend(workspace_dir: Path) -> str:
+    """Read the backend that owns one workspace's visible history."""
     try:
-        mtime = session_file.stat().st_mtime
-        mtime_date = date.fromtimestamp(mtime)
-        if mtime_date < start_date:
-            logger.debug(
-                "Skipping %s by mtime (%s) before start date %s",
-                session_file.name,
-                mtime_date.isoformat(),
-                start_date.isoformat(),
-            )
-            return True
-    except OSError:
-        pass
-    return False
+        data = json.loads(
+            (workspace_dir / "agent.json").read_text(encoding="utf-8"),
+        )
+    except (OSError, ValueError, TypeError):
+        return "qwenpaw"
+    if not isinstance(data, dict):
+        return "qwenpaw"
+    return str(data.get("backend") or "qwenpaw")
+
+
+def _message_metadata(msg_data: dict) -> dict:
+    """Return current or AgentScope-wrapped message metadata."""
+    metadata = msg_data.get("metadata")
+    if not isinstance(metadata, dict):
+        return {}
+    if TURN_USAGE_META_KEY in metadata:
+        return metadata
+    nested = metadata.get("metadata")
+    return nested if isinstance(nested, dict) else metadata
 
 
 def _extract_session_messages(session_data: dict) -> list:
@@ -63,57 +65,9 @@ def _extract_session_messages(session_data: dict) -> list:
     return []
 
 
-def _should_skip_by_content_range(
-    session_data: dict,
-    start_date_str: str,
-    end_date_str: str,
-) -> bool:
-    memories = _extract_session_messages(session_data)
-
-    if not memories:
-        return True
-
-    timestamps: list[str] = []
-    for msg_item in memories:
-        if isinstance(msg_item, list) and len(msg_item) > 0:
-            msg_data = msg_item[0]
-        elif isinstance(msg_item, dict):
-            msg_data = msg_item
-        else:
-            continue
-
-        if not isinstance(msg_data, dict):
-            continue
-
-        timestamp = msg_data.get("created_at") or msg_data.get("timestamp")
-        if timestamp:
-            timestamps.append(str(timestamp)[:10])
-
-    if not timestamps:
-        return True
-
-    first_date = timestamps[0]
-    last_date = timestamps[-1]
-
-    if last_date < start_date_str or first_date > end_date_str:
-        logger.debug(
-            "Skipping session by content range [%s, %s] "
-            "outside target [%s, %s]",
-            first_date,
-            last_date,
-            start_date_str,
-            end_date_str,
-        )
-        return True
-
-    return False
-
-
 def _extract_turn_usage_tokens(msg_data: dict) -> tuple[int, int] | None:
     """Return (prompt, completion) from turn-usage metadata, or None."""
-    meta = msg_data.get("metadata")
-    if not isinstance(meta, dict):
-        return None
+    meta = _message_metadata(msg_data)
     turn_meta = meta.get(TURN_USAGE_META_KEY)
     if not isinstance(turn_meta, dict):
         return None
@@ -128,6 +82,27 @@ def _extract_turn_usage_tokens(msg_data: dict) -> tuple[int, int] | None:
     if pt <= 0 and ct <= 0:
         return None
     return pt, ct
+
+
+def _extract_turn_cache_tokens(msg_data: dict) -> tuple[int, int] | None:
+    """Return observed (cache read, eligible input) tokens for one turn."""
+    meta = _message_metadata(msg_data)
+    turn_meta = meta.get(TURN_USAGE_META_KEY)
+    if not isinstance(turn_meta, dict):
+        return None
+    usage = turn_meta.get("usage")
+    if not isinstance(usage, dict) or not usage.get("cache_observed", False):
+        return None
+    try:
+        cache_read = int(usage.get("cache_read_tokens", 0) or 0)
+        cache_eligible = int(
+            usage.get("cache_eligible_input_tokens", 0) or 0,
+        )
+    except (TypeError, ValueError):
+        return None
+    if cache_read < 0 or cache_eligible <= 0:
+        return None
+    return cache_read, cache_eligible
 
 
 # pylint:disable=too-many-statements,too-many-branches
@@ -177,13 +152,16 @@ def _process_session_file(
             date_str = str(timestamp)[:10]
             if date_str < start_date_str or date_str > end_date_str:
                 continue
+            ds = daily_stats.get(date_str)
+            if ds is None:
+                continue
 
             has_messages_in_range = True
             active_sessions.setdefault(date_str, set()).add(session_stem)
 
-            ds = daily_stats[date_str]
             role = msg_data.get("role", "")
             content = msg_data.get("content", [])
+            message_type = msg_data.get("type")
 
             if role == "user":
                 ds["user_messages"] += 1
@@ -208,7 +186,18 @@ def _process_session_file(
                     ds["agent_completion_tokens"] += ct
                     ds["agent_llm_calls"] += 1
 
-            if isinstance(content, list):
+                cache_tokens = _extract_turn_cache_tokens(msg_data)
+                if cache_tokens is not None:
+                    cache_read, cache_eligible = cache_tokens
+                    ds.setdefault("agent_cache_read_tokens", 0)
+                    ds.setdefault("agent_cache_eligible_input_tokens", 0)
+                    ds["agent_cache_read_tokens"] += cache_read
+                    ds["agent_cache_eligible_input_tokens"] += cache_eligible
+
+            if message_type == "plugin_call":
+                ds["tool_calls"] += 1
+                tool_call_count += 1
+            elif isinstance(content, list):
                 for block in content:
                     btype = (
                         block.get("type")
@@ -243,9 +232,20 @@ class AgentStatsService:
         workspace_dir: Path,
         start_date: date,
         end_date: date,
+        *,
+        include_token_overlay: bool = True,
+        transcript_catalog: TranscriptCatalog | None = None,
+        backend: str | None = None,
     ) -> AgentStatsSummary:
+        """Return Agent Statistics for one workspace.
+
+        When include_token_overlay is False, global token fields stay 0
+        and are indistinguishable from no usage. Session-derived
+        agent_llm_calls and tool_calls are still counted.
+        """
         chats_file = workspace_dir / "chats.json"
         sessions_dir = workspace_dir / "sessions"
+        chats = []
 
         daily_stats: dict[str, dict] = {}
         days = (end_date - start_date).days + 1
@@ -278,6 +278,9 @@ class AgentStatsService:
         agent_completion_tokens = 0
         agent_llm_calls = 0
 
+        if backend is None:
+            backend = await run_sync_io(_workspace_backend, workspace_dir)
+
         if chats_file.exists():
             try:
                 repo = JsonChatRepository(chats_file)
@@ -292,114 +295,112 @@ class AgentStatsService:
             except Exception as e:
                 logger.warning("Failed to load chat statistics: %s", e)
 
-        # pylint: disable=too-many-nested-blocks
-        if sessions_dir.exists():
+        catalog = transcript_catalog
+        owns_catalog = False
+        if catalog is None and (
+            (workspace_dir / "transcript_catalog.db").exists()
+            or (chats and sessions_dir.exists())
+        ):
             try:
-                session_files = []
-
-                # Scan root sessions directory for legacy files
-                channel_names = await aiofiles.os.listdir(sessions_dir)
-                for channel_name in channel_names:
-                    channel_path = sessions_dir / channel_name
-                    if await aiofiles.os.path.isdir(channel_path):
+                catalog = await run_sync_io(
+                    TranscriptCatalog,
+                    workspace_dir,
+                    recover_orphaned_turns=False,
+                    recover_on_open=False,
+                )
+                owns_catalog = True
+            except Exception as exc:
+                logger.warning("Failed to open transcript catalog: %s", exc)
+        if catalog is not None:
+            try:
+                if chats and sessions_dir.exists():
+                    legacy_session = DatabaseSession(
+                        catalog=catalog,
+                        legacy_save_dir=str(sessions_dir),
+                    )
+                    identities = {
+                        (chat.session_id, chat.user_id, chat.channel)
+                        for chat in chats
+                    }
+                    for session_id, user_id, channel in identities:
                         try:
-                            channel_files = await aiofiles.os.listdir(
-                                channel_path,
+                            await legacy_session.get_session_state_dict(
+                                session_id,
+                                user_id,
+                                channel,
                             )
-                            for channel_file in channel_files:
-                                session_file = channel_path / channel_file
-                                if session_file.name.endswith(".json"):
-                                    session_files.append(session_file)
-                        except Exception as e:
-                            logger.debug(
-                                "Failed to scan channel directory %s: %s",
-                                channel_path,
-                                e,
+                        except Exception:
+                            logger.warning(
+                                "Failed to migrate legacy session %s",
+                                session_id,
+                                exc_info=True,
                             )
-
-                session_fd_sem = asyncio.Semaphore((os.cpu_count() or 4) * 2)
-
-                async def _process_one(
-                    session_file: Path,
-                ) -> tuple[int, bool, int, int, int]:
-                    async with session_fd_sem:
-                        if _should_skip_by_mtime(
-                            session_file,
-                            start_date,
-                            end_date,
-                        ):
-                            return 0, False, 0, 0, 0
-
-                        try:
-                            async with aiofiles.open(
-                                session_file,
-                                "r",
-                                encoding="utf-8",
-                            ) as f:
-                                session_data = orjson.loads(await f.read())
-                        except Exception as e:
-                            logger.debug(
-                                "Failed to read session file %s: %s",
-                                session_file,
-                                e,
-                            )
-                            return 0, False, 0, 0, 0
-
-                        if _should_skip_by_content_range(
-                            session_data,
-                            start_date_str,
-                            end_date_str,
-                        ):
-                            return 0, False, 0, 0, 0
-
-                        stem = session_file.stem
-                        # Check if session is in a channel subdirectory
-                        channel = session_file.parent.name
-
-                        return _process_session_file(
-                            session_data,
-                            start_date_str,
-                            end_date_str,
-                            daily_stats,
-                            channel_stats,
-                            channel,
-                            stem,
-                            active_sessions,
-                        )
-
-                tasks = [_process_one(sf) for sf in session_files]
-                results = await asyncio.gather(*tasks, return_exceptions=True)
-                for result in results:
-                    if isinstance(result, tuple) and len(result) == 5:
+                if backend == "qwenpaw":
+                    sessions = await run_sync_io(
+                        catalog.session_message_payloads,
+                        start_date=start_date_str,
+                        end_date=end_date_str,
+                    )
+                    session_data = [
                         (
-                            tool_calls,
-                            has_messages,
-                            sess_prompt,
-                            sess_completion,
-                            sess_llm_calls,
-                        ) = result
-                        total_tool_calls += tool_calls
-                        if has_messages:
-                            total_active_sessions += 1
-                        agent_prompt_tokens += sess_prompt
-                        agent_completion_tokens += sess_completion
-                        agent_llm_calls += sess_llm_calls
-                    elif isinstance(result, Exception):
-                        logger.debug("Failed to process session: %s", result)
-            except Exception as e:
-                logger.warning("Failed to load message statistics: %s", e)
+                            session_id,
+                            channel,
+                            {"agent": {"state": {"context": messages}}},
+                        )
+                        for session_id, channel, messages in sessions
+                    ]
+                else:
+                    session_data = await run_sync_io(
+                        catalog.session_runtime_payloads,
+                    )
+                for session_id, channel, state in session_data:
+                    result = _process_session_file(
+                        state,
+                        start_date_str,
+                        end_date_str,
+                        daily_stats,
+                        channel_stats,
+                        channel,
+                        session_id,
+                        active_sessions,
+                    )
+                    (
+                        tool_calls,
+                        has_messages,
+                        sess_prompt,
+                        sess_completion,
+                        sess_llm_calls,
+                    ) = result
+                    total_tool_calls += tool_calls
+                    if has_messages:
+                        total_active_sessions += 1
+                    agent_prompt_tokens += sess_prompt
+                    agent_completion_tokens += sess_completion
+                    agent_llm_calls += sess_llm_calls
+            except Exception as exc:
+                logger.warning("Failed to load message statistics: %s", exc)
+            finally:
+                if owns_catalog:
+                    await run_sync_io(catalog.close)
 
-        token_summary = await get_token_usage_manager().get_summary(
-            start_date=start_date,
-            end_date=end_date,
-        )
-        for date_str, ts in token_summary.by_date.items():
-            if date_str in daily_stats:
-                daily_stats[date_str]["prompt_tokens"] = ts.prompt_tokens
-                daily_stats[date_str][
-                    "completion_tokens"
-                ] = ts.completion_tokens
-                daily_stats[date_str]["llm_calls"] = ts.call_count
+        total_prompt_tokens = 0
+        total_completion_tokens = 0
+        total_llm_calls = 0
+        if include_token_overlay:
+            token_summary = await get_token_usage_manager().get_summary(
+                start_date=start_date,
+                end_date=end_date,
+            )
+            total_prompt_tokens = token_summary.total_prompt_tokens
+            total_completion_tokens = token_summary.total_completion_tokens
+            total_llm_calls = token_summary.total_calls
+            for date_str, ts in token_summary.by_date.items():
+                if date_str in daily_stats:
+                    daily_stats[date_str]["prompt_tokens"] = ts.prompt_tokens
+                    daily_stats[date_str][
+                        "completion_tokens"
+                    ] = ts.completion_tokens
+                    daily_stats[date_str]["llm_calls"] = ts.call_count
 
         for date_str, session_set in active_sessions.items():
             if date_str in daily_stats:
@@ -412,15 +413,22 @@ class AgentStatsService:
             ds["assistant_messages"] for ds in by_date
         )
         total_messages = total_user_messages + total_assistant_messages
+        agent_cache_read_tokens = sum(
+            int(ds.get("agent_cache_read_tokens", 0) or 0) for ds in by_date
+        )
+        agent_cache_eligible_input_tokens = sum(
+            int(ds.get("agent_cache_eligible_input_tokens", 0) or 0)
+            for ds in by_date
+        )
 
         return AgentStatsSummary(
             total_active_sessions=total_active_sessions,
             total_messages=total_messages,
             total_user_messages=total_user_messages,
             total_assistant_messages=total_assistant_messages,
-            total_prompt_tokens=token_summary.total_prompt_tokens,
-            total_completion_tokens=token_summary.total_completion_tokens,
-            total_llm_calls=token_summary.total_calls,
+            total_prompt_tokens=total_prompt_tokens,
+            total_completion_tokens=total_completion_tokens,
+            total_llm_calls=total_llm_calls,
             total_tool_calls=total_tool_calls,
             by_date=[DailyStats.model_validate(ds) for ds in by_date],
             channel_stats=[
@@ -438,7 +446,54 @@ class AgentStatsService:
             agent_prompt_tokens=agent_prompt_tokens,
             agent_completion_tokens=agent_completion_tokens,
             agent_llm_calls=agent_llm_calls,
+            agent_cache_read_tokens=agent_cache_read_tokens,
+            agent_cache_eligible_input_tokens=(
+                agent_cache_eligible_input_tokens
+            ),
+            agent_cache_hit_rate=(
+                agent_cache_read_tokens
+                / agent_cache_eligible_input_tokens
+                * 100
+                if agent_cache_eligible_input_tokens > 0
+                else None
+            ),
         )
+
+    async def get_global_llm_tool_by_date(
+        self,
+        start_date: date,
+        end_date: date,
+    ) -> list[LlmToolDaily]:
+        """Sum Agent Statistics daily LLM turns and tool calls."""
+        if (end_date - start_date).days + 1 > 365:
+            start_date = end_date - timedelta(days=364)
+
+        totals: dict[str, dict[str, int]] = {}
+        days = (end_date - start_date).days + 1
+        for i in range(days):
+            totals[(start_date + timedelta(days=i)).isoformat()] = {
+                "agent_llm_calls": 0,
+                "tool_calls": 0,
+            }
+        seen: set[str] = set()
+        for path in get_agent_dirs():
+            key = str(path.resolve())
+            if key in seen:
+                continue
+            seen.add(key)
+            summary = await self.get_summary(
+                path,
+                start_date,
+                end_date,
+                include_token_overlay=False,
+            )
+            for ds in summary.by_date:
+                totals[ds.date]["agent_llm_calls"] += ds.agent_llm_calls
+                totals[ds.date]["tool_calls"] += ds.tool_calls
+        return [
+            LlmToolDaily(date=date_str, **totals[date_str])
+            for date_str in sorted(totals)
+        ]
 
 
 _agent_stats_service: AgentStatsService | None = None

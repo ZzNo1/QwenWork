@@ -33,14 +33,18 @@ import httpx
 
 import os
 
+from pathlib import Path
+
 from models import config as model_config
 from models.media_transport import (
+    downscale_image_to_budget,
     read_reference_media,
-    upload_reference_bytes_to_dashscope_temp,
+    reference_media_data_url,
+    upload_reference_bytes_for_provider,
     validate_reference_image_bytes,
 )
 from models.provider_tasks import note_provider_task
-from utils.exceptions import ModelError
+from utils.exceptions import ModelError, redact_urls
 from utils.logger import setup_logger
 from models.image.base import (
     BaseImageModel,
@@ -49,6 +53,7 @@ from models.image.base import (
     _image_api_key,
     download_remote_image,
     format_http_error_detail,
+    reference_download_model_error,
 )
 
 logger = setup_logger("model.image.dashscope")
@@ -82,6 +87,12 @@ POLL_REQUEST_TIMEOUT = 30
 SUBMIT_REQUEST_TIMEOUT = 60
 
 _TASK_TERMINAL_FAILED = ("FAILED", "CANCELED", "UNKNOWN")
+
+# Bailian inlines a Base64 reference image only when the original file is
+# under 7MB: Base64 inflates the payload ~33% against the 10MB per-image
+# cap, and a 7-10MB image must travel as a public URL instead. Token Plan
+# has no upload route to mint that URL, so this is the inline ceiling.
+TOKEN_PLAN_INLINE_IMAGE_MAX_BYTES = 7 * 1024 * 1024
 
 
 class DashScopeImageModel(BaseImageModel):
@@ -119,41 +130,72 @@ class DashScopeImageModel(BaseImageModel):
         generic ``IMAGE_*`` values are accepted after provider selection so an
         existing Creator deployment can use its one explicit image endpoint.
         """
-        return cls(
-            model_name=_configured_value(
-                "model",
+        model_name = _configured_value(
+            "model",
+            "DASHSCOPE_IMAGE_MODEL_NAME",
+            os.environ.get(
                 "DASHSCOPE_IMAGE_MODEL_NAME",
-                os.environ.get(
-                    "DASHSCOPE_IMAGE_MODEL_NAME",
-                    os.environ.get("IMAGE_MODEL_NAME", DEFAULT_MODEL_NAME),
-                ),
+                os.environ.get("IMAGE_MODEL_NAME", DEFAULT_MODEL_NAME),
             ),
-            # Explicit key first; else reuse the DashScope text-model key
-            # when image.reuse_llm_key (default on) allows it.
-            api_key=_image_api_key(
+        )
+        api_key = _image_api_key(
+            "DASHSCOPE_IMAGE_API_KEY",
+            os.environ.get(
                 "DASHSCOPE_IMAGE_API_KEY",
-                os.environ.get(
-                    "DASHSCOPE_IMAGE_API_KEY",
-                    os.environ.get("IMAGE_API_KEY", ""),
-                ),
+                os.environ.get("IMAGE_API_KEY", ""),
             ),
-            base_url=_configured_value(
-                ("base_url", "endpoint"),
+        )
+        base_url = _configured_value(
+            ("base_url", "endpoint"),
+            "DASHSCOPE_IMAGE_BASE_URL",
+            os.environ.get(
                 "DASHSCOPE_IMAGE_BASE_URL",
-                os.environ.get(
-                    "DASHSCOPE_IMAGE_BASE_URL",
-                    os.environ.get("IMAGE_BASE_URL", DEFAULT_BASE_URL),
-                ),
+                os.environ.get("IMAGE_BASE_URL", DEFAULT_BASE_URL),
             ),
+        )
+        from models.image.base import _mask_key
+
+        logger.info(
+            "DashScopeImageModel.from_config | model=%s, api_key=%s, base_url=%s",
+            model_name,
+            _mask_key(api_key),
+            base_url,
+        )
+        # qwen-image3 multi-reference identity boards and storyboards routinely
+        # take several minutes on the synchronous multimodal endpoint.  A
+        # 240-second legacy default caused the caller to abandon a possibly
+        # billed render and submit another one.  Other DashScope image families
+        # keep the 480s baseline while qwen-image3 gets a production-safe wait.
+        default_timeout = (
+            900
+            if model_name.strip().casefold().startswith("qwen-image-3")
+            else 480
+        )
+        return cls(
+            model_name=model_name,
+            api_key=api_key,
+            base_url=base_url,
+            # Async-task transport: the submit returns immediately and
+            # polling holds no connection, so the deadline can be
+            # generous. Field run 2026-08-24: multi-reference qwen-image
+            # renders regularly exceed 4 minutes; a 240s deadline
+            # abandoned still-running paid tasks and every retry paid
+            # for a fresh render. Other image providers keep the 240s
+            # IMAGE_TIMEOUT default on purpose: they hold a synchronous
+            # HTTP connection for the whole render, where a longer
+            # deadline only pins connections on a hung upstream.
             timeout=_configured_int(
                 "timeout",
                 "DASHSCOPE_IMAGE_TIMEOUT",
                 int(
                     os.environ.get(
                         "DASHSCOPE_IMAGE_TIMEOUT",
-                        os.environ.get("IMAGE_TIMEOUT", "240"),
+                        os.environ.get(
+                            "IMAGE_TIMEOUT",
+                            str(default_timeout),
+                        ),
                     )
-                    or 240,
+                    or default_timeout,
                 ),
             ),
             concurrency=_configured_int(
@@ -181,6 +223,23 @@ class DashScopeImageModel(BaseImageModel):
         return base if base.endswith(suffix) else f"{base}{suffix}"
 
     @property
+    def _media_via_platform_proxy(self) -> bool:
+        """True when this endpoint is the AgentScope model proxy.
+
+        Measured: the proxy ignores ``X-DashScope-Async`` and answers the
+        generation call synchronously in 48-59 seconds, so the async submit
+        attempt would spend the short submit deadline on a connection that
+        was never going to carry a task id - and a client-side timeout there
+        abandons a render the provider has already billed. Its key also has
+        no identity on the Bailian upload API, so references leave through
+        the proxy's own upload endpoint instead.
+        """
+        return model_config.is_agentscope_gateway(
+            protocol=model_config.get_image_protocol(),
+            base_url=self.base_url,
+        )
+
+    @property
     def api_root(self) -> str:
         """The /api/v1 root shared by task submission and polling URLs."""
 
@@ -194,18 +253,24 @@ class DashScopeImageModel(BaseImageModel):
         raw_url: str,
         *,
         model_name: str | None = None,
+        mode: str = "generate",
     ) -> str | None:
         """Return a provider-resolvable URL for one reference image.
 
         Public HTTP(S) URLs pass through; local/generated media is uploaded
         to DashScope model-bound temporary storage (``oss://`` + resolve
-        header). Corrupt local references return ``None`` so a stale project
-        file cannot fail the whole request.
+        header), except on a Token Plan endpoint: it has no upload route and
+        takes the bytes inline as a Base64 data URL instead. Corrupt local
+        references return ``None`` so a stale project file cannot fail the
+        whole request.
 
         ``model_name`` must be the model that will *consume* the URL: a
         temporary upload is bound to the model its policy was issued for
         (see :mod:`models.media_transport`), so translate uploads bind to
         ``qwen-mt-image`` rather than the generation model.
+
+        ``mode`` decides whether an oversized local reference may be shrunk;
+        see :meth:`_fit_token_plan_reference`.
         """
 
         url = raw_url.strip()
@@ -218,12 +283,83 @@ class DashScopeImageModel(BaseImageModel):
             validate_reference_image_bytes(media_bytes)
         except ValueError:
             return None
-        return await upload_reference_bytes_to_dashscope_temp(
+        if self._is_token_plan_endpoint():
+            # A Token Plan key (sk-sp-) has no temporary-upload route: the
+            # public dashscope.aliyuncs.com/api/v1/uploads answers it 401
+            # and the token-plan host serves no /api/v1/uploads at all
+            # (both measured). Its multimodal-generation endpoint accepts a
+            # Base64 data URL, but only under the 7MB inline ceiling above.
+            if len(media_bytes) >= TOKEN_PLAN_INLINE_IMAGE_MAX_BYTES:
+                media_bytes, filename = self._fit_token_plan_reference(
+                    media_bytes,
+                    filename,
+                    mode=mode,
+                    model_name=model_name,
+                )
+            return reference_media_data_url(media_bytes, filename)
+        return await upload_reference_bytes_for_provider(
             media_bytes,
             filename,
             api_key=self.api_key,
             model_name=model_name or self.model_name,
+            base_url=self.base_url,
+            protocol=model_config.get_image_protocol(),
         )
+
+    def _fit_token_plan_reference(
+        self,
+        media_bytes: bytes,
+        filename: str,
+        *,
+        mode: str,
+        model_name: str | None,
+    ) -> tuple[bytes, str]:
+        """Shrink an oversized local reference, or refuse where pixels matter.
+
+        An ``edit`` or ``translate`` reference *is* the canvas the
+        instruction operates on, so it is never silently downscaled: those
+        pixels are what the instruction is told to keep. A ``generate``
+        reference only has to carry subject and style, so shrinking it beats
+        failing a request the provider could have served.
+
+        The re-encoded payload is JPEG whatever the source format was, so the
+        filename follows it: ``reference_media_data_url`` takes the MIME type
+        from the suffix first and would otherwise label JPEG bytes as PNG.
+        """
+        effective_model = model_name or self.model_name
+        oversized = (
+            "Token Plan 图像端点没有本地文件上传通道，参考图只能以 "
+            "Base64 内联且原图需小于 7MB（当前约 "
+            f"{len(media_bytes) / (1024 * 1024):.1f}MB）。"
+        )
+        if mode != "generate":
+            raise ModelError(
+                oversized + f"mode={mode} 的参考图就是指令要操作的画面，不会被自动"
+                "降采样。请压缩到 7MB 以内、改用公网图片 URL，或把图像"
+                "模型切到百炼直连端点后再用本地参考图。",
+                model_name=effective_model,
+                retryable=False,
+            )
+        downscaled = downscale_image_to_budget(
+            media_bytes,
+            TOKEN_PLAN_INLINE_IMAGE_MAX_BYTES,
+            label=filename,
+        )
+        if downscaled is None:
+            # Permanent: the bytes cannot shrink below the inline ceiling,
+            # so retrying only burns backoff on a doomed request.
+            raise ModelError(
+                oversized + "自动降采样后仍然超限。请压缩到 7MB 以内、改用公网图片 "
+                "URL，或把图像模型切到百炼直连端点后再用本地参考图。",
+                model_name=effective_model,
+                retryable=False,
+            )
+        logger.info(
+            "Downscaled an oversized Token Plan image reference | "
+            f"filename={filename}, before={len(media_bytes)}, "
+            f"after={len(downscaled)}",
+        )
+        return downscaled, f"{Path(filename).stem}.jpg"
 
     async def _request(
         self,
@@ -246,13 +382,34 @@ class DashScopeImageModel(BaseImageModel):
             clean_reference_urls,
             mode,
         )
+        from models.image.base import _mask_key
+
+        # The request body embeds the reference image URLs, and an OSS
+        # pre-signed URL is a usable grant (OSSAccessKeyId/Signature).
+        # Never log the body: keep only non-secret routing facts so a
+        # successful request cannot leak credentials into creator.log.
+        logger.info(
+            "DashScope image request | model=%s, url=%s, api_key=%s, "
+            "mode=%s, references=%d",
+            self.model_name,
+            self.generation_url,
+            _mask_key(self.api_key),
+            mode,
+            len(clean_reference_urls),
+        )
         base_headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.api_key}",
-            # Resolve oss:// temp-upload references server-side.
-            "X-DashScope-OssResourceResolve": "enable",
         }
-        if not type(self)._async_unsupported:
+        if not self._media_via_platform_proxy:
+            # Resolve oss:// temp-upload references server-side. The proxy
+            # never sees an oss:// reference under this configuration, and
+            # sending the header would only suggest that it does.
+            base_headers["X-DashScope-OssResourceResolve"] = "enable"
+        if (
+            not type(self)._async_unsupported
+            and not self._media_via_platform_proxy
+        ):
             submit = await client.post(
                 self.generation_url,
                 headers={
@@ -372,9 +529,22 @@ class DashScopeImageModel(BaseImageModel):
                         message = str(
                             output.get("message") or output.get("code") or "",
                         )
+                    # The task payload echoes the reference URL, and an OSS
+                    # pre-signed URL is a usable grant: classify through the
+                    # same helper as the sync HTTP branch so a reference
+                    # download failure is scrubbed and stays permanent here
+                    # too, instead of surfacing the raw URL as retryable.
+                    reference_error = reference_download_model_error(
+                        message,
+                        self.model_name,
+                        prefix=f"Image task {task_id} ended {status}",
+                    )
+                    if reference_error is not None:
+                        raise reference_error
+                    detail = redact_urls(message)
                     raise ModelError(
                         f"Image task {task_id} ended {status}"
-                        + (f": {message}" if message else ""),
+                        + (f": {detail}" if detail else ""),
                         model_name=self.model_name,
                     )
             elif response is not None and (
@@ -397,6 +567,7 @@ class DashScopeImageModel(BaseImageModel):
                 )
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
 
+    # Keep the provider body interface compatible across operation modes.
     async def _build_body(
         self,
         prompt: str,
@@ -410,21 +581,19 @@ class DashScopeImageModel(BaseImageModel):
         # with references it becomes an image-editing request on the same
         # multimodal-generation endpoint.
         content: list[dict] = []
-        for raw_url in dict.fromkeys(clean_reference_urls):
-            public_url = await self._public_reference_url(raw_url)
+        for raw_url in clean_reference_urls:
+            public_url = await self._public_reference_url(
+                raw_url,
+                mode=mode,
+            )
             if public_url is None:
-                if mode == "edit":
-                    # An edit was authorized: silently dropping its input
-                    # would bill a text-to-image render of something else.
-                    raise ModelError(
-                        "Image edit reference cannot be read or is not a "
-                        f"decodable image: {raw_url[:120]}",
-                        model_name=self.model_name,
-                    )
-                # A stale or corrupt project reference must not fail the
-                # whole generation. Continue with the remaining references,
-                # or as text-to-image when none are usable.
-                continue
+                # Dropping even a middle input changes every later 图N. A
+                # generate call with references has the same identity
+                # obligation as edit; neither may degrade to text-to-image.
+                raise ModelError(
+                    "Image reference cannot be read or is not a decodable image",
+                    model_name=self.model_name,
+                )
             content.append({"image": public_url})
         content.append({"text": prompt})
 
@@ -446,7 +615,10 @@ class DashScopeImageModel(BaseImageModel):
             },
         }
 
-    async def _decode(self, data: dict | list) -> str:
+    def _is_token_plan_endpoint(self) -> bool:
+        return model_config.is_token_plan_endpoint(self.base_url)
+
+    async def _decode(self, data: dict | list) -> dict:
         output = data.get("output") if isinstance(data, dict) else None
         if not isinstance(output, dict):
             raise ModelError(
@@ -470,15 +642,31 @@ class DashScopeImageModel(BaseImageModel):
             if isinstance(content, list):
                 for block in content:
                     if isinstance(block, dict) and block.get("image"):
-                        return await download_remote_image(
-                            str(block["image"]),
+                        original_url = str(block["image"])
+                        local_url = await download_remote_image(
+                            original_url,
                             self.model_name,
                         )
+                        return {
+                            "url": local_url,
+                            "source_url": (
+                                original_url
+                                if self._is_token_plan_endpoint()
+                                else ""
+                            ),
+                        }
             if isinstance(content, dict) and content.get("image"):
-                return await download_remote_image(
-                    str(content["image"]),
+                original_url = str(content["image"])
+                local_url = await download_remote_image(
+                    original_url,
                     self.model_name,
                 )
+                return {
+                    "url": local_url,
+                    "source_url": (
+                        original_url if self._is_token_plan_endpoint() else ""
+                    ),
+                }
         raise ModelError(
             f"No image in DashScope response: {data}",
             model_name=self.model_name,
@@ -499,10 +687,21 @@ class DashScopeImageModel(BaseImageModel):
         """
 
         translate_model = model_config.get_image_translate_model_name()
+        if self._media_via_platform_proxy:
+            # qwen-mt-image is not on the proxy's model allowlist (measured:
+            # GET /v1/models lists 15 ids and it is not among them), so the
+            # submission would die as a 400 after the upload already happened.
+            raise ModelError(
+                "图片内文字翻译使用 qwen-mt-image，该模型不在当前模型代理的可用"
+                "模型列表中；如需该能力请将图片端点切回百炼直连",
+                model_name=translate_model,
+                retryable=False,
+            )
         # The temporary upload must be bound to the model that resolves it.
         public_url = await self._public_reference_url(
             image_url,
             model_name=translate_model,
+            mode="translate",
         )
         if public_url is None:
             raise ModelError(

@@ -5,6 +5,8 @@
     "explore": "Explore",
     "more": "More",
     "releaseNotes": "Release Notes",
+    "discussion": "QwenPaw Discussion",
+    "index": "Index",
     "qwenpaw": "Qwenpaw",
     "download": "Download",
     "github": "GitHub",
@@ -28,9 +30,9 @@
     "titleleft": "Your Personal",
     "titleright": "AI assistant",
     "slogan": "Works for you, grows with you",
-    "sub": "v2.1.0 expands agent capabilities across the board:",
-    "sub1": "Introducing QwenPaw OS Shell, a unified Files workspace, QwenPaw Creator, Codex/Qoder integration, Browser/Computer Use, checkpoint recovery, and long-task continuation.",
-    "releaseNote": "QwenPaw v2.0.0 is released",
+    "sub": "v2.3.0 introduces Advisor Mode, Code Mode, and Piccolo local decision models.",
+    "sub1": "Channels move to a plugin architecture, and memory supports images and tags.",
+    "releaseNote": "QwenPaw v2.3.0 is now available",
     "cta": "Read the docs",
     "quickStart": "Quick Start",
     "quickTry": "Try Now"
@@ -44,7 +46,7 @@
   "channels": {
     "titleWe": "Connect everything with",
     "titleEverything": "",
-    "sub": "10+ built-in channels, with more coming soon"
+    "sub": "Use Console out of the box and enable other official channels as plugins."
   },
   "finalCta": {
     "titleBefore": "Get your",
@@ -65,37 +67,29 @@
     "sub": "Memory and personalization under your control.",
     "learnMore": "Learn more",
     "cards": {
-      "osShell": {
-        "title": "QwenPaw OS Shell",
-        "desc": "Bring conversations, Agent Spaces, apps, and system settings onto one freely arranged AI desktop. Multi-window workflows, the launcher, and the Dock keep chats, files, and specialist apps active in the same workspace."
+      "advisor": {
+        "title": "Advisor Mode",
+        "desc": "An advisor model plans the task. The executor can ask for guidance and revise the plan when tools fail repeatedly."
       },
-      "workspace": {
-        "title": "Workspace Management",
-        "desc": "The unified Files workspace brings project files, profiles, daily notes, and the knowledge base into one place. Freely choose a working directory for the current conversation, then preview, edit, diff, upload, and download files in the same interface."
+      "codeMode": {
+        "title": "Code Mode",
+        "desc": "Combine tools in one Python script or call them concurrently. Each tool keeps its existing permission checks."
       },
-      "creator": {
-        "title": "Content Creation",
-        "desc": "QwenPaw Creator coordinates specialist agents across the production process, from ideas and source material to a finished video, while keeping precise edits to clips, subtitles, effects, and assets under your control."
+      "piccolo": {
+        "title": "Local decisions with Piccolo",
+        "desc": "Enable local tool approval or context compression separately. Uncertain approval decisions go to you for review."
       },
-      "thirdPartyAgents": {
-        "title": "Third-party Agent Integration",
-        "desc": "Create and use Codex and Qoder agents directly in QwenPaw through a shared workspace, chat surface, and capability control plane, while each harness retains its own models, execution loop, and permission system."
+      "channels": {
+        "title": "Channel plugins",
+        "desc": "Official channels other than Console run as plugins. Existing settings are preserved, and each channel starts only when enabled."
       },
-      "browserUse": {
-        "title": "Browser-use",
-        "desc": "Drive a real browser to open pages, read content, click controls, and fill forms. Use a standalone browser or connect to your signed-in Chrome, with sign-in and verification steps handed back to you."
+      "memory": {
+        "title": "Image memory and tags",
+        "desc": "Opt in to image memory and automatic tagging, then browse memory files by tag."
       },
-      "computerUse": {
-        "title": "Computer-use",
-        "desc": "Let agents operate approved desktop applications on Windows and macOS by inspecting windows, clicking, typing, scrolling, and dragging, while per-app authorization and human takeover keep you in control."
-      },
-      "checkpoint": {
-        "title": "Workspace Recovery",
-        "desc": "Checkpoint saves conversation state and can optionally include long-term memory and selected workspace files. Preview changes before restoring the right timeline without rewriting your project’s Git history."
-      },
-      "scroll": {
-        "title": "Long Task Continuation",
-        "desc": "QwenPaw Scroll preserves the complete interaction trail as a durable, searchable record, enabling agents to recover evidence, maintain task state, and keep moving through very long conversations."
+      "console": {
+        "title": "A simpler console",
+        "desc": "Customize your sidebar navigation. Model management is now separate from agent runtime settings, making both easier to find."
       }
     }
   },
@@ -247,7 +241,8 @@
       "blog": "Blog",
       "changelog": "Changelog",
       "termsOfService": "Terms of Service",
-      "privacyPolicy": "Privacy Policy"
+      "privacyPolicy": "Privacy Policy",
+      "usagePolicy": "Usage Policy"
     },
     "social": {
       "x": "X",
@@ -303,10 +298,14 @@
     "intro": "Introduction",
     "quickstart": "Quick start",
     "desktop": "Desktop App",
+    "mobile": "Mobile Web App",
     "demo": "Feature Demos",
     "console": "Console",
+    "mailbox": "Mailbox Management",
     "tui": "Terminal UI",
     "multiAgent": "Multi-Agent",
+    "import": "Import",
+    "advisorMode": "Advisor Mode",
     "models": "Models",
     "channels": "Channels",
     "skills": "Skills",
@@ -330,6 +329,7 @@
     "cli": "CLI",
     "plugins": "Plugin System",
     "pluginsMigration": "Plugin Migration Guide",
+    "hub": "QwenPaw Hub Deployment and Management",
     "architecture": "Architecture",
     "faq": "FAQ",
     "apiTutorial": "RESTful API",
@@ -342,6 +342,7 @@
     "groupBrowserDesktop": "Browser & Desktop",
     "groupAgent": "Agent",
     "groupSettings": "Settings",
+    "groupHub": "Hub Deployment and Management",
     "groupPractice": "Practice",
     "groupOthers": "Others",
     "toggleSidebar": "Toggle sidebar",
@@ -511,6 +512,7 @@
   "downloads": {
     "title": "Downloads",
     "subtitle": "Get QwenPaw installers, tools, and resources",
+    "openSourceNotice": "Downloads are builds of the <repo>QwenPaw open-source project</repo>, licensed under Apache License 2.0.",
     "loading": "Loading...",
     "emptyTitle": "No downloads available yet",
     "emptyDesc": "Desktop builds are in progress. Please check back later.",
