@@ -74,4 +74,10 @@
   &[data-at-max="true"]::after {
     border-color: var(--app-accent);
   }
+
+  /* 氛围积雪开启：只隐藏握把的视觉，条带仍可命中、仍可拖拽高度。
+     积雪与滚雪球的光标都落在 sender 顶边上方，握把骑在顶边上会与它们视觉重合。 */
+  &[data-ambient="on"]::after {
+    opacity: 0;
+  }
 }

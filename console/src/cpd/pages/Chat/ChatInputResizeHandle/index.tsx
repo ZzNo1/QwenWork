@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useAmbientStore } from "../AmbientSnow/stores/ambientStore";
 import styles from "./index.module.less";
 
 interface ChatInputResizeHandleProps {
@@ -13,8 +14,13 @@ interface ChatInputResizeHandleProps {
   onReachMaxChange?: (atMax: boolean) => void;
 }
 
-/** 查找 SDK sender 根元素（class 含 "sender" 且含 "qwenpaw" 且包含 textarea 的容器） */
-function findSenderRoot(): HTMLElement | null {
+/**
+ * 查找 SDK sender 根元素（class 含 "sender" 且含 "qwenpaw" 且包含 textarea 的容器）。
+ *
+ * 导出供 AmbientSnow 的 surface 采样器复用同一份 DOM 契约：SDK 升级改了类名时
+ * 只改这一处，避免两个模块各自漂移。
+ */
+export function findSenderRoot(): HTMLElement | null {
   const candidates = document.querySelectorAll<HTMLElement>(
     '[class*="sender"][class*="qwenpaw"]',
   );
@@ -46,6 +52,9 @@ export function ChatInputResizeHandle({
 }: ChatInputResizeHandleProps) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [hovering, setHovering] = useState(false);
+  // 氛围积雪开启时只隐藏握把的视觉（条带仍在、仍可拖拽高度）：
+  // 积雪与滚雪球的光标都落在顶边上方，握把骑在顶边上会与它们视觉重合
+  const ambientOn = useAmbientStore((state) => state.enabled);
   const lastReachedRef = useRef<boolean>(false);
   // 拖拽进行中的全局副作用清理函数（document 监听器 / body 样式 /
   // dragging class）。存入 ref 是为组件 unmount 的兜底清理：若拖拽进行
@@ -191,6 +200,7 @@ export function ChatInputResizeHandle({
     <div
       className={`${styles.resizeHandle} qwenpaw-resize-handle`}
       data-hovering={hovering ? "true" : "false"}
+      data-ambient={ambientOn ? "on" : "off"}
       data-at-max={atMaxHeight ? "true" : "false"}
       onDoubleClick={onDoubleClick}
       onMouseDown={onMouseDown}

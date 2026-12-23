@@ -1,3 +1,12 @@
+/**
+ * pages/Chat/index.tsx — Chat 页面容器（路由挂载点 / SSE 管线 / 分享模式入口）。
+ *
+ * 变更记录：
+ * - [WorkBuddy|2026-10-24] 原因：R1 i18n 命名空间残留修复 概述：分享入口 share.historyLoadFailed 改用 cpd.share.historyLoadFailed（与 chat.historyLoadFailed 语义区分；新增 locales key）
+ * - [WorkBuddy|2026-10-23] 原因：其他功能代码按规约迁入 cpd 隔离区 概述：输入框拖拽句柄 / 技能命令按钮 / 首挂载新建会话 hook 的 import 改指向 @/cpd（仅接线点）
+ * - [WorkBuddy|2026-10-22] 原因：share / block 功能迁入 cpd 隔离区 概述：分享面板与耗时模块 import 改指向 @/cpd，i18n key 迁 cpd.share.*（仅接线点，逻辑零改动）
+ * - [WorkBuddy|2026-10-22] 原因：块级折叠耗时 + 分享入口竞态修复（此前任务） 概述：SSE 旁路 payload 改 heartbeat、markActivityStarted 锚定 live 时钟、block_duration ownership 校验；enterShareMode 接入 pickRoundId / historyResolved 拦截 / shareChatId 兜底（本次 cpd 迁移补记留痕）
+ */
 import { ChatSessionActivation } from "./components/ChatSessionActivation";
 import {
   ChatSessionTransition,
@@ -95,6 +104,9 @@ import { toChatThemeHex } from "@/utils/chatThemeColor";
 import ChatActionGroup from "./components/ChatActionGroup";
 // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能自开发分支移植 概述：手柄组件 import 指向 cpd 隔离区（接线点，逻辑零改动）
 import { ChatInputResizeHandle } from "@/cpd/pages/Chat/ChatInputResizeHandle";
+// [ZzNo1|2026-12-14] 原因：页面挂载 cpd 节日氛围层（审批人：焦笑，2026-12-14）
+// 概述：白名单第 2 类「页面挂载」接线，仅新增 import
+import AmbientSnowLayer from "@/cpd/pages/Chat/AmbientSnow";
 import ContextUsageIndicator from "./components/ContextUsageIndicator";
 import { wrapChatResponseUsageStream } from "./turnUsage";
 import { wrapReplayFastForward } from "./replayFastForward";
@@ -3590,6 +3602,9 @@ export default function ChatPage() {
 
   const compactSender = filesDrawerState.kind === "workspace";
   const chatMessagesAreaRef = useRef<HTMLDivElement>(null);
+  // [ZzNo1|2026-12-14] 原因：节日氛围层画布需要聊天主区的 ref（审批人：焦笑，2026-12-14）
+  // 概述：把 ref 交给 cpd 氛围层做坐标容器，避免运行时 querySelector CSS Modules 哈希类名
+  const chatMainAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const root = chatMessagesAreaRef.current;
@@ -3620,6 +3635,7 @@ export default function ChatPage() {
 
   const options = useMemo(() => {
     const i18nConfig = getDefaultConfig(t);
+
     const hostCommands: CommandSuggestion[] = [
       {
         command: "/new",
@@ -3683,6 +3699,7 @@ export default function ChatPage() {
         value: skill.name,
         description: "",
       }));
+
     const handleBeforeSubmit = async (
       data: IAgentScopeRuntimeWebUIInputData,
     ): Promise<boolean | IAgentScopeRuntimeWebUISenderBeforeSubmitResult> => {
@@ -4672,7 +4689,11 @@ export default function ChatPage() {
         onClickCapture={handleInternalFileLink}
       >
         {/* Main chat area */}
-        <div className={styles.chatMainArea}>
+        <div ref={chatMainAreaRef} className={styles.chatMainArea}>
+          {/* [ZzNo1|2026-12-14] 原因：挂载 cpd 节日氛围层（审批人：焦笑，2026-12-14）
+              概述：在聊天主区内新增一个 cpd 节点，不改 SDK、不改聊天逻辑；
+              氛围层任何异常只会让自身消失（ErrorBoundary + 运行时熄火） */}
+          <AmbientSnowLayer containerRef={chatMainAreaRef} isDark={isDark} />
           <div
             ref={chatMessagesAreaRef}
             className={

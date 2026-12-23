@@ -4050,6 +4050,7 @@
     "prompt1": "Let's start a new journey!",
     "prompt2": "Can you tell me what skills you have?",
     "inputPlaceholder": "\"↑↓\" for message navigation · \"/\" for quick commands",
+    "inputPlaceholderMaxHeight": "Max height reached · \"/\" for quick commands · \"Shift + Enter\" for newline",
     "emptyOutputError": "The assistant returned an empty response.",
     "commands": {
       "clear": {
@@ -5812,6 +5813,54 @@
       "importSuccess": "Local folder imported",
       "importFailed": "Failed to import local folder",
       "importing": "Copying folder. Please wait"
+    },
+    "ambient": {
+      "toggleOn": "Turn on holiday ambience",
+      "toggleOff": "Turn off holiday ambience",
+      "hint": "Snow and frost are decoration only — turn them off anytime",
+      "intensity": {
+        "light": "Light snow",
+        "standard": "Heavy snow"
+      },
+      "menu": {
+        "title": "Holiday ambience",
+        "enabled": "Ambience",
+        "intensity": "Weather"
+      },
+      "pack": {
+        "winter": "Winter",
+        "newYear": "New Year",
+        "springFestival": "Spring Festival"
+      }
+    },
+    "share": {
+      "title": "Share",
+      "selectAll": "Select all",
+      "toZhaohu": "Share to Zhaohu",
+      "copyLink": "Copy link",
+      "openInBrowser": "Open in browser",
+      "selectAtLeastOne": "Select at least one round or check an artifact",
+      "scopeNone": "Nothing selected to share",
+      "scopeRounds": "Sharing {{n}} round(s)",
+      "scopeRoundsFiles": "Sharing {{n}} round(s) + {{m}} artifact(s)",
+      "scopeFilesOnly": "Sharing {{m}} artifact(s) only",
+      "scopeOverLimit": "Selected content exceeds the size limit",
+      "sizeExceeded": "Selected content exceeds the size limit (single file ≤ {{single}}, total ≤ {{total}})",
+      "fileSize": "Files {{size}} / {{limit}}",
+      "limitHint": "Single file ≤ {{single}}, total ≤ {{total}}",
+      "fileTooLarge": "Exceeds the single-file limit",
+      "downloadLinkCopiedZhaohu": "Archive download link copied — you can now paste it into a Zhaohu conversation",
+      "createFailed": "Share creation failed",
+      "linkCopiedZhaohu": "Share link copied — you can now paste it into a Zhaohu conversation",
+      "expiry": "Validity",
+      "expiry7d": "7 days",
+      "expiry15d": "15 days",
+      "expiry30d": "30 days",
+      "sectionMessageFiles": "Message files",
+      "sectionArtifacts": "Session artifacts",
+      "compactedNotice": "This conversation's context has been compacted. Only the recent visible rounds are shown and included in this share; earlier content is not available.",
+      "historyLoadFailed": "History messages failed to load; round-based sharing is temporarily unavailable. Please retry shortly.",
+      "pendingRoundsExcluded": "{{n}} round(s) have not finished saving and cannot be shared yet."
     }
   }
 }
