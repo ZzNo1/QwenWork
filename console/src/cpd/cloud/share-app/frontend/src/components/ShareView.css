@@ -1,0 +1,326 @@
+/* QwenPal 分享对话页 — 页面布局与页头
+   对齐 docs/share-conversation-page-style-guide.md §2 / §3.1。
+   渐变背景 + 自适应居中白卡 + 右侧成果物面板（240，sticky）。
+   主卡自适应占满，左右留白 140px（超大屏上限 1680 避免消息行过长）。 */
+
+.share-page {
+  min-height: 100vh;
+  background: var(--bg-gradient);
+  /* 上 padding 为 0：推广横幅贴顶吸附（sticky），下 64 */
+  padding: 0 140px 64px;
+  box-sizing: border-box;
+}
+
+/* 布局容器：主卡自适应(1fr) + 面板固定(240)，整体居中 */
+.share-layout {
+  max-width: 1680px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 24px;
+  align-items: start;
+}
+
+/* 无文件成果物时成果物面板仍展示空态占位（保持右侧占位与整体居中），
+   布局无需切列。 */
+
+/* 主内容卡片 */
+.share-card {
+  width: 100%;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* 页头：适当缩小（原 40/64/24，标题 32px），给横幅让出视觉重心 */
+.share-header {
+  padding: 28px 48px 20px;
+}
+
+.share-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.share-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 品牌标识：24×24 圆角7，CPD Logo 图片（随页头缩小 28→24） */
+.share-logo {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.share-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.share-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--text-title);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 元信息行：14px #6B7280 */
+.share-meta {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* AI 生成 pill badge（meta 行内） */
+.share-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  margin-left: 4px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.share-ai-badge-icon {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+
+/* 分隔线：高1 #E4E4E4 通栏 */
+.share-divider {
+  height: 1px;
+  background: var(--divider);
+}
+
+/* ---------------------------------------------------------------------------
+ * ClawPartnerDesktop 推广横幅（顶部 announcement bar）
+ * ------------------------------------------------------------------------- */
+
+/* 推广横幅：通栏吸附视口顶部（sticky），白色底 + 底部投影立体感 */
+.promo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  /* 通栏：负 margin 抵消 .share-page 左右 padding，宽度撑满整个视口 */
+  margin: 0 -140px 24px;
+}
+
+.promo-banner-inner {
+  position: relative;
+  /* 上下布局：左侧「大图标 + 标题/描述」，右侧 CTA */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 76px;
+  padding: 14px 24px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(94, 107, 130, 0.10),
+    0 1px 3px rgba(94, 107, 130, 0.06);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.promo-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* 品牌图标：36×36 圆角，CPD Logo 图片，垂直居中 */
+.promo-banner-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  overflow: hidden;
+  object-fit: cover;
+  display: block;
+}
+
+/* 标题 + 描述上下排布 */
+.promo-banner-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.promo-banner-brand {
+  flex-shrink: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-title);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* AI 生成 pill badge */
+.promo-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.promo-badge-icon {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.promo-banner-slogan {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* CTA 按钮：品牌渐变底白字 */
+.promo-banner-cta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--brand-gradient);
+  color: #FFFFFF !important;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none !important;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+  cursor: pointer;
+}
+
+.promo-banner-cta:hover {
+  opacity: 0.85;
+  text-decoration: none !important;
+}
+
+.promo-banner-cta:active {
+  opacity: 0.75;
+}
+
+.promo-banner-cta-arrow {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  transition: transform 0.15s ease;
+}
+
+.promo-banner-cta:hover .promo-banner-cta-arrow {
+  transform: translateX(2px);
+}
+
+/* 窄屏：单列堆叠，主卡在上、侧栏在下（DOM 自然顺序） */
+@media (max-width: 1204px) {
+  .share-page {
+    padding: 0 24px 64px;
+  }
+  .share-layout {
+    max-width: none;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  /* 横幅窄屏适配：通栏负 margin 对应 padding 24px */
+  .promo-banner {
+    margin: 0 -24px 16px;
+  }
+  .promo-banner-inner {
+    min-height: 56px;
+    padding: 10px 16px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .promo-banner-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  .promo-banner-brand {
+    font-size: 15px;
+  }
+  .promo-banner-slogan {
+    display: none;
+  }
+  .promo-banner-left {
+    gap: 10px;
+  }
+}
+
+/* 手机端 */
+@media (max-width: 480px) {
+  .share-page {
+    padding: 0 12px 24px;
+  }
+  .promo-banner {
+    margin: 0 -12px 16px;
+  }
+  .promo-banner-inner {
+    padding: 8px 12px;
+  }
+  .promo-banner-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+  .promo-banner-brand {
+    font-size: 13px;
+  }
+  .promo-banner-cta {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+

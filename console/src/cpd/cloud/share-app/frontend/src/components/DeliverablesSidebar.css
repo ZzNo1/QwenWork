@@ -1,0 +1,180 @@
+/* QwenPal 分享对话页 — 成果物面板（右侧悬浮）
+   对齐 docs/share-conversation-page-style-guide.md §3.3。 */
+
+.deliverables-panel {
+  width: 240px;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  padding: 20px;
+  box-sizing: border-box;
+  /* grid 子项：随主卡滚动自然对齐；吸顶偏移需容纳推广横幅（08-24 上下布局后高约 76） */
+  position: sticky;
+  top: 96px;
+  align-self: start;
+}
+
+.deliverables-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.deliverables-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.deliverables-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-title);
+  white-space: nowrap;
+}
+
+.deliverables-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.deliverables-download-all {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--round-btn-bg);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.deliverables-download-all:hover {
+  opacity: 0.85;
+  text-decoration: none;
+}
+
+.deliverables-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 文件行 */
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--panel-row-bg);
+  border: 1px solid var(--panel-row-border);
+  cursor: pointer;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.file-row:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.file-row-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  line-height: 0;
+}
+
+.file-row-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row-tag {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.deliverables-footer {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+
+/* 空态：文件数为 0 时显示 */
+.deliverables-empty {
+  margin-top: 8px;
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-subtle);
+  background: var(--panel-row-bg);
+  border: 1px dashed var(--panel-row-border);
+  border-radius: 10px;
+}
+
+/* 窄屏（<1204，与 ShareView.css 断点一致）：面板折叠为顶部横向摘要条 */
+@media (max-width: 1204px) {
+  .deliverables-panel {
+    width: 100%;
+    position: static;
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .deliverables-header {
+    margin-bottom: 12px;
+  }
+  /* 文件行横向滚动 */
+  .deliverables-list {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .file-row {
+    flex: 0 0 auto;
+    width: 200px;
+    height: 40px;
+  }
+  .deliverables-footer {
+    display: none;
+  }
+  .deliverables-empty {
+    padding: 16px 8px;
+  }
+}

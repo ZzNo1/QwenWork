@@ -1040,3 +1040,89 @@ async def delete_chat(
             [(chat.session_id, chat.user_id, chat.channel)],
         )
     return {"deleted": True}
+
+
+# ----- File tracker endpoints -----
+
+
+class FileTrackerProductOut(BaseModel):
+    """A file product (de-duplicated by file path)."""
+
+    file_path: str
+    first_op: str
+    last_op: str
+    session_id: str
+    first_at: float
+    last_at: float
+
+
+class FileTrackerChangeOut(BaseModel):
+    """A single file change operation."""
+
+    file_path: str
+    op: str
+    session_id: str
+    timestamp: float
+    add_lines: int
+    del_lines: int
+
+
+class FileSummaryResponse(BaseModel):
+    """Session-scoped file product / change summary for a chat."""
+
+    products: list[FileTrackerProductOut] = Field(default_factory=list)
+    changes: list[FileTrackerChangeOut] = Field(default_factory=list)
+
+
+# [WorkBuddy|2026-10-22] 原因：分享功能成果物面板数据源（此前任务） 概述：新增 GET /{chat_id}/file-summary（文件产物/变更汇总，兼容 chat UUID 与裸 session id）
+@router.get("/{chat_id}/file-summary", response_model=FileSummaryResponse)
+async def get_file_summary(
+    chat_id: str,
+    request: Request,
+    mgr: ChatManager = Depends(get_chat_manager),
+) -> FileSummaryResponse:
+    """Return file products and changes tracked for a chat/session.
+
+    ``chat_id`` may be either:
+
+    1. A bare session id (``<timestamp>-<random>``): the same id that is used
+       as the tracker file suffix (``<agent_id>_<session_id>.json``). This is the
+       fast path and works across restarts.
+    2. A chat UUID (``ChatSpec.id``): the value the frontend currently passes
+       in the URL. ``get_file_summary_for_chat`` resolves it to the bare
+       ``session_id`` via the chat registry.
+
+    The ``X-Agent-Id`` request header carries the agent identity (e.g.
+    ``study_agent_01``). It is forwarded as ``user_id`` so the read path uses the
+    same storage partition the agent wrote under, instead of the hardcoded
+    ``default``.
+    """
+    from .file_tracker import get_file_summary_for_chat
+
+    agent_id = request.headers.get("X-Agent-Id")
+    logger.info(
+        "[file_tracker] GET /%s/file-summary agent=%s",
+        chat_id,
+        agent_id,
+    )
+    state = await get_file_summary_for_chat(
+        chat_id, chat_manager=mgr, user_id=agent_id
+    )
+    if state is None:
+        logger.info("[file_tracker] /%s/file-summary -> empty", chat_id)
+        return FileSummaryResponse(products=[], changes=[])
+    logger.info(
+        "[file_tracker] /%s/file-summary -> products=%d changes=%d",
+        chat_id,
+        len(state.products),
+        len(state.changes),
+    )
+    return FileSummaryResponse(
+        products=[
+            FileTrackerProductOut(**p.model_dump())
+            for p in state.products.values()
+        ],
+        changes=[
+            FileTrackerChangeOut(**c.model_dump()) for c in state.changes
+        ],
+    )

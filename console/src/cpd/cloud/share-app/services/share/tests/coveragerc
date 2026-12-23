@@ -1,0 +1,12 @@
+# Coverage config for services/share (Phase 3.4 test coverage).
+# Excludes the standalone verification script (not feature code) and
+# the tests directory itself.
+[run]
+source = services.share
+omit =
+    */_verify_3_3.py
+    */tests/*
+    */__pycache__/*
+
+[report]
+show_missing = true

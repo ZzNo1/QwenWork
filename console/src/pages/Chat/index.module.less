@@ -1,4 +1,7 @@
 /* Chat page root layout */
+/* 变更记录：
+ * - [WorkBuddy|2026-10-22] 原因：分享功能挂载于 Chat 页（此前任务） 概述：新增 webUIHidden / webUIVisible / shareBarWrapper 等分享模式布局样式（本次 cpd 迁移补记留痕）
+ */
 .chatPageRoot {
   height: 100%;
   width: 100%;
@@ -795,4 +798,41 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* WebUI 始终挂载，分享模式下用 absolute + opacity:0 隐藏。
+   保持 SDK 内部状态（消息列表、滚动位置、流式连接）不丢失，
+   退出分享模式时无需重新加载，消除闪烁。
+   position:absolute 使其脱离文档流，让 ShareConversationList 独占滚动区域。 */
+.webUIHidden {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  z-index: 0;
+}
+
+.webUIVisible {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Share channel bar — normal flow element at the bottom of chatMainArea.
+   960px wide, centered, 16px above the bottom. */
+.shareBarWrapper {
+  flex-shrink: 0;
+  width: 960px;
+  max-width: calc(100% - 32px);
+  margin: 0 auto 16px;
+  z-index: 100;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  box-shadow: var(--app-shadow-md);
+  border-radius: 12px;
+  overflow: hidden;
 }

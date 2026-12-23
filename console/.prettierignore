@@ -13,3 +13,8 @@ node_modules/
 coverage/
 .vscode/
 .idea/
+
+# [WorkBuddy|2026-10-22] 原因：cpd 云端分享服务迁移（src/cpd/cloud/share-app 为独立 TS/Python 工程，自带格式化基线）
+# 概述：忽略 src/cpd/cloud，防止 console prettier 检查误扫独立工程
+# ⚠️ 强调：后续云端分享服务拆分为独立项目时，需回收此 ignore 配置
+src/cpd/cloud/

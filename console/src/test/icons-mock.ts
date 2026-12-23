@@ -15,6 +15,7 @@ export const SparkDownLine = makeIcon("SparkDownLine");
 export const SparkUpLine = makeIcon("SparkUpLine");
 export const SparkCopyLine = makeIcon("SparkCopyLine");
 export const SparkAttachmentLine = makeIcon("SparkAttachmentLine");
+export const SparkShareLine = makeIcon("SparkShareLine");
 export const SparkNewChatFill = makeIcon("SparkNewChatFill");
 export const SparkNewChatLine = makeIcon("SparkNewChatLine");
 export const SparkHistoryLine = makeIcon("SparkHistoryLine");

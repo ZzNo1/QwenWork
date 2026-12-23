@@ -83,6 +83,8 @@ def create_agent_scoped_router() -> APIRouter:
     from .plugins import router as plugins_router
     from .checkpoints import router as checkpoints_router
     from .portability_imports import portability_import_router
+    # [WorkBuddy|2026-10-22] 原因：分享功能路由注册 概述：挂载 share_router 至 /agents/{agentId}/shares/*
+    from .share import router as share_router
 
     router = APIRouter(prefix="/agents/{agentId}", tags=["agent-scoped"])
 
@@ -92,6 +94,7 @@ def create_agent_scoped_router() -> APIRouter:
     # /agents/{agentId}/config/* -> config_router (channels, heartbeat)
     # /agents/{agentId}/cron/* -> cron_router
     # /agents/{agentId}/mcp/* -> mcp_router
+    # /agents/{agentId}/shares/* -> share_router
     # /agents/{agentId}/skills/* -> skills_router
     # /agents/{agentId}/tools/* -> tools_router
     # /agents/{agentId}/workspace/* -> workspace_router
@@ -101,6 +104,8 @@ def create_agent_scoped_router() -> APIRouter:
     router.include_router(cron_router)
     router.include_router(mcp_oauth_router)
     router.include_router(mcp_router)
+    # [WorkBuddy|2026-10-22] 原因：分享功能路由注册（同上） 概述：注册 share_router
+    router.include_router(share_router)
     router.include_router(skills_router)
     router.include_router(tools_router)
     router.include_router(workspace_router)

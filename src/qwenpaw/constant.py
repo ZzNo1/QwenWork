@@ -79,6 +79,14 @@ CUSTOM_AGENT_STARTUP_CONCURRENCY = EnvVarLoader.get_int(
 )
 
 
+# [WorkBuddy|2026-10-22] 原因：分享功能云端中转配置 概述：新增 SHARE_RELAY_URL / SHARE_API_KEY 环境变量（RELAY_URL 为空时 ShareClient 走 mock 模式）
+# Conversation sharing — cloud relay service URL + API key.
+# When RELAY_URL is empty, ShareClient runs in mock mode (Phase 1 compat).
+# Set both to enable real HTTP calls to console/src/cpd/cloud/share-app/services/ (Phase 3.1+).
+SHARE_RELAY_URL = EnvVarLoader.get_str("QWENPAW_SHARE_RELAY_URL", "")
+SHARE_API_KEY = EnvVarLoader.get_str("QWENPAW_SHARE_API_KEY", "")
+
+
 # WORKING_DIR priority:
 # 1. QWENPAW_WORKING_DIR env var is set → use it
 # 2. ~/.copaw exists (legacy installation) → use it as-is

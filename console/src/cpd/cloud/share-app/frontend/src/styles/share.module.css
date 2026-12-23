@@ -1,0 +1,144 @@
+/* QwenPal 分享对话页 — 消息气泡布局
+   对齐 docs/share-conversation-page-style-guide.md §3.2。
+   用户气泡：浅紫底 + 深字；AI：首行头像 + 应用名，内容平铺不用气泡卡。 */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  padding: 32px 64px 48px;
+  box-sizing: border-box;
+}
+
+/* round block — container only, no visual styling (messages flow continuously) */
+.roundBlock {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* 仅文件分享：主区空态提示卡 */
+.filesOnlyNotice {
+  padding: 28px 24px;
+  border: 1px dashed var(--border-light, #e4e4e4);
+  border-radius: 16px;
+  background: var(--panel-row-bg, rgba(0, 0, 0, 0.02));
+  color: var(--text-muted, #6b7280);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.roundInner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* bubble container */
+.bubble {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.bubbleUser {
+  justify-content: flex-end;
+}
+
+.bubbleAssistant {
+  justify-content: flex-start;
+  /* AI 回复不用气泡：首行（头像+名称）与内容纵向堆叠 */
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+/* AI 首行：头像 + 应用名称 */
+.assistantHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.assistantName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-title);
+  line-height: 1;
+}
+
+/* assistant avatar (left side) — 36×36 圆形，CPD Logo 图片 */
+.avatar {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0;
+  background: transparent;
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* bubble content */
+.bubbleContent {
+  position: relative;
+  min-width: 0;
+  border-radius: 12px;
+  padding: 16px 12px;
+  line-height: 1.6;
+  font-size: 15px;
+  word-break: break-word;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 100%;
+}
+
+/* 用户气泡：浅紫底 rgb(224,222,255) + 深字（按用户视觉反馈优化） */
+.bubbleUser .bubbleContent {
+  background: rgb(224, 222, 255);
+  color: var(--text-body);
+  box-shadow: var(--shadow-soft);
+}
+
+/* AI 内容区：不用气泡卡——无背景/描边/阴影，内容直接平铺 */
+.bubbleAssistant .bubbleContent {
+  background: transparent;
+  color: var(--text-body);
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  max-width: 100%;
+}
+
+/* role label (small hint above bubble) */
+.roleLabel {
+  font-size: 12px;
+  color: var(--text-subtle);
+  margin-bottom: 2px;
+}
+
+/* notice (expired / pending) */
+.notice {
+  max-width: 600px;
+  margin: 60px auto;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 15px;
+  padding: 0 16px;
+}

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="{{ 'dark-mode' if share.theme == 'dark' else '' }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ og_description }}">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="{{ og_url }}">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="/static/share-app/favicon.svg">
+  <title>{{ og_title }}</title>
+  {% if bundle_css %}
+  <link rel="stylesheet" href="{{ bundle_css }}">
+  {% endif %}
+  <style>
+    /* Page chrome only — message rendering is owned by the React SPA. */
+    :root {
+      --bg: #f7f7f9;
+      --fg: #1f2328;
+      --muted: #656d76;
+      --border: #d0d7de;
+    }
+    html.dark-mode {
+      --bg: #0d1117;
+      --fg: #e6edf3;
+      --muted: #8b949e;
+      --border: #30363d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+    }
+    /* SSR fallback shown until the React SPA hydrates. */
+    .ssr-fallback {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+    .ssr-fallback h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+    .ssr-fallback p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    /* SSR 文件链接列表（无 JS 时文件仍可见） */
+    .ssr-files {
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .ssr-files li {
+      margin: 6px 0;
+    }
+    .ssr-files a {
+      color: #6366f1;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .ssr-files a:hover {
+      text-decoration: underline;
+    }
+    /* Expired / pending notices (also used when bundle is missing). */
+    .notice {
+      max-width: 600px;
+      margin: 60px auto;
+      text-align: center;
+      color: var(--muted);
+      font-size: 15px;
+      padding: 0 16px;
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    {% if mode == "expired" %}
+      <div class="notice">该分享已过期，无法访问。</div>
+    {% elif mode == "pending" %}
+      <div class="notice">分享内容正在上传中，请稍后刷新。</div>
+    {% elif mode == "failed" %}
+      <div class="notice">分享创建失败，请重新发起分享。</div>
+    {% else %}
+      <div class="ssr-fallback">
+        <h1>{{ og_title }}</h1>
+        <p>{{ og_description }}</p>
+        {% if share.file_index %}
+        <ul class="ssr-files">
+          {% for f in share.file_index %}
+          <li><a href="{{ f.download_url }}">{{ f.original_name }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <p style="color: #8c959f; font-size: 13px;">正在加载...</p>
+      </div>
+    {% endif %}
+  </div>
+  <script id="__SHARE_DATA__" type="application/json">{{ share_data | tojson }}</script>
+  {% if bundle_script %}
+  <script type="module" src="{{ bundle_script }}"></script>
+  {% endif %}
+  <noscript>该分享需要启用 JavaScript 才能查看。</noscript>
+</body>
+</html>

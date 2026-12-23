@@ -154,6 +154,23 @@ def _is_synthetic_user_message(msg: Msg) -> bool:
     )
 
 
+# [WorkBuddy|2026-10-22] 原因：压缩会话分享缺口修复（此前任务） 概述：新增 is_scroll_memory_message / is_model_only_message 公开判定，供分享链路过滤 Scroll/visual 占位与 synthetic user 消息
+def is_scroll_memory_message(msg: Msg) -> bool:
+    """Public wrapper: model-only Scroll context message (not transcript)."""
+    return _is_scroll_memory_placeholder(msg)
+
+
+def is_model_only_message(msg: Msg) -> bool:
+    """Whether *msg* is model-only context that must not be shared/rendered.
+
+    Covers Scroll's compressed-context placeholder, visual-compression
+    placeholders, and runtime-injected continuation/rubric user stubs.
+    """
+    return _is_scroll_memory_placeholder(msg) or _is_synthetic_user_message(
+        msg
+    )
+
+
 def parse_legacy_memory_state(
     memory_raw: dict,
 ) -> tuple[List[Msg], str]:

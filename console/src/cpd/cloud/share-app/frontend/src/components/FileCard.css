@@ -1,0 +1,61 @@
+/* QwenPal 分享对话页 — 消息流内文件引用卡
+   上传文件在消息流中渲染为轻量引用卡（图标 + 文件名 + 预览），点击打开预览弹窗。 */
+
+.file-ref-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--border-light);
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.file-ref-card:hover {
+  border-color: var(--accent);
+}
+
+.file-ref-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  line-height: 0;
+}
+
+.file-ref-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.file-ref-name {
+  font-size: 13px;
+  color: var(--text-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-ref-size {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.file-ref-open {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 500;
+}

@@ -1,0 +1,236 @@
+/* QwenPal 分享对话页 — 全局样式与设计 Token
+   依据 docs/share-conversation-page-style-guide.md 一比一还原。
+   主题：亮色 / 浅蓝紫渐变背景 / Indigo→Violet 主色。
+   字体：回退 system-ui / monospace（暂不引入 Inter / JetBrains Mono）。 */
+
+:root {
+  /* 背景 */
+  --bg-gradient: linear-gradient(90deg, #F0F5FF 0%, #FAF5FF 100%);
+  --surface: #FFFFFF;
+
+  /* 主色 / 品牌渐变（Indigo → Violet） */
+  --brand-indigo: #818CFF;
+  --brand-violet: #A78BF7;
+  --brand-gradient: linear-gradient(90deg, #818CFF 0%, #A78BF7 100%);
+  --accent: #6366F1;
+  --accent-soft: #F0F5FF;
+
+  /* 文本 */
+  --text-title: #111827;
+  --text-body: #1F2937;
+  --text-muted: #6B7280;
+  --text-subtle: #9CA3AF;
+
+  /* 描边 / 分隔 */
+  --border-light: #E6E7ED;
+  --divider: #E4E4E4;
+  --panel-row-border: #EBEDF2;
+
+  /* 卡片 / 气泡 */
+  --ai-card-bg: #FAFAFC;
+  --panel-row-bg: #FDFDFF;
+  --round-btn-bg: #F9FAFF;
+
+  /* 代码块（消息内嵌） */
+  --code-bg: #1F2A37;
+  --code-text: #E5E7EB;
+
+  /* 代码预览弹窗（深色编辑器） */
+  --code-editor-bg: #0F172A;
+  --code-tab-bg: #1E293B;
+  --code-js-dot: #F5B52A;
+  --code-copy-btn: #283241;
+  --code-copy-icon: #94A3B8;
+  --code-filename: #E2E8F0;
+
+  /* 文档预览底 */
+  --doc-stage-bg: #EDF1F7;
+  --doc-page-title: #111827;
+  --doc-line: #EBEDF2;
+
+  /* 文件类型色标 */
+  --file-md: #9945F5; --file-md-bg: #F2EFFF; --file-md-text: #7C3AED;
+  --file-js: #F5A624; --file-js-bg: #FFF5E3; --file-js-text: #B45309;
+  --file-py: #3B82F5; --file-py-bg: #EDF2FF; --file-py-text: #2563EB;
+  --file-doc: #2663EB; --file-doc-bg: #EDF2FF; --file-doc-text: #2563EB;
+  --file-pdf: #F04545; --file-pdf-bg: #FFEDED; --file-pdf-text: #DC2626;
+  --file-img: #0FBA7D; --file-img-bg: #E6FFF2; --file-img-text: #059669;
+  --file-txt: #64748B; --file-txt-bg: #F1F5F9; --file-txt-text: #475569;
+  --file-xls: #16A34A; --file-xls-bg: #E7F9EE; --file-xls-text: #15803D;
+  --file-ppt: #F97316; --file-ppt-bg: #FFF1E6; --file-ppt-text: #C2410C;
+
+  /* AI 头像 */
+  --avatar-bg: #FF8C33;
+
+  /* 遮罩 */
+  --backdrop: rgba(15, 23, 42, 0.45);
+
+  /* 阴影 */
+  --shadow-card: 0 12px 40px rgba(94, 107, 130, 0.08);
+  --shadow-soft: 0 2px 8px rgba(94, 107, 130, 0.06);
+  --shadow-modal: 0 24px 80px rgba(0, 0, 0, 0.20);
+  --shadow-page: 0 8px 16px rgba(94, 107, 130, 0.12);
+
+  /* 字体回退 */
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Consolas", "Courier New", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  background: var(--surface);
+  color: var(--text-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* ---------------------------------------------------------------------------
+ * Markdown 正文样式（消息内容，对齐规范 §3.2 AI 内容卡）
+ * ------------------------------------------------------------------------- */
+
+.markdown-body {
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: break-word;
+  color: var(--text-body);
+}
+
+.markdown-body > *:first-child {
+  margin-top: 0;
+}
+
+.markdown-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin: 16px 0 8px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-title);
+}
+
+.markdown-body h1 { font-size: 1.5em; }
+.markdown-body h2 { font-size: 1.3em; }
+.markdown-body h3 { font-size: 1.15em; }
+.markdown-body h4 { font-size: 1em; }
+.markdown-body h5 { font-size: 0.9em; }
+.markdown-body h6 { font-size: 0.85em; color: var(--text-muted); }
+
+.markdown-body p {
+  margin: 8px 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+
+.markdown-body li {
+  margin: 4px 0;
+}
+
+.markdown-body li.task-list-item {
+  list-style: none;
+  margin-left: -20px;
+}
+
+.markdown-body li.task-list-item input[type="checkbox"] {
+  margin-right: 6px;
+}
+
+.markdown-body blockquote {
+  margin: 8px 0;
+  padding: 0 12px;
+  border-left: 4px solid var(--border-light);
+  color: var(--text-muted);
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  width: 100%;
+  display: block;
+  overflow-x: auto;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--border-light);
+  padding: 6px 12px;
+  text-align: left;
+}
+
+.markdown-body th {
+  background: var(--ai-card-bg);
+  font-weight: 600;
+}
+
+.markdown-body tr:nth-child(2n) td {
+  background: var(--ai-card-bg);
+}
+
+/* inline code */
+.markdown-body :not(pre) > code {
+  background: rgba(99, 102, 241, 0.08);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 85%;
+  color: var(--accent);
+}
+
+/* block code wrapper（react-syntax-highlighter 自带 <pre>） */
+.markdown-body pre {
+  margin: 8px 0;
+  padding: 0;
+  overflow: auto;
+  border-radius: 10px;
+}
+
+.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-body img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid var(--border-light);
+  margin: 16px 0;
+}
+
+.markdown-body a {
+  color: var(--accent);
+}
+
+/* KaTeX math overflow handling */
+.markdown-body .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}

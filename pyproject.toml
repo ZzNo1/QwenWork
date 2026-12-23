@@ -76,6 +76,12 @@ dependencies = [
     "html2text>=2024.2.26",
     "mcp>=1.28,<2.0",
     "imap-tools>=1.13,<2.0",
+    # Conversation sharing — cloud-side share service (Phase 3/4).
+    # SQLAlchemy 2.x sync ORM (dev SQLite via stdlib pysqlite; prod MySQL
+    # via PyMySQL inside the relay service — no extra driver needed here).
+    "sqlalchemy>=2.0.0",
+    # Jinja2 for share-page SSR templates (services/share/templates/)
+    "jinja2>=3.1.0",
 ]
 
 [project.urls]

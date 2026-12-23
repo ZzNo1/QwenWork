@@ -38,6 +38,7 @@ import {
   Copy,
   Paperclip as SparkAttachmentLine,
   Settings as SettingOutlined,
+    Share2 as SparkShareLine,
 } from "lucide-react";
 import { usePlugins } from "../../plugins/PluginContext";
 import { useTranslation } from "react-i18next";
@@ -72,6 +73,14 @@ import { providerApi } from "../../api/modules/provider";
 import type { ProviderInfo, ModelInfo, SkillSpec } from "../../api/types";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useAgentStore } from "../../stores/agentStore";
+// [WorkBuddy|2026-10-22] 原因：分享功能迁入 cpd 隔离区 概述：分享模式 store / 面板 / 图标 import 改指向 @/cpd（接线点，逻辑零改动）
+import { useShareModeStore } from "@/cpd/stores/shareModeStore";
+import ShareChannelBar from "@/cpd/pages/Chat/Share/ShareChannelBar";
+import ShareConversationList, {
+  buildRounds,
+  isPersistedRound,
+  pickRoundId,
+} from "@/cpd/pages/Chat/Share/ShareConversationList";
 import {
   beginLoopModeSubmission,
   fetchActiveLoopMode,
@@ -1422,6 +1431,23 @@ export default function ChatPage() {
       trigger: null,
     });
   }, [currentSessionFilesScopeKey, dispatchFilesDrawer]);
+  const isShareMode = useShareModeStore((state) => state.isShareMode);
+  const enterShareMode = useShareModeStore((state) => state.enter);
+
+  // 进入分享模式时强制关闭文件抽屉（工作区 / 单文件预览）：分享模式下只允许
+  // 勾选当前会话的消息，若保留抽屉，用户仍可经预览抽屉底部的「展开工作区」
+  // 入口打开工作区文件。仅在进入分享模式那一刻关闭一次，不持续拦截分享模式
+  // 期间的抽屉状态变化。
+  useEffect(() => {
+    if (!isShareMode) return;
+    const drawerState =
+      useFilesSurfaceStore.getState().sessionDrawers[
+        currentSessionFilesScopeKey
+      ];
+    if (drawerState && drawerState.kind !== "closed") {
+      dispatchFilesDrawer({ type: "CLOSE" });
+    }
+  }, [isShareMode, currentSessionFilesScopeKey, dispatchFilesDrawer]);
   const loopAvailableModes = useLoopStore((state) => state.availableModes);
 
   useEffect(() => {
@@ -4593,6 +4619,143 @@ export default function ChatPage() {
               void copyResponse(data);
             },
           },
+          ...(!isShareMode
+            ? [
+                {
+                  icon: (
+                    // [WorkBuddy|2026-10-22] 原因：分享功能 i18n key 迁入 cpd 命名空间 概述：share.title → cpd.share.title（文案不变）
+                    <span title={t("cpd.share.title", "分享")}>
+                      <SparkShareLine />
+                    </span>
+                  ),
+                  // SDK Actions.js 把整 props 传给 actions.list onClick（与
+                  // rightOption 包装成 { data: props.data } 不同），所以这里直接
+                  // 接收 props，cardData 来自 props.data（含 id / output）。
+                  onClick: async (props: { data: Record<string, unknown> }) => {
+                    const cardData = props.data;
+                    const sdkMsgs =
+                      chatRef.current?.messages?.getMessages?.() ?? [];
+                    const cardId = cardData?.id as string | undefined;
+
+                    // 定位点击分享按钮对应的 user 消息在 SDK 消息里的序号
+                    // （第几个 user），用于稍后在 sessionApi 消息里做同序映射。
+                    let targetUserOrdinal = -1;
+                    if (cardId) {
+                      const thisIdx = sdkMsgs.findIndex(
+                        (m) =>
+                          m.role === "assistant" &&
+                          m.cards?.[0]?.data?.id === cardId,
+                      );
+                      if (thisIdx >= 0) {
+                        for (let i = thisIdx - 1; i >= 0; i--) {
+                          if (sdkMsgs[i].role === "user") {
+                            targetUserOrdinal =
+                              sdkMsgs
+                                .slice(0, i + 1)
+                                .filter((m) => m.role === "user").length - 1;
+                            break;
+                          }
+                        }
+                      }
+                    }
+                    if (targetUserOrdinal < 0) {
+                      targetUserOrdinal =
+                        sdkMsgs.filter((m) => m.role === "user").length - 1;
+                    }
+
+                    // 分享模式专用：用 sessionApi 的会话消息（真实 Msg.id 在
+                    // metadata.original_id，pickRoundId 负责解析），而不是 SDK
+                    // 的 uuid 消息 —— 否则后端按 Msg.id 过滤会拒绝创建分享。
+                    // getSession 失败时禁止进入分享模式：SDK 消息没有后端
+                    // Msg.id，按轮次分享必然失败，宁可提示用户稍后重试。
+                    // URL 未携带会话 id 时（新建任务对话后 URL 停在 /chat 的
+                    // 窗口），从 sessionApi 解析当前活跃会话的后端 chat id 兜底。
+                    const shareChatId =
+                      chatId ??
+                      (sessionApi.lastActiveChatId
+                        ? sessionApi.getSessionIdentity(
+                            sessionApi.lastActiveChatId,
+                          ).chatId
+                        : undefined);
+                    let msgs = sdkMsgs;
+                    let historyResolved = false;
+                    try {
+                      if (shareChatId) {
+                        // 0b：强制刷新历史（绕开缓存），尽量拿到已落盘的最新轮次
+                        const session =
+                          await sessionApi.refreshSession(shareChatId);
+                        if (session?.messages?.length) {
+                          msgs = session.messages;
+                          historyResolved = true;
+                        }
+                      }
+                    } catch {
+                      // ignore —— 保持 historyResolved=false，下方统一拦截
+                    }
+                    if (!historyResolved) {
+                      message.warning(
+                        // [WorkBuddy|2026-10-24] 原因：R1 i18n 命名空间残留修复 概述：share.historyLoadFailed → cpd.share.historyLoadFailed（与既有 chat.historyLoadFailed 文案语义不同，新增专用 key，不共用）
+                        t(
+                          "cpd.share.historyLoadFailed",
+                          "历史消息加载失败，暂不能按轮次分享，请稍后重试",
+                        ),
+                      );
+                      return;
+                    }
+
+                    // 在 shareMode 切换之前（WebUI 仍 mounted）一次性算好 rounds
+                    // 塞进 store，这样 ShareConversationList / ShareChannelBar 都
+                    // 从 store 读，绕开 chatRef 在 WebUI 隐藏后被清空的陷阱。
+                    const allRounds = buildRounds(
+                      msgs as Parameters<typeof buildRounds>[0],
+                    );
+                    // 0b：排除尚未落盘的轮次（无后端 original_id），
+                    // 否则后端严格校验会 400 或旧实现静默缺失。
+                    const rounds = allRounds.filter(isPersistedRound);
+                    const droppedCount = allRounds.length - rounds.length;
+                    if (droppedCount > 0) {
+                      message.warning(
+                        t(
+                          "cpd.share.pendingRoundsExcluded",
+                          "有 {{n}} 轮对话尚未保存完成，暂不能分享",
+                          { n: droppedCount },
+                        ),
+                      );
+                    }
+                    if (!rounds.length) return;
+
+                    // 用 user 序号在 sessionApi 消息里定位 defaultRoundId。
+                    // 与 pickRoundId 同口径（original_id 优先），保证滚动
+                    // 锚点与勾选 id 一致。
+                    let defaultRoundId: string | undefined;
+                    if (targetUserOrdinal >= 0) {
+                      const userMsgs = msgs.filter((m) => m.role === "user");
+                      const targetUserMsg = userMsgs[targetUserOrdinal];
+                      if (targetUserMsg) {
+                        defaultRoundId = pickRoundId(
+                          targetUserMsg as Parameters<
+                            typeof pickRoundId
+                          >[0],
+                          String(targetUserOrdinal),
+                        );
+                      }
+                    }
+                    // 点击的轮次若被排除（未落盘），回退到最后一轮已落盘轮次
+                    if (
+                      defaultRoundId &&
+                      !rounds.some((r) => r.id === defaultRoundId)
+                    ) {
+                      defaultRoundId = rounds[rounds.length - 1]?.id;
+                    }
+
+                    enterShareMode(
+                      rounds as Parameters<typeof enterShareMode>[0],
+                      defaultRoundId,
+                    );
+                  },
+                },
+              ]
+            : []),
           {
             render: ({
               data,
@@ -4707,6 +4870,9 @@ export default function ChatPage() {
     sdkSessionAdapter,
     isAgentTransition,
     queueKey,
+    // 分享入口 action：进出分享模式时增删按钮，切会话时目标 chatId 变化
+    isShareMode,
+    enterShareMode,
     // [ZzNo1|2026-12-14] 原因：输入框拖拽高度功能移植 概述：高度/到达上限变化时刷新 placeholder
     inputHeight,
     reachMaxHeight,
@@ -4718,6 +4884,11 @@ export default function ChatPage() {
       : filesDrawerState.kind === "preview"
       ? styles.filesPreviewOpen
       : styles.filesWorkspaceOpen;
+
+  // 分享模式组件统一使用后端真实 chat_id（session → chat 映射后的值）。
+  const shareChatId = chatId
+    ? (sessionApi.getRealIdForSession(chatId) ?? chatId)
+    : null;
 
   return (
     <TerminalDock
@@ -4754,16 +4925,35 @@ export default function ChatPage() {
                     adapter={sdkSessionAdapter}
                     sessionId={chatId}
                   >
-                    <AgentScopeRuntimeWebUI
-                      ref={chatRef}
-                      key={refreshKey}
-                      options={options}
-                    />
+                    {/* WebUI 始终挂载：分享模式下通过 CSS 隐藏（position:absolute +
+                      opacity:0），避免 unmount/remount 导致的重新加载闪烁。
+                      ShareConversationList 作为兄弟元素覆盖在上方。 */}
+                    <div
+                      className={
+                        isShareMode ? styles.webUIHidden : styles.webUIVisible
+                      }
+                    >
+                      <AgentScopeRuntimeWebUI
+                        ref={chatRef}
+                        key={refreshKey}
+                        options={options}
+                      />
+                    </div>
+                    {isShareMode && (
+                      <ShareConversationList chatId={shareChatId} />
+                    )}
                   </ChatSessionTransition>
                 )}
               </RichFileReferenceInputProvider>
             </LongTextPasteProvider>
           </div>
+
+          {/* Share channel bar — shown at the bottom of chatMainArea in share mode */}
+          {isShareMode && (
+            <div className={styles.shareBarWrapper}>
+              <ShareChannelBar chatId={shareChatId} />
+            </div>
+          )}
 
           {/* Rate-limit guidance banner */}
           {usesQwenPawBackend && rateLimitAlternatives.length > 0 && (

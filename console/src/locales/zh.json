@@ -5832,6 +5832,35 @@
       "importSuccess": "本地文件夹导入成功",
       "importFailed": "本地文件夹导入失败",
       "importing": "正在复制文件夹，请稍候"
+    },
+    "share": {
+      "title": "分享",
+      "selectAll": "全选",
+      "toZhaohu": "分享到招乎",
+      "copyLink": "复制链接",
+      "openInBrowser": "浏览器打开",
+      "selectAtLeastOne": "请至少选择一轮对话或勾选一个成果物",
+      "scopeNone": "未选择分享内容",
+      "scopeRounds": "分享 {{n}} 轮对话",
+      "scopeRoundsFiles": "分享 {{n}} 轮对话 + {{m}} 个成果物",
+      "scopeFilesOnly": "仅分享 {{m}} 个成果物",
+      "scopeOverLimit": "分享内容超出大小限制",
+      "sizeExceeded": "分享内容超出大小限制（单文件不超过 {{single}}，总大小不超过 {{total}}）",
+      "fileSize": "文件 {{size}} / {{limit}}",
+      "limitHint": "单文件 ≤ {{single}}，总 ≤ {{total}}",
+      "fileTooLarge": "超过单文件上限",
+      "downloadLinkCopiedZhaohu": "压缩包下载链接已复制，可粘贴到招乎会话",
+      "createFailed": "分享创建失败",
+      "linkCopiedZhaohu": "分享链接已复制，可粘贴到招乎会话",
+      "expiry": "有效期",
+      "expiry7d": "7天",
+      "expiry15d": "15天",
+      "expiry30d": "30天",
+      "sectionMessageFiles": "消息内文件",
+      "sectionArtifacts": "会话产物",
+      "compactedNotice": "该会话的上下文已压缩，这里只显示最近可见的对话；更早的内容不会出现在本次分享中。",
+      "historyLoadFailed": "历史消息加载失败，暂不能按轮次分享，请稍后重试",
+      "pendingRoundsExcluded": "有 {{n}} 轮对话尚未保存完成，暂不能分享"
     }
   }
 }

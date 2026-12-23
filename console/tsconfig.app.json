@@ -26,5 +26,10 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"]
+  // [WorkBuddy|2026-10-22] 原因：cpd 云端分享服务迁移（src/cpd/cloud/share-app 为独立 TS/Python 工程，自带 tsconfig 与依赖树）
+  // 概述：exclude 排除出 console tsc 扫描范围，防止以 console 编译选项误编译独立工程
+  // ⚠️ 强调：后续云端分享服务拆分为独立项目时，需回收此 exclude 配置
+  // ⚠️ 强调：不得借此 exclude 排除 console 自身代码（详见 console/docs/vibe-coding-guide.md §R-C1）
+  "include": ["src"],
+  "exclude": ["src/cpd/cloud"]
 }

@@ -1,0 +1,225 @@
+.shareChannelBar {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px 20px;
+  background: transparent;
+}
+
+/* Left body: the single action row (select-all / channels / expiry) */
+.barBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 单行三列：全选（左） + 分享渠道（中） + 有效期（右） */
+.actionRow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 32px;
+}
+
+.selectAll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--app-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  justify-self: start;
+}
+
+.selectAll .checkbox {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--app-border);
+  border-radius: 3px;
+  background: var(--app-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.selectAll .checkbox.checked {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+.selectAll .checkbox.checked::after {
+  content: "✓";
+  color: var(--app-text-inverse);
+  font-size: 11px;
+  font-weight: bold;
+}
+
+/* 左列：全选 + 分享范围摘要（仅文件分享时提示「仅分享 M 个成果物」） */
+.scopeCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  justify-self: start;
+  min-width: 0;
+}
+
+.scopeHint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--app-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.sizeHint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--app-text-tertiary);
+  white-space: nowrap;
+}
+
+.sizeHintDanger {
+  color: var(--app-error-text);
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--app-border);
+  border-radius: 3px;
+  background: var(--app-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.checkbox.checked {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+.checkbox.checked::after {
+  content: "✓";
+  color: var(--app-text-inverse);
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.expiryPicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  justify-self: end;
+
+  /* Segmented 尺寸与高亮自定义（需求 3 调大 + 选中背景高亮）：
+     不依赖 antd size 档位，统一在此控制整体高度与选中项底色。 */
+  :global(.ant-segmented) {
+    height: 36px;
+  }
+
+  :global(.ant-segmented-group) {
+    height: 100%;
+  }
+
+  :global(.ant-segmented-item) {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+  }
+
+  /* antd 5 选中项可见背景实际由滑动的 thumb 承载（同 SettingsCenter 写法），
+     两处一起覆盖；thumb 默认带阴影，这里用半透明高亮故一并去掉。 */
+  :global(.ant-segmented-item-selected),
+  :global(.ant-segmented-thumb) {
+    background: var(--app-accent-soft) !important;
+    box-shadow: none !important;
+  }
+}
+
+.expiryLabel {
+  font-size: 14px;
+  color: var(--app-text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.channelButtons {
+  display: flex;
+  gap: 32px;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+}
+
+.channelWithLabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.channelBtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--app-fill);
+  color: var(--app-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+  border: none;
+  padding: 0;
+}
+
+.channelBtn:hover {
+  background: var(--app-fill-strong);
+  color: var(--app-text);
+}
+
+.channelBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.channelBtn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.channelLabel {
+  font-size: 11px;
+  color: var(--app-text-tertiary);
+}
+
+.closeBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--app-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 16px;
+  flex-shrink: 0;
+  border: none;
+  padding: 0;
+  align-self: center;
+}
+
+.closeBtn:hover {
+  color: var(--app-text);
+  background: var(--app-fill);
+}
