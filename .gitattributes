@@ -1,6 +1,11 @@
 *.bat text eol=crlf
 scripts/check-channels.sh text eol=lf
 .github/workflows/tests.yml text eol=lf
+
+# [WorkBuddy|2026-10-22] 原因：SSE 回放 fixture 在 Windows 下被 CRLF 破坏（此前任务） 概述：强制 fixtures/*.txt 使用 LF，保住 \n\n 事件边界
+# SSE replay fixtures are loaded via ?raw and split on blank-line (\n\n) event
+# boundaries; CRLF checkout leaves zero boundaries and collapses the stream.
+console/src/pages/Chat/tests/fixtures/*.txt text eol=lf
 plugins/apps/qwenpaw-data/scripts/data-console/patches/console-embed.patch text eol=lf
 plugins/apps/qwenpaw-data/scripts/data-console/paw-bridge.js text eol=lf
 plugins/apps/qwenpaw-data/ui/public/data-console/BUILD_INFO text eol=lf

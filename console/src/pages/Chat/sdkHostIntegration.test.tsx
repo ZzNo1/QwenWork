@@ -990,7 +990,7 @@ describe("ChatPage coverage", () => {
   });
 
   // ── responseParser: turn_usage → null ──────────────────────────────────
-  it("responseParser returns null for turn_usage payload", async () => {
+  it("responseParser returns heartbeat for turn_usage payload", async () => {
     renderWithProviders(<ChatPage />, {
       initialEntries: ["/chat/test-session"],
     });
@@ -1000,7 +1000,8 @@ describe("ChatPage coverage", () => {
       const parsed = capturedOptions.api.responseParser(
         JSON.stringify({ type: "turn_usage", tokens: 1234 }),
       );
-      expect(parsed).toBeNull();
+      // [WorkBuddy|2026-10-23] 原因：块级折叠耗时迁移 概述：旁路 payload 改为返回 SDK heartbeat 空操作（返回 null 会杀死 SSE 流），断言同步
+      expect(parsed).toEqual({ object: "message", type: "heartbeat" });
     }
   });
 
@@ -1041,7 +1042,8 @@ describe("ChatPage coverage", () => {
           ],
         }),
       );
-      expect(parsed).toBeNull();
+      // [WorkBuddy|2026-10-23] 原因：块级折叠耗时迁移 概述：旁路 payload 改为返回 SDK heartbeat 空操作（返回 null 会杀死 SSE 流），断言同步
+      expect(parsed).toEqual({ object: "message", type: "heartbeat" });
     }
   });
 

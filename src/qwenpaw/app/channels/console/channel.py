@@ -37,6 +37,8 @@ from ..renderer import ChannelDisplayConfig
 from ..base import (
     BaseChannel,
     AudioContent,
+    # [WorkBuddy|2026-10-22] 原因：块级折叠耗时统计（此前任务） 概述：引入 BlockDurationTracker 状态机
+    BlockDurationTracker,
     ContentType,
     FileContent,
     ImageContent,
@@ -398,6 +400,11 @@ class ConsoleChannel(BaseChannel):
                     request.input[0].content = merged
         session_id = getattr(request, "session_id", "") or session_id
         self._clear_session_turn_usage(session_id)
+        # [WorkBuddy|2026-10-22] 原因：块级折叠耗时统计（此前任务） 概述：每轮开始时重置耗时起点并创建 BlockDurationTracker，逐事件下发 block_duration SSE
+        from ....token_usage.block_durations import mark_turn_start
+
+        mark_turn_start(session_id)
+        block_tracker = BlockDurationTracker(session_id)
         user_id = getattr(request, "user_id", "") or ""
         channel_name = getattr(request, "channel", "") or self.channel
 
@@ -497,6 +504,9 @@ class ConsoleChannel(BaseChannel):
                     headline_stream_states,
                 )
                 yield f"data: {data}\n\n"
+
+                for sse in block_tracker.feed(event):
+                    yield sse
 
                 if obj == "message" and status == RunStatus.Completed:
                     parts = self._message_to_content_parts(event)

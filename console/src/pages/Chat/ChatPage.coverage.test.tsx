@@ -3,6 +3,9 @@
  *
  * Goal: cover as many statements in Chat/index.tsx as possible.
  * Strategy: render ChatPage with comprehensive mocks, exercise callbacks.
+ *
+ * 变更记录：
+ * - [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能合并重构（此前任务） 概述：responseParser 旁路 payload 断言改 heartbeat，并新增 block_duration 入 store 断言（本次 cpd 迁移补记留痕）
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { forwardRef, useImperativeHandle, useEffect } from "react";
@@ -15,6 +18,8 @@ import { LongTextPasteInput } from "./LongTextPaste";
 import { ChatRunLifecycle } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/Execution/runLifecycle";
 import sessionApi from "./sessionApi";
 import { stopBackgroundQueue } from "./backgroundQueueRegistry";
+// [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能迁入 cpd 隔离区 概述：blockDurationStore import 改指向 @/cpd（测试接线，断言零改动）
+import { useBlockDurationStore } from "@/cpd/pages/Chat/BlockDuration/blockDurationStore";
 import { chatExtensions } from "@/plugins/registry/chatExtensions";
 import { useSessionFilesDrawer } from "@/stores/filesSurfaceStore";
 import { useStoppedTurnsStore } from "./stoppedTurns";
@@ -932,8 +937,8 @@ describe("ChatPage coverage", () => {
     }
   });
 
-  // ── responseParser: turn_usage → null ──────────────────────────────────
-  it("responseParser returns null for turn_usage payload", async () => {
+  // ── responseParser: turn_usage → heartbeat ─────────────────────────────
+  it("responseParser maps turn_usage payload to the SDK heartbeat no-op", async () => {
     renderWithProviders(<ChatPage />, {
       initialEntries: ["/chat/test-session"],
     });
@@ -944,7 +949,37 @@ describe("ChatPage coverage", () => {
       const parsed = capturedOptions.api.responseParser(
         JSON.stringify({ type: "turn_usage", tokens: 1234 }),
       );
-      expect(parsed).toBeNull();
+      // The SDK feeds the result into ResponseBuilder.handle(); null
+      // would throw there and kill the SSE loop mid-stream.
+      expect(parsed.type).toBe("heartbeat");
+    }
+  });
+
+  // ── responseParser: block_duration → store update + heartbeat ──────────
+  it("responseParser stores block_duration and maps it to heartbeat", async () => {
+    renderWithProviders(<ChatPage />, {
+      initialEntries: ["/chat/test-session"],
+    });
+    await screen.findByTestId("chat-ui");
+
+    if (capturedOptions?.api?.responseParser) {
+      useBlockDurationStore.getState().reset();
+      const parsed = capturedOptions.api.responseParser(
+        JSON.stringify({
+          type: "block_duration",
+          session_id: "test-session",
+          key: "reason-r1",
+          duration_ms: 1234,
+        }),
+      );
+      // Side-channel consumed (duration stored for the accordion) and
+      // mapped to the SDK heartbeat no-op — NEVER null: these events
+      // arrive mid-stream right when a thinking block completes.
+      expect(parsed.type).toBe("heartbeat");
+      expect(useBlockDurationStore.getState().durations["reason-r1"]).toBe(
+        1234,
+      );
+      useBlockDurationStore.getState().reset();
     }
   });
 
@@ -987,7 +1022,9 @@ describe("ChatPage coverage", () => {
           ],
         }),
       );
-      expect(parsed).toBeNull();
+      // Consumed side effect + heartbeat no-op (null would throw in
+      // ResponseBuilder.handle() and kill the SSE loop mid-stream).
+      expect(parsed.type).toBe("heartbeat");
     }
   });
 
@@ -2088,7 +2125,8 @@ describe("ChatPage coverage", () => {
 
     expect(capturedOptions?.actions?.replace).toBe(false);
     expect(capturedOptions?.actions?.right).toBe(false);
-    expect(capturedOptions?.actions?.list).toHaveLength(2);
+    // [WorkBuddy|2026-10-23] 原因：分享功能迁移 概述：actions 列表新增分享入口按钮，数量 2 → 3
+    expect(capturedOptions?.actions?.list).toHaveLength(3);
   });
 
   // ── customToolRenderConfig ─────────────────────────────────────────────

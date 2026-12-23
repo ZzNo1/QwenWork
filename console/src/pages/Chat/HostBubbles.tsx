@@ -15,8 +15,16 @@
  * Vendor response primitives remain private dependencies because CoPaw
  * replaces individual Markdown/media/tool rendering rather than only framing
  * the default response bubble.
+ *
+ * 变更记录：
+ * - [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能合并重构（此前任务） 概述：DefaultHostResponseCard 组装 timing 事实（generating/settled/settleAtMs/turnWallDurationMs/resolveDurationKeys），并修正 card 级 duration-key 解析（本次 cpd 迁移补记留痕）
  */
-import React, { useDeferredValue, useMemo, useSyncExternalStore } from "react";
+import React, {
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import VendorRequestCard from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Request/Card";
 import AgentScopeRuntimeResponseBuilder from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Builder";
 import ResponseActions from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Actions";
@@ -65,6 +73,11 @@ import {
 } from "./messageDisplay";
 import styles from "./HostBubbles.module.less";
 import LazyAccordion from "./LazyAccordion";
+// [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能迁入 cpd 隔离区 概述：blockDurations import 改指向 @/cpd（接线点，调用逻辑零改动）
+import {
+  durationKeysForItem,
+  extractTurnDurationFromResponse,
+} from "@/cpd/pages/Chat/BlockDuration/blockDurations";
 import {
   getAssistantMessageDisplayPreference,
   getShowThinkingPreference,
@@ -261,6 +274,67 @@ function DefaultHostResponseCard({
       ? activeStepBlockIndex
       : findLastStepBlockIndex(messageBlocks);
 
+  // Activity-timing facts for the collapsible steps group. The group is
+  // ONE timing unit across the whole response (multi-step ReAct turns
+  // stay latched through transient generating dips); see
+  // activityTiming.ts for the state machine.
+  const generating = AgentScopeRuntimeResponseBuilder.maybeGenerating(data);
+  // ``Completed`` is an absolute terminal state in this runtime (the
+  // backend never resumes a completed response, and reconnect replay
+  // only attaches to still-active runs), so it finalizes the activity
+  // group too — otherwise a turn that ends without a formal MESSAGE
+  // would spin for the 5s grace period before collapsing.
+  const settled =
+    data.status === AgentScopeRuntimeRunStatus.Completed ||
+    data.status === AgentScopeRuntimeRunStatus.Failed ||
+    data.status === AgentScopeRuntimeRunStatus.Canceled;
+  // Wall-clock moment this response settled (stream → terminal status),
+  // captured once at the observed transition. The steps accordion
+  // REMOUNTS at that very render (its key embeds the display mode +
+  // status, both flip on settle), so the timing hook cannot observe
+  // working → finalized in place — it needs this timestamp to freeze
+  // the live clock across the remount (see activityTiming.ts). History
+  // replay mounts straight into the settled state: no transition, no
+  // timestamp, and the hook falls back to the persisted values.
+  const settleClockRef = useRef<{ settled: boolean; at: number | null } | null>(
+    null,
+  );
+  if (settleClockRef.current === null) {
+    settleClockRef.current = { settled, at: null };
+  } else if (settleClockRef.current.settled !== settled) {
+    settleClockRef.current = {
+      settled,
+      at: settled ? Date.now() : settleClockRef.current.at,
+    };
+  }
+  const settleAtMs = settleClockRef.current.at;
+  const turnWallDurationMs = useMemo(
+    () => extractTurnDurationFromResponse(data),
+    [data.output],
+  );
+  // Card-level duration-key resolution for reasoning items. The
+  // occurrence counter is scoped to the WHOLE response card (not per
+  // steps block): thinking blocks split across groups by interleaved
+  // text must keep incrementing their ``#n`` suffix, and explicit
+  // ``metadata.duration_key`` entries (history converter) resolve 1:1.
+  const resolveDurationKeys = useMemo(() => {
+    const occurrenceByItem = new Map<unknown, number>();
+    const counts: Record<string, number> = {};
+    for (const m of messages) {
+      if (m?.type === AgentScopeRuntimeMessageType.REASONING) {
+        const originalId = (m as { metadata?: { original_id?: unknown } })
+          ?.metadata?.original_id;
+        if (originalId) {
+          const oid = String(originalId);
+          occurrenceByItem.set(m, counts[oid] ?? 0);
+          counts[oid] = (counts[oid] ?? 0) + 1;
+        }
+      }
+    }
+    return (item: unknown): string[] =>
+      durationKeysForItem(item, occurrenceByItem.get(item) ?? 0);
+  }, [messages]);
+
   if (
     !messages.length &&
     AgentScopeRuntimeResponseBuilder.maybeGenerating(data)
@@ -309,6 +383,24 @@ function DefaultHostResponseCard({
               count: stepCount,
             })}
             defaultOpen={presentation.defaultOpen}
+            timing={{
+              items: block.messages,
+              activityGroupKey: String(firstId),
+              generating,
+              settled,
+              hasFollowingContent: index < messageBlocks.length - 1,
+              hasFollowingError: messageBlocks
+                .slice(index + 1)
+                .some(
+                  (b) =>
+                    b.kind === "message" &&
+                    b.message.type === AgentScopeRuntimeMessageType.ERROR,
+                ),
+              responseStatus: data.status,
+              turnWallDurationMs,
+              settleAtMs,
+              resolveDurationKeys,
+            }}
             renderChildren={() => (
               <>{block.messages.map(renderResponseMessage)}</>
             )}

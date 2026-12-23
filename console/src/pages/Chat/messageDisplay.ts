@@ -1,3 +1,9 @@
+/**
+ * messageDisplay.ts — 消息展示分组 / 折叠语义。
+ *
+ * 变更记录：
+ * - [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能合并重构（此前任务） 概述：迁入 ACTIVITY_ITEM_TYPES / ActivitySegment / groupActivitySegments，并为 text-only 模式补 lastActivityIndex 可见性判断（本次 cpd 迁移补记留痕）
+ */
 import {
   AgentScopeRuntimeContentType,
   AgentScopeRuntimeMessageType,
@@ -144,6 +150,70 @@ export function countCollapsedSteps(
   ).length;
 }
 
+/** Message types that belong to the collapsible activity group. */
+export const ACTIVITY_ITEM_TYPES: ReadonlySet<string> = new Set([
+  "reasoning",
+  "plugin_call",
+  "plugin_call_output",
+  "tool_call",
+  "tool_call_output",
+  "function_call",
+  "function_call_output",
+  "component_call",
+  "component_call_output",
+  "mcp_call",
+  "mcp_call_output",
+]);
+
+export type ActivitySegment<T> =
+  | { kind: "activity"; items: T[] }
+  | { kind: "single"; item: T };
+
+/**
+ * Split an ordered item list into segments of consecutive activity items
+ * and pass-through single items. HEARTBEAT items are dropped (vendor
+ * renders null for them). A MESSAGE item folds into the current group
+ * while a later activity item exists (intermediate ReAct output); the
+ * MESSAGE after the LAST activity item is the formal answer and stays a
+ * standalone segment. ERROR / MCP approval requests break groups.
+ */
+export function groupActivitySegments<T extends { type?: string }>(
+  items: T[],
+): Array<ActivitySegment<T>> {
+  // First pass: index of the last activity item. MESSAGE items before
+  // it are intermediate outputs (more activity follows), so they must
+  // not terminate the ongoing group.
+  let lastActivityIdx = -1;
+  for (let i = 0; i < items.length; i++) {
+    const type = items[i]?.type;
+    if (type && ACTIVITY_ITEM_TYPES.has(type)) lastActivityIdx = i;
+  }
+
+  const segments: Array<ActivitySegment<T>> = [];
+  let current: T[] | null = null;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item?.type === "heartbeat") continue;
+    if (item?.type && ACTIVITY_ITEM_TYPES.has(item.type)) {
+      if (!current) {
+        current = [];
+        segments.push({ kind: "activity", items: current });
+      }
+      current.push(item);
+    } else if (item?.type === "message" && i < lastActivityIdx && current) {
+      // Intermediate model output between tool calls: fold it into the
+      // open group. ``current`` is null for a MESSAGE that precedes
+      // every activity item (preamble text) or follows a group-breaking
+      // single item — those stay standalone.
+      current.push(item);
+    } else {
+      current = null;
+      segments.push({ kind: "single", item });
+    }
+  }
+  return segments;
+}
+
 /** Group collapsed runs in their original position between visible messages. */
 export function groupResponseMessages(
   messages: IAgentScopeRuntimeMessage[],
@@ -173,6 +243,22 @@ export function groupResponseMessages(
     }
   }
 
+  // text-only: a MESSAGE followed by more activity items is an
+  // intermediate ReAct output — it must fold into the surrounding steps
+  // block instead of breaking the group mid-stream (multi-step turns
+  // stay ONE collapsible unit). Only a MESSAGE after the LAST activity
+  // item is the formal answer and stays visible.
+  let lastActivityIndex = -1;
+  if (mode === "text-only") {
+    for (let index = displayMessages.length - 1; index >= 0; index -= 1) {
+      const type = displayMessages[index]?.type;
+      if (type && ACTIVITY_ITEM_TYPES.has(type)) {
+        lastActivityIndex = index;
+        break;
+      }
+    }
+  }
+
   const blocks: ResponseMessageBlock[] = [];
   let collapsedRun: IAgentScopeRuntimeMessage[] = [];
   const flushCollapsedRun = () => {
@@ -186,7 +272,8 @@ export function groupResponseMessages(
     const visible =
       isAlwaysVisible(message) ||
       (mode === "text-only" &&
-        message.type === AgentScopeRuntimeMessageType.MESSAGE) ||
+        message.type === AgentScopeRuntimeMessageType.MESSAGE &&
+        index > lastActivityIndex) ||
       (mode === "result-only" && index === lastMessageIndex);
 
     if (visible) {

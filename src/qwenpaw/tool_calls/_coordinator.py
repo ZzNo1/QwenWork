@@ -192,6 +192,8 @@ class ToolCoordinator:
 
             if terminal == "completed":
                 await self._await_background_task(entry)
+                # [WorkBuddy|2026-10-22] 原因：块级折叠耗时统计（此前任务） 概述：工具完成后记录精确耗时供活动组 UI 使用
+                self._record_block_duration(entry)
                 yield await self._finalize_completed(entry)
                 return
 
@@ -983,6 +985,24 @@ class ToolCoordinator:
             current = asyncio.current_task()
             if current is not None and current.cancelling():
                 raise
+
+    # [WorkBuddy|2026-10-22] 原因：块级折叠耗时统计（此前任务） 概述：新增工具耗时落库方法（仅非 offload 的 completed 终态路径调用，started_at→now 即精确执行时长）
+    @staticmethod
+    def _record_block_duration(entry: ToolCallEntry) -> None:
+        """Stage the tool's precise duration for the activity-group UI.
+
+        Only the non-offloaded completed terminal path calls this, so
+        ``started_at -> now`` is the exact wall-clock execution time.
+        """
+        ctx = entry.ctx
+        try:
+            loop = asyncio.get_running_loop()
+            duration_ms = int(round(max(loop.time() - ctx.started_at, 0) * 1000))
+            from ..token_usage.block_durations import record_tool_duration
+
+            record_tool_duration(ctx.session_id, ctx.tool_call_id, duration_ms)
+        except Exception:  # pylint: disable=broad-except
+            logger.debug("record tool block duration skipped", exc_info=True)
 
     async def _finalize_completed(self, entry: ToolCallEntry) -> ToolResponse:
         if entry.final_response is None:

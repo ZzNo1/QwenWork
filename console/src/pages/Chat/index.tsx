@@ -100,6 +100,10 @@ import { wrapChatResponseUsageStream } from "./turnUsage";
 import { wrapReplayFastForward } from "./replayFastForward";
 import { clearTurnStopped, markTurnStopped } from "./stoppedTurns";
 import { useTurnUsageStore } from "./turnUsageStore";
+import { ACTIVITY_ITEM_TYPES } from "./messageDisplay";
+// [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能迁入 cpd 隔离区 概述：耗时解析 / store import 改指向 @/cpd（接线点，逻辑零改动）
+import { isStaleBlockDurationEvent } from "@/cpd/pages/Chat/BlockDuration/blockDurations";
+import { useBlockDurationStore } from "@/cpd/pages/Chat/BlockDuration/blockDurationStore";
 import ChatHeaderTitle from "./components/ChatHeaderTitle";
 import {
   buildFallbackSystemMessage,
@@ -4390,8 +4394,61 @@ export default function ChatPage() {
             }
           }
 
+          // Anchor the live clock of an activity group at its first
+          // in_progress delta (mirrors the backend BlockDurationTracker
+          // arming its boundary). First write wins, so the replayed
+          // in_progress events of a reconnect cannot overwrite the real
+          // start — a re-mounted accordion then resumes its clock from
+          // this value instead of restarting at the reconnect moment.
+          // Guarded upstream by the SDK's isStillActive check, so events
+          // from a switched-away session never reach here.
+          if (
+            payload.object === "message" &&
+            typeof payload.id === "string" &&
+            payload.id &&
+            typeof payload.type === "string" &&
+            ACTIVITY_ITEM_TYPES.has(payload.type) &&
+            payload.status === "in_progress"
+          ) {
+            useBlockDurationStore.getState().markActivityStarted(payload.id);
+          }
+
+          // Side-channel events are consumed here and MUST map to the
+          // SDK's heartbeat no-op (same reason as the replay_end note
+          // below): the SDK feeds the parser result straight into
+          // AgentScopeRuntimeResponseBuilder.handle(), and handle(null)
+          // throws (reads .object off null), killing the SSE loop
+          // mid-stream. block_duration arrives as soon as the FIRST
+          // thinking block completes — returning null there dropped
+          // every following live token and left the response stuck
+          // "in_progress" forever (spinner + timer never settling).
           if (payload.type === "turn_usage") {
-            return null;
+            return { object: "message", type: "heartbeat" } as any;
+          }
+
+          if (payload.type === "block_duration") {
+            const key = payload.key;
+            const durationMs = payload.duration_ms;
+            // Ownership check: a stream from a previously viewed session
+            // can still deliver buffered events after the user switched
+            // away (session load resets the store, but cannot stop the
+            // old stream). Reject events whose session no longer owns
+            // the duration store, so a stale key cannot pollute the
+            // newly loaded session's activity groups.
+            const eventSessionId = payload.session_id;
+            const activeSessionId = sessionApi.getSessionIdentity().sessionId;
+            if (
+              !isStaleBlockDurationEvent(eventSessionId, activeSessionId) &&
+              typeof key === "string" &&
+              typeof durationMs === "number"
+            ) {
+              useBlockDurationStore
+                .getState()
+                .setBlockDuration(key, durationMs);
+            }
+            // Side-effect-only event: consume it here, mapped to the
+            // SDK heartbeat no-op so the SSE loop keeps streaming.
+            return { object: "message", type: "heartbeat" } as any;
           }
 
           // Replay boundary marker from the reconnect stream. The
@@ -4414,7 +4471,9 @@ export default function ChatPage() {
               (payload.alternatives as typeof rateLimitAlternatives) || [];
             setRateLimitAlternatives(alts);
             message.warning(t("chat.rateLimitHit"));
-            return null;
+            // Same heartbeat mapping as the side-channel events above —
+            // handle(null) would kill the SSE loop mid-stream.
+            return { object: "message", type: "heartbeat" } as any;
           }
 
           if (payloadRequestsHistoryClear(payload)) {

@@ -1,3 +1,9 @@
+/**
+ * sessionApi/index.ts — 会话历史 / 实时状态 API 单例。
+ *
+ * 变更记录：
+ * - [WorkBuddy|2026-10-22] 原因：块级折叠耗时回放 + 分享入口竞态修复（此前任务） 概述：新增 hydrateBlockDurationsFromMessages；triggerResolve 删除半 merge 提前退出以完成自愈（本次 cpd 迁移补记留痕）
+ */
 import type {
   IAgentScopeRuntimeWebUICreateSessionResult,
   IAgentScopeRuntimeWebUISession,
@@ -25,6 +31,9 @@ import {
 } from "../../../stores/sessionListStore";
 // [ZzNo1|2026-11-06] 原因：新建会话需在首条消息落库前就带上待绑定目录 概述：引入 pending 目录读取
 import { getPendingProjectDirs } from "../../../features/project-directory/pendingProjectDirectory";
+// [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能迁入 cpd 隔离区 概述：耗时解析 / store import 改指向 @/cpd（接线点，逻辑零改动）
+import { extractBlockDurationsFromCards } from "@/cpd/pages/Chat/BlockDuration/blockDurations";
+import { useBlockDurationStore } from "@/cpd/pages/Chat/BlockDuration/blockDurationStore";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -45,6 +54,24 @@ function hydrateTurnUsageFromMessages(
   useTurnUsageStore.getState().invalidateTurn();
   const snap = extractLatestSnapshotFromCards(messages);
   useTurnUsageStore.getState().setSnapshot(snap);
+}
+
+/**
+ * Hydrate precise per-block durations from persisted assistant metadata
+ * so history activity groups show the exact same elapsed times as the
+ * live stream did.
+ */
+function hydrateBlockDurationsFromMessages(
+  messages: IAgentScopeRuntimeWebUIMessage[],
+): void {
+  // Drop any durations left over from a previously viewed session so a
+  // stale key (e.g. "call-1", "reasoning:<msg_id>") cannot leak into the
+  // newly loaded session's activity groups.
+  useBlockDurationStore.getState().reset();
+  const entries = extractBlockDurationsFromCards(messages);
+  if (Object.keys(entries).length > 0) {
+    useBlockDurationStore.getState().setBlockDurations(entries);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -910,6 +937,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
     // A history response must not invalidate or overwrite a live stream.
     if (useTurnUsageStore.getState().activeTurn) return;
     hydrateTurnUsageFromMessages(session.messages ?? []);
+    hydrateBlockDurationsFromMessages(session.messages ?? []);
   }
 
   /**

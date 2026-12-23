@@ -1,9 +1,16 @@
+/**
+ * messageDisplay 单测。
+ *
+ * 变更记录：
+ * - [WorkBuddy|2026-10-22] 原因：块级折叠耗时功能合并重构（此前任务） 概述：新增 groupActivitySegments 与 text-only 折叠用例（本次 cpd 迁移补记留痕）
+ */
 import { describe, expect, it } from "vitest";
 import {
   AgentScopeRuntimeMessageType,
   AgentScopeRuntimeRunStatus,
 } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/types";
 import {
+  ACTIVITY_ITEM_TYPES,
   countCollapsedSteps,
   filterThinkingMessages,
   findActiveStepBlockIndex,
@@ -12,6 +19,7 @@ import {
   getCollapsedStepPresentation,
   getCollapsedStepRenderKey,
   getResponseMessageDisplayMode,
+  groupActivitySegments,
   groupResponseMessages,
 } from "./messageDisplay";
 
@@ -46,7 +54,7 @@ describe("message display mode", () => {
     expect(filterThinkingMessages(messages, true)).toBe(messages);
   });
 
-  it("keeps text, approvals, and errors in text-only mode", () => {
+  it("keeps final text, approvals, and errors visible and folds intermediate text", () => {
     const messages = [
       message("reasoning", AgentScopeRuntimeMessageType.REASONING),
       message("first", AgentScopeRuntimeMessageType.MESSAGE),
@@ -60,7 +68,7 @@ describe("message display mode", () => {
       groupResponseMessages(messages, "text-only").flatMap((block) =>
         block.kind === "message" ? [block.message.id] : [],
       ),
-    ).toEqual(["first", "approval", "error", "last"]);
+    ).toEqual(["approval", "error", "last"]);
   });
 
   it("keeps only the latest text plus approvals and errors in result mode", () => {
@@ -114,7 +122,8 @@ describe("message display mode", () => {
       groupResponseMessages(messages, "text-only").flatMap((block) =>
         block.kind === "message" ? [block.message.id] : [],
       ),
-    ).toEqual(["answer"]);
+    // [WorkBuddy|2026-10-23] 原因：块级折叠耗时迁移 概述：text-only 模式将活动项之前的过程文本折入步骤块（多步 ReAct 单折叠单元），可见消息为空
+    ).toEqual([]);
   });
 
   it("keeps visible media when filtering empty text messages", () => {
@@ -241,7 +250,7 @@ describe("message display mode", () => {
         block.kind === "steps" ? block.messages.map((item) => item.id) : [],
       );
 
-    expect(collapsedIds("text-only")).toEqual(["reasoning", "tool"]);
+    expect(collapsedIds("text-only")).toEqual(["first", "reasoning", "tool"]);
     expect(collapsedIds("result-only")).toEqual(["first", "reasoning", "tool"]);
     expect(
       countCollapsedSteps(
@@ -266,7 +275,7 @@ describe("message display mode", () => {
     expect(countCollapsedSteps(blocks[0].messages)).toBe(0);
   });
 
-  it("groups consecutive steps around each visible text message", () => {
+  it("folds intermediate text into one steps block across a multi-step turn", () => {
     const messages = [
       message("reasoning-1", AgentScopeRuntimeMessageType.REASONING),
       message("tool-1", AgentScopeRuntimeMessageType.TOOL_CALL),
@@ -285,9 +294,7 @@ describe("message display mode", () => {
           : `steps:${block.messages.map((item) => item.id).join(",")}`,
       ),
     ).toEqual([
-      "steps:reasoning-1,tool-1",
-      "message:text-1",
-      "steps:reasoning-2,tool-2,tool-3",
+      "steps:reasoning-1,tool-1,text-1,reasoning-2,tool-2,tool-3",
       "message:text-2",
     ]);
   });
@@ -333,7 +340,7 @@ describe("message display mode", () => {
       ],
       "text-only",
     );
-    expect(findActiveStepBlockIndex(runningBlocks)).toBe(1);
+    expect(findActiveStepBlockIndex(runningBlocks)).toBe(0);
 
     const completedBlocks = groupResponseMessages(
       [
@@ -344,7 +351,7 @@ describe("message display mode", () => {
       "text-only",
     );
     expect(findActiveStepBlockIndex(completedBlocks)).toBe(-1);
-    expect(findLastStepBlockIndex(completedBlocks)).toBe(1);
+    expect(findLastStepBlockIndex(completedBlocks)).toBe(0);
   });
 
   it.each([
@@ -382,4 +389,127 @@ describe("message display mode", () => {
       });
     },
   );
+
+  it("folds non-message media blocks into steps in text-only mode", () => {
+    const messages = [
+      message("reasoning", AgentScopeRuntimeMessageType.REASONING),
+      {
+        id: "files",
+        type: "files",
+        content: [],
+        role: "assistant",
+        status: "completed",
+      } as never,
+      message("text", AgentScopeRuntimeMessageType.MESSAGE),
+    ];
+
+    const blocks = groupResponseMessages(messages, "text-only");
+    expect(blocks.map((block) => block.kind)).toEqual(["steps", "message"]);
+    if (blocks[0].kind !== "steps") throw new Error("Expected steps");
+    expect(blocks[0].messages.map((item) => item.id)).toEqual([
+      "reasoning",
+      "files",
+    ]);
+  });
+
+  it("keeps MESSAGE-only answers as visible blocks in text-only mode", () => {
+    const messages = [
+      message("text-1", AgentScopeRuntimeMessageType.MESSAGE),
+      message("text-2", AgentScopeRuntimeMessageType.MESSAGE),
+    ];
+
+    const blocks = groupResponseMessages(messages, "text-only");
+    expect(blocks.map((block) => block.kind)).toEqual([
+      "message",
+      "message",
+    ]);
+  });
+});
+
+describe("groupActivitySegments", () => {
+  it("aggregates consecutive reasoning/tool items into one group", () => {
+    const segments = groupActivitySegments([
+      { id: "r1", type: "reasoning" },
+      { id: "t1", type: "tool_call" },
+      { id: "t2", type: "tool_call_output" },
+    ]);
+    expect(segments).toEqual([
+      {
+        kind: "activity",
+        items: [
+          { id: "r1", type: "reasoning" },
+          { id: "t1", type: "tool_call" },
+          { id: "t2", type: "tool_call_output" },
+        ],
+      },
+    ]);
+  });
+
+  it("folds an intermediate MESSAGE into the group when more activity follows", () => {
+    const segments = groupActivitySegments([
+      { id: "r1", type: "reasoning" },
+      { id: "m1", type: "message" },
+      { id: "t1", type: "tool_call" },
+    ]);
+    expect(segments).toEqual([
+      {
+        kind: "activity",
+        items: [
+          { id: "r1", type: "reasoning" },
+          { id: "m1", type: "message" },
+          { id: "t1", type: "tool_call" },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps the final MESSAGE (after the last activity item) as a single segment", () => {
+    const segments = groupActivitySegments([
+      { id: "r1", type: "reasoning" },
+      { id: "m1", type: "message" },
+    ]);
+    expect(segments).toEqual([
+      { kind: "activity", items: [{ id: "r1", type: "reasoning" }] },
+      { kind: "single", item: { id: "m1", type: "message" } },
+    ]);
+  });
+
+  it("keeps ERROR and MCP approval requests outside groups", () => {
+    const segments = groupActivitySegments([
+      { id: "r1", type: "reasoning" },
+      { id: "e1", type: "error" },
+      { id: "a1", type: "mcp_approval_request" },
+    ]);
+    expect(segments.map((seg) => seg.kind)).toEqual([
+      "activity",
+      "single",
+      "single",
+    ]);
+  });
+
+  it("drops heartbeat items", () => {
+    const segments = groupActivitySegments([
+      { id: "r1", type: "reasoning" },
+      { id: "h1", type: "heartbeat" },
+      { id: "t1", type: "tool_call" },
+    ]);
+    expect(segments).toEqual([
+      {
+        kind: "activity",
+        items: [
+          { id: "r1", type: "reasoning" },
+          { id: "t1", type: "tool_call" },
+        ],
+      },
+    ]);
+  });
+
+  it("covers every collapsible message type", () => {
+    for (const type of ACTIVITY_ITEM_TYPES) {
+      const segments = groupActivitySegments([{ id: "x", type }]);
+      expect(segments).toEqual([
+        { kind: "activity", items: [{ id: "x", type }] },
+      ]);
+    }
+  });
 });

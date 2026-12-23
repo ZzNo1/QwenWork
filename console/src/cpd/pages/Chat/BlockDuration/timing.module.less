@@ -1,0 +1,26 @@
+// Elapsed-time badge contract shared by the chat accordion and the
+// share-mode activity header. The finalized badge sets NO color of its
+// own: it inherits the surrounding header text color so the elapsed
+// value reads as part of the collapse-block title (one uniform font
+// color). While the response is working, the badge AND the header title
+// text switch to the primary color together (in-progress accent).
+.elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+// In-progress accent applied to the accordion header title text and the
+// elapsed badge while the group is still working. Finalized groups
+// (completed/failed/canceled) drop the class and inherit the vendor
+// header's muted text color.
+// 颜色委托全局 tokens.css 的 --app-accent-text，暗色随 html.dark-mode 自动切换，
+// 模块内不写主题分支（tokens.css 头部规约）。
+.working {
+  color: var(--app-accent-text);
+}
+
+// Chat-accordion layout: the badge rides inside the vendor title
+// element, directly after the step count text and before the expand
+// icon — this gap keeps it from colliding with the title text.
+.titleSuffix {
+  margin-left: 8px;
+}
